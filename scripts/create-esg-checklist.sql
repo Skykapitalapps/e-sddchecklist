@@ -63,6 +63,20 @@ ALTER TABLE files ADD COLUMN IF NOT EXISTS esg_project_id INT;
 ALTER TABLE files ADD COLUMN IF NOT EXISTS esg_item_id    INT;
 ALTER TABLE files ALTER COLUMN section_id DROP NOT NULL;
 
+-- The foreign keys are what let the API read a file together with its project
+-- and item names in one query, so they are required, not decorative.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'files_esg_project_fk') THEN
+    ALTER TABLE files ADD CONSTRAINT files_esg_project_fk
+      FOREIGN KEY (esg_project_id) REFERENCES esg_projects(id) ON DELETE CASCADE;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'files_esg_item_fk') THEN
+    ALTER TABLE files ADD CONSTRAINT files_esg_item_fk
+      FOREIGN KEY (esg_item_id) REFERENCES esg_checklist_items(id) ON DELETE SET NULL;
+  END IF;
+END $$;
+
 -- Starting categories -- add, rename or remove them in the app afterwards
 INSERT INTO esg_categories (name, sort_order) VALUES
   ('ESAP', 1),
