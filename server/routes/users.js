@@ -1,7 +1,7 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const supabase = require('../db');
-const { requireAuth } = require('../auth');
+const { requireAuth, denyAuditor } = require('../auth');
 const { toIdArray, resolveScope } = require('../scope');
 const router = express.Router();
 
@@ -71,6 +71,20 @@ router.post('/change-password', async (req, res) => {
     res.json({ success: true });
   } catch (err) {
     console.error('change-password error:', err);
+    res.status(500).json({ error: 'An internal error occurred' });
+  }
+});
+
+// --- Names that check-list items can be assigned to (any staff account) ---
+// Auditors are read-only lenders and have no business seeing the staff list.
+router.get('/assignable', denyAuditor, async (req, res) => {
+  try {
+    const { data, error } = await supabase
+      .from('users').select('username, role').order('username');
+    if (error) throw error;
+    res.json((data || []).map(u => ({ username: u.username, role: u.role })));
+  } catch (err) {
+    console.error('GET /users/assignable error:', err);
     res.status(500).json({ error: 'An internal error occurred' });
   }
 });

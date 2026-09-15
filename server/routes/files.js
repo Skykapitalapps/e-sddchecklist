@@ -10,25 +10,23 @@ const ALLOWED_EXT = ['.pdf', '.docx', '.xlsx', '.png', '.jpg', '.jpeg', '.kmz', 
 router.use(requireAuth);
 router.use(denyAuditor);
 
+// Files hang off the ESG check-list: a project, and optionally one item in it.
 router.get('/', async (req, res) => {
   try {
-    const { section_id } = req.query;
+    const { project_id } = req.query;
     let query = supabase
       .from('files')
-      .select('*, sections(name), deliverables(title)')
+      .select('*, esg_projects(name), esg_checklist_items(title)')
       .order('uploaded_at', { ascending: false });
-    if (section_id) query = query.eq('section_id', section_id);
+    if (project_id) query = query.eq('esg_project_id', project_id);
 
     const { data, error } = await query;
     if (error) throw error;
 
-    res.json(data.map((f) => ({
-      ...f,
-      section_name: f.sections?.name,
-      deliverable_title: f.deliverables?.title,
-      sections: undefined,
-      deliverables: undefined,
-    })));
+    res.json((data || []).map((f) => {
+      const { esg_projects, esg_checklist_items, ...rest } = f;
+      return { ...rest, project_name: esg_projects?.name, item_title: esg_checklist_items?.title };
+    }));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -37,13 +35,13 @@ router.get('/', async (req, res) => {
 // Admin requests a signed upload URL — client uploads directly to Supabase Storage
 router.post('/request-upload', requireAdmin, async (req, res) => {
   try {
-    const { filename, section_id, deliverable_id } = req.body;
-    if (!filename || !section_id) return res.status(400).json({ error: 'filename and section_id required' });
+    const { filename, project_id } = req.body;
+    if (!filename || !project_id) return res.status(400).json({ error: 'filename and project_id required' });
 
     const ext = path.extname(filename).toLowerCase();
     if (!ALLOWED_EXT.includes(ext)) return res.status(400).json({ error: 'File type not allowed' });
 
-    const storedPath = `${section_id}/${Date.now()}-${Math.round(Math.random() * 1e6)}${ext}`;
+    const storedPath = `${project_id}/${Date.now()}-${Math.round(Math.random() * 1e6)}${ext}`;
 
     const { data, error } = await supabase.storage.from(BUCKET).createSignedUploadUrl(storedPath);
     if (error) throw error;
@@ -57,14 +55,14 @@ router.post('/request-upload', requireAdmin, async (req, res) => {
 // Admin confirms upload — saves metadata to DB
 router.post('/confirm-upload', requireAdmin, async (req, res) => {
   try {
-    const { storedPath, filename, section_id, deliverable_id } = req.body;
-    if (!storedPath || !filename || !section_id) {
-      return res.status(400).json({ error: 'storedPath, filename, and section_id required' });
+    const { storedPath, filename, project_id, item_id } = req.body;
+    if (!storedPath || !filename || !project_id) {
+      return res.status(400).json({ error: 'storedPath, filename, and project_id required' });
     }
 
     const { data, error } = await supabase.from('files').insert({
-      section_id,
-      deliverable_id: deliverable_id || null,
+      esg_project_id: parseInt(project_id),
+      esg_item_id: item_id ? parseInt(item_id) : null,
       filename,
       stored_path: storedPath,
       uploaded_by: req.user.username,

@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import Login from './pages/Login';
-import Dashboard from './pages/Dashboard';
-import SectionDetail from './pages/SectionDetail';
+import EsgChecklist from './pages/EsgChecklist';
 import DataRoom from './pages/DataRoom';
 import Timeline from './pages/Timeline';
 import ConstructionProgress from './pages/ConstructionProgress';
@@ -86,8 +85,7 @@ export default function App() {
               </>
             ) : (
               <>
-                <Route path="/"                element={<Dashboard />} />
-                <Route path="/sections/:id"    element={<SectionDetail user={user} />} />
+                <Route path="/"                element={<EsgChecklist user={user} />} />
                 <Route path="/data-room"       element={<DataRoom user={user} />} />
                 <Route path="/timeline"              element={<Timeline />} />
                 <Route path="/esg-calendar"          element={<EsgCalendar user={user} />} />

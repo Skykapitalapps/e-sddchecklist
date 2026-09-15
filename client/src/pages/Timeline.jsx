@@ -46,8 +46,22 @@ export default function Timeline() {
   const containerRef = useRef(null);
 
   useEffect(() => {
-    api.get('/sections/timeline/all')
-      .then(res => setItems(res.data))
+    // The timeline draws check-list items on their deadline. It was written for
+    // the old day/month/year strings and Yes/Ongoing/No statuses, so map the
+    // new item shape onto that here rather than reworking the whole chart.
+    const toDMY = iso => (iso ? iso.split('-').reverse().join('/') : null);
+    const toOldStatus = s => (s === 'complete' ? 'Yes' : s === 'not_started' || s === 'na' ? 'No' : 'Ongoing');
+
+    api.get('/esg-checklist/items')
+      .then(res => setItems((res.data || [])
+        .filter(i => i.deadline && i.status !== 'na')
+        .map(i => ({
+          ...i,
+          delivery_date: toDMY(i.deadline),
+          status:        toOldStatus(i.status),
+          section_id:    i.project_id,
+          section_name:  i.sub_section_name ? `${i.project_name} — ${i.sub_section_name}` : i.project_name,
+        }))))
       .catch(() => {})
       .finally(() => setLoading(false));
   }, []);

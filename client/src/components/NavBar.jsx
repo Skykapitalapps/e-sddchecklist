@@ -363,7 +363,7 @@ export default function NavBar({ user, onLogout }) {
                   <DropdownMenu
                     label="ESG Check-list"
                     items={[
-                      { path: '/',             label: 'Dashboard' },
+                      { path: '/',             label: 'Check-list' },
                       { path: '/data-room',    label: 'Data Room' },
                       { path: '/esg-calendar', label: 'ESG Calendar' },
                       { path: '/timeline',     label: 'Timeline' },

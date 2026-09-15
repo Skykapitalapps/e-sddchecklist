@@ -11,7 +11,7 @@ export default function DataRoom({ user }) {
   const fileInputRef = useRef();
 
   useEffect(() => {
-    Promise.all([api.get('/files'), api.get('/sections')])
+    Promise.all([api.get('/files'), api.get('/esg-checklist/projects')])
       .then(([filesRes, sectionsRes]) => {
         setFiles(filesRes.data);
         setSections(sectionsRes.data);
@@ -22,8 +22,8 @@ export default function DataRoom({ user }) {
   async function loadDeliverables(sectionId) {
     if (!sectionId) { setDeliverables([]); return; }
     try {
-      const res = await api.get(`/sections/${sectionId}/deliverables`);
-      setDeliverables(res.data.deliverables.filter((d) => !d.is_doc_type));
+      const res = await api.get(`/esg-checklist/items?project_id=${sectionId}`);
+      setDeliverables(res.data);
     } catch {
       setDeliverables([]);
     }
@@ -37,8 +37,8 @@ export default function DataRoom({ user }) {
       // 1. Get signed upload URL
       const { data: { signedUrl, storedPath } } = await api.post('/files/request-upload', {
         filename: file.name,
-        section_id: uploadState.sectionId,
-        deliverable_id: uploadState.deliverableId || null,
+        project_id: uploadState.sectionId,
+        item_id: uploadState.deliverableId || null,
       });
 
       // 2. Upload directly to Supabase Storage
@@ -53,12 +53,12 @@ export default function DataRoom({ user }) {
       const { data: newFile } = await api.post('/files/confirm-upload', {
         storedPath,
         filename: file.name,
-        section_id: uploadState.sectionId,
-        deliverable_id: uploadState.deliverableId || null,
+        project_id: uploadState.sectionId,
+        item_id: uploadState.deliverableId || null,
       });
 
       const sectionName = sections.find((s) => s.id === parseInt(uploadState.sectionId))?.name;
-      setFiles((prev) => [{ ...newFile, section_name: sectionName }, ...prev]);
+      setFiles((prev) => [{ ...newFile, project_name: sectionName }, ...prev]);
       setUploadState((s) => ({ ...s, open: false, sectionId: '', deliverableId: '', uploading: false }));
     } catch (err) {
       setUploadState((s) => ({ ...s, error: err.response?.data?.error || err.message || 'Upload failed', uploading: false }));
@@ -132,7 +132,7 @@ export default function DataRoom({ user }) {
                   }}
                   className="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1a3c5e]"
                 >
-                  <option value="">Select section...</option>
+                  <option value="">Select project...</option>
                   {sections.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>
               </div>
@@ -144,8 +144,8 @@ export default function DataRoom({ user }) {
                     onChange={(e) => setUploadState((s) => ({ ...s, deliverableId: e.target.value }))}
                     className="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1a3c5e]"
                   >
-                    <option value="">None (section-level)</option>
-                    {deliverables.map((d) => <option key={d.id} value={d.id}>{d.number}. {d.title}</option>)}
+                    <option value="">None (project-level)</option>
+                    {deliverables.map((d) => <option key={d.id} value={d.id}>{d.title}</option>)}
                   </select>
                 </div>
               )}
@@ -177,7 +177,7 @@ export default function DataRoom({ user }) {
 
       <div className="space-y-6">
         {sections.map((section) => {
-          const sectionFiles = files.filter((f) => f.section_id === section.id);
+          const sectionFiles = files.filter((f) => f.esg_project_id === section.id);
           if (sectionFiles.length === 0) return null;
           return (
             <div key={section.id} className="bg-white rounded-xl shadow-sm border border-amber-100 overflow-hidden">
@@ -209,7 +209,7 @@ export default function DataRoom({ user }) {
                         </div>
                       </td>
                       <td className="px-6 py-3 text-sm text-gray-500">
-                        {f.deliverable_title || <span className="text-gray-400 italic">Section-level</span>}
+                        {f.item_title || <span className="text-gray-400 italic">Project-level</span>}
                       </td>
                       <td className="px-6 py-3 text-sm text-gray-500 whitespace-nowrap">
                         {new Date(f.uploaded_at).toLocaleDateString()}

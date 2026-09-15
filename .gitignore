@@ -6,3 +6,4 @@ client/build/
 server/data/app.db
 server/uploads/
 .env
+backups/
