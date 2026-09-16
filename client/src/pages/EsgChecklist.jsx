@@ -2,15 +2,21 @@ import { useState, useEffect, useCallback } from 'react';
 import api from '../api';
 import MultiSelectDropdown from '../components/MultiSelectDropdown';
 
+// Wording follows the Pre-FC ESAP Tracker's own status column.
 const STATUS_META = {
-  not_started: { label: 'Not started', bg: 'bg-gray-100',  text: 'text-gray-600'  },
-  in_progress: { label: 'In progress', bg: 'bg-amber-100', text: 'text-amber-700' },
-  submitted:   { label: 'Submitted',   bg: 'bg-blue-100',  text: 'text-blue-700'  },
-  complete:    { label: 'Complete',    bg: 'bg-green-100', text: 'text-green-700' },
-  na:          { label: 'N/A',         bg: 'bg-slate-100', text: 'text-slate-400' },
+  not_started: { label: 'Not Started',        bg: 'bg-gray-100',  text: 'text-gray-600'  },
+  in_progress: { label: 'In Progress',        bg: 'bg-amber-100', text: 'text-amber-700' },
+  submitted:   { label: 'Evidence Submitted', bg: 'bg-blue-100',  text: 'text-blue-700'  },
+  complete:    { label: 'Complete / Closed',  bg: 'bg-green-100', text: 'text-green-700' },
+  na:          { label: 'N/A',                bg: 'bg-slate-100', text: 'text-slate-400' },
 };
 const STATUS_ORDER = ['not_started', 'in_progress', 'submitted', 'complete', 'na'];
 const PRIORITIES = { high: 'High', medium: 'Medium', low: 'Low' };
+
+const IFC_PS = ['PS1', 'PS2', 'PS3', 'PS4', 'PS5', 'PS6', 'PS7', 'PS8'];
+// "FC Status" column on the ESAP tracker
+const FC_STATUSES = ['Pre-FC', 'New Pre-FC', 'Retained (Post-FC)', 'Post-FC'];
+const PHASES = ['Pre-FC', 'Post-FC', 'Construction Phase', 'Operations Phase'];
 
 const inputCls = 'w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#1a3c5e]';
 const cellCls  = 'px-2 py-1 text-xs border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#1a3c5e]';
@@ -84,7 +90,7 @@ function Assignees({ names }) {
 }
 
 // ── Create / edit an ESAP ───────────────────────────────────────────────────
-function RegisterModal({ register, projects, types, onClose, onSaved }) {
+function RegisterModal({ register, projects, types, parties, onClose, onSaved }) {
   const isEdit = !!register?.id;
   const [form, setForm] = useState({
     name: register?.name ?? '', type: register?.type ?? 'ESAP',
@@ -92,7 +98,18 @@ function RegisterModal({ register, projects, types, onClose, onSaved }) {
     reference: register?.reference ?? '', source: register?.source ?? '',
     issued_date: register?.issued_date ?? '', due_date: register?.due_date ?? '',
     description: register?.description ?? '',
+    report_number: register?.report_number ?? '', revision: register?.revision ?? '',
+    phase: register?.phase ?? '', period_start: register?.period_start ?? '',
+    period_end: register?.period_end ?? '', lenders: register?.lenders ?? [],
+    iesc: register?.iesc ?? '', borrower: register?.borrower ?? '',
+    contractor: register?.contractor ?? '', standards: register?.standards ?? '',
+    fc_target_date: register?.fc_target_date ?? '', as_of_date: register?.as_of_date ?? '',
+    prepared_by: register?.prepared_by ?? '', reviewed_by: register?.reviewed_by ?? '',
+    approved_by: register?.approved_by ?? '',
   });
+  const lenderList = parties.filter(p => p.kind === 'lender');
+  const iescList   = parties.filter(p => p.kind === 'iesc');
+  const isSMR = /SMR/i.test(form.type);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
@@ -145,16 +162,79 @@ function RegisterModal({ register, projects, types, onClose, onSaved }) {
           </Field>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <Field label="Reference" hint="e.g. ESAP-2026-01"><input type="text" value={form.reference ?? ''}
             onChange={e => set('reference', e.target.value)} className={inputCls} placeholder="Optional" /></Field>
-          <Field label="Issued by" hint="Lender or consultant"><input type="text" value={form.source ?? ''}
-            onChange={e => set('source', e.target.value)} className={inputCls} placeholder="e.g. EBID" /></Field>
+          <Field label="Report number" hint="e.g. SMR-04"><input type="text" value={form.report_number ?? ''}
+            onChange={e => set('report_number', e.target.value)} className={inputCls} placeholder="Optional" /></Field>
+          <Field label="Revision" hint="e.g. V0, Rev1"><input type="text" value={form.revision ?? ''}
+            onChange={e => set('revision', e.target.value)} className={inputCls} placeholder="Optional" /></Field>
+        </div>
+
+        {/* Who it involves — the part that changes with every document */}
+        <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-4 space-y-3">
+          <p className="text-[11px] font-bold text-amber-700 uppercase tracking-wider">Who it involves</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Field label="Lenders" hint="A document usually covers several.">
+              <MultiSelectDropdown label="Lenders" width="w-full"
+                options={lenderList.map(l => ({ value: l.name, label: l.name }))}
+                selected={form.lenders} onChange={v => set('lenders', v)}
+                emptyText="Add lenders under Manage." />
+            </Field>
+            <Field label="IESC" hint="Independent E&S consultant.">
+              <input type="text" list="esg-iesc-list" value={form.iesc ?? ''}
+                onChange={e => set('iesc', e.target.value)} className={inputCls} placeholder="e.g. Earth Active" />
+              <datalist id="esg-iesc-list">{iescList.map(i => <option key={i.id} value={i.name} />)}</datalist>
+            </Field>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <Field label="Issued by" hint="Who sent it"><input type="text" value={form.source ?? ''}
+              onChange={e => set('source', e.target.value)} className={inputCls} placeholder="e.g. EBID" /></Field>
+            <Field label="Borrower"><input type="text" value={form.borrower ?? ''}
+              onChange={e => set('borrower', e.target.value)} className={inputCls} placeholder="e.g. FMW" /></Field>
+            <Field label="Contractor"><input type="text" value={form.contractor ?? ''}
+              onChange={e => set('contractor', e.target.value)} className={inputCls} placeholder="e.g. Hitech" /></Field>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <Field label="Phase">
+            <select value={form.phase ?? ''} onChange={e => set('phase', e.target.value)} className={inputCls}>
+              <option value="">— None —</option>
+              {PHASES.map(p => <option key={p} value={p}>{p}</option>)}
+            </select>
+          </Field>
           <Field label="Issued on"><input type="date" value={form.issued_date ?? ''}
             onChange={e => set('issued_date', e.target.value)} className={inputCls} /></Field>
           <Field label="Overall deadline"><input type="date" value={form.due_date ?? ''}
             onChange={e => set('due_date', e.target.value)} className={inputCls} /></Field>
         </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+          <Field label={isSMR ? 'Period from' : 'Period from (optional)'}>
+            <input type="date" value={form.period_start ?? ''} onChange={e => set('period_start', e.target.value)} className={inputCls} />
+          </Field>
+          <Field label="Period to">
+            <input type="date" value={form.period_end ?? ''} onChange={e => set('period_end', e.target.value)} className={inputCls} />
+          </Field>
+          <Field label="FC target date"><input type="date" value={form.fc_target_date ?? ''}
+            onChange={e => set('fc_target_date', e.target.value)} className={inputCls} /></Field>
+          <Field label="Tracker as of"><input type="date" value={form.as_of_date ?? ''}
+            onChange={e => set('as_of_date', e.target.value)} className={inputCls} /></Field>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <Field label="Prepared by"><input type="text" value={form.prepared_by ?? ''}
+            onChange={e => set('prepared_by', e.target.value)} className={inputCls} /></Field>
+          <Field label="Reviewed by"><input type="text" value={form.reviewed_by ?? ''}
+            onChange={e => set('reviewed_by', e.target.value)} className={inputCls} /></Field>
+          <Field label="Approved by"><input type="text" value={form.approved_by ?? ''}
+            onChange={e => set('approved_by', e.target.value)} className={inputCls} /></Field>
+        </div>
+
+        <Field label="Applicable standards" hint="e.g. IFC PS (2012), Equator Principles IV, World Bank EHS, FMEnv EIA Act">
+          <input type="text" value={form.standards ?? ''} onChange={e => set('standards', e.target.value)} className={inputCls} />
+        </Field>
 
         <Field label="Notes">
           <textarea rows={2} value={form.description ?? ''} onChange={e => set('description', e.target.value)}
@@ -175,7 +255,7 @@ function RegisterModal({ register, projects, types, onClose, onSaved }) {
 }
 
 // ── Create / edit one item ──────────────────────────────────────────────────
-function ItemModal({ item, registerId, projects, people, onClose, onSaved }) {
+function ItemModal({ item, registerId, registerType, projects, people, onClose, onSaved }) {
   const isEdit = !!item?.id;
   const [form, setForm] = useState({
     project_id: item?.project_id ?? '', sub_section_id: item?.sub_section_id ?? '',
@@ -183,7 +263,16 @@ function ItemModal({ item, registerId, projects, people, onClose, onSaved }) {
     deadline: item?.deadline ?? '', assigned_to: item?.assigned_to ?? '',
     priority: item?.priority ?? 'medium', status: item?.status ?? 'not_started',
     comments: item?.comments ?? '', register_id: item?.register_id ?? registerId ?? '',
+    ifc_ps: item?.ifc_ps ?? '', topic: item?.topic ?? '', finding: item?.finding ?? '',
+    fc_status: item?.fc_status ?? '', due_date_text: item?.due_date_text ?? '',
+    evidence_reference: item?.evidence_reference ?? '', evidence_sent_date: item?.evidence_sent_date ?? '',
+    lender_comment_ref: item?.lender_comment_ref ?? '',
+    date_requested: item?.date_requested ?? '', date_received: item?.date_received ?? '',
+    reviewer: item?.reviewer ?? '', document_location: item?.document_location ?? '',
   });
+  // An RFI item is a document being requested; an ESAP item is an action.
+  const type = registerType || item?.register_type || '';
+  const isRFI = /RFI/i.test(type);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
@@ -205,14 +294,36 @@ function ItemModal({ item, registerId, projects, people, onClose, onSaved }) {
     <Modal wide onClose={onClose} title={isEdit ? 'Edit item' : 'Add item'}
       subtitle="One action, with the person responsible and the date it is due.">
       <div className="px-6 py-5 space-y-4">
-        <Field label="Item" required>
-          <input type="text" value={form.title} placeholder="e.g. Prepare the Biodiversity Management Plan"
+        <Field label={isRFI ? 'Document requested' : 'Action required'} required>
+          <input type="text" value={form.title}
+            placeholder={isRFI ? 'e.g. Grievance Register: Community / PAP log' : 'e.g. Prepare the Biodiversity Management Plan'}
             onChange={e => { set('title', e.target.value); setError(''); }} className={inputCls} />
         </Field>
-        <Field label="Description">
+        <Field label={isRFI ? 'Reason for request / comments' : 'Description'}>
           <textarea rows={2} value={form.description ?? ''} onChange={e => set('description', e.target.value)}
             className={inputCls + ' resize-y'} placeholder="What exactly is required..." />
         </Field>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <Field label="IFC PS">
+            <select value={form.ifc_ps ?? ''} onChange={e => set('ifc_ps', e.target.value)} className={inputCls}>
+              <option value="">— None —</option>
+              {IFC_PS.map(p => <option key={p} value={p}>{p}</option>)}
+            </select>
+          </Field>
+          <div className="sm:col-span-2">
+            <Field label="Topic" hint="e.g. Grievance Mechanism, Water Supply">
+              <input type="text" value={form.topic ?? ''} onChange={e => set('topic', e.target.value)} className={inputCls} />
+            </Field>
+          </div>
+        </div>
+
+        {!isRFI && (
+          <Field label="Finding / potential risk" hint="Why the lender raised it.">
+            <textarea rows={2} value={form.finding ?? ''} onChange={e => set('finding', e.target.value)}
+              className={inputCls + ' resize-y'} />
+          </Field>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Field label="Project" required>
@@ -257,6 +368,54 @@ function ItemModal({ item, registerId, projects, people, onClose, onSaved }) {
               {STATUS_ORDER.map(s => <option key={s} value={s}>{STATUS_META[s].label}</option>)}
             </select>
           </Field>
+        </div>
+
+        {/* Evidence — what proves it is done, and when the lenders got it */}
+        <div className="rounded-xl border border-gray-200 bg-gray-50/60 p-4 space-y-3">
+          <p className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">
+            {isRFI ? 'Request tracking' : 'Evidence'}
+          </p>
+          {isRFI ? (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <Field label="Date requested"><input type="date" value={form.date_requested ?? ''}
+                  onChange={e => set('date_requested', e.target.value)} className={inputCls} /></Field>
+                <Field label="Date received"><input type="date" value={form.date_received ?? ''}
+                  onChange={e => set('date_received', e.target.value)} className={inputCls} /></Field>
+                <Field label="Lead ESDD reviewer"><input type="text" value={form.reviewer ?? ''}
+                  onChange={e => set('reviewer', e.target.value)} className={inputCls} placeholder="Their reviewer" /></Field>
+              </div>
+              <Field label="Document name / where it lives" hint="e.g. 1-PS1\6. Stakeholder Engagement\...">
+                <input type="text" value={form.document_location ?? ''}
+                  onChange={e => set('document_location', e.target.value)} className={inputCls} />
+              </Field>
+            </>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <Field label="FC status">
+                  <select value={form.fc_status ?? ''} onChange={e => set('fc_status', e.target.value)} className={inputCls}>
+                    <option value="">— None —</option>
+                    {FC_STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
+                  </select>
+                </Field>
+                <Field label="Evidence sent to lenders"><input type="date" value={form.evidence_sent_date ?? ''}
+                  onChange={e => set('evidence_sent_date', e.target.value)} className={inputCls} /></Field>
+                <Field label="Lender comment ref" hint="e.g. G-5, G-22">
+                  <input type="text" value={form.lender_comment_ref ?? ''}
+                    onChange={e => set('lender_comment_ref', e.target.value)} className={inputCls} />
+                </Field>
+              </div>
+              <Field label="Evidence / documentation reference">
+                <textarea rows={2} value={form.evidence_reference ?? ''}
+                  onChange={e => set('evidence_reference', e.target.value)} className={inputCls + ' resize-y'} />
+              </Field>
+              <Field label="Due date as written in the ESAP" hint='Kept word for word, e.g. "12-Oct-2026 to 7-Dec-2026 (POST-FC)"'>
+                <input type="text" value={form.due_date_text ?? ''}
+                  onChange={e => set('due_date_text', e.target.value)} className={inputCls} />
+              </Field>
+            </>
+          )}
         </div>
 
         <Field label="Comments">
@@ -326,13 +485,15 @@ function BulkAddModal({ register, onClose, onSaved }) {
 
 // ── Main page ───────────────────────────────────────────────────────────────
 export default function EsgChecklist({ user }) {
-  const canEdit = user?.role === 'admin' || user?.role === 'esg_officer';
+  const isAdmin = user?.role === 'admin';
+  const canEdit = isAdmin || user?.role === 'esg_officer';
 
   const [tab, setTab] = useState('registers');
   const [registers, setRegisters] = useState([]);
   const [projects, setProjects] = useState([]);
   const [types, setTypes] = useState([]);
   const [people, setPeople] = useState([]);
+  const [parties, setParties] = useState([]);
   const [items, setItems] = useState([]);
   const [workload, setWorkload] = useState([]);
   const [openRegister, setOpenRegister] = useState(null);
@@ -343,6 +504,7 @@ export default function EsgChecklist({ user }) {
   const [filters, setFilters] = useState({ project_id: '', subIds: [], status: '', assigned_to: '', due: '' });
   const [search, setSearch] = useState('');
 
+  const [newParty, setNewParty] = useState({ lender: '', iesc: '', type: '' });
   const [registerModal, setRegisterModal] = useState(null);
   const [itemModal, setItemModal] = useState(null);
   const [bulkModal, setBulkModal] = useState(null);
@@ -351,14 +513,16 @@ export default function EsgChecklist({ user }) {
 
   const loadCore = useCallback(async () => {
     try {
-      const [r, p, c, u, w] = await Promise.all([
+      const [r, p, c, u, w, pa] = await Promise.all([
         api.get('/esg-checklist/registers'),
         api.get('/projects'),
         api.get('/esg-checklist/categories'),
         api.get('/users/assignable').catch(() => ({ data: [] })),
         api.get('/esg-checklist/workload').catch(() => ({ data: [] })),
+        api.get('/esg-checklist/parties').catch(() => ({ data: [] })),
       ]);
-      setRegisters(r.data); setProjects(p.data); setTypes(c.data); setPeople(u.data); setWorkload(w.data);
+      setRegisters(r.data); setProjects(p.data); setTypes(c.data);
+      setPeople(u.data); setWorkload(w.data); setParties(pa.data);
       setSetupNeeded(false);
     } catch (err) {
       if (err.response?.status === 503) setSetupNeeded(true);
@@ -430,11 +594,28 @@ export default function EsgChecklist({ user }) {
   }
 
   const TABS = [
-    { key: 'registers', label: `ESAPs & RFIs (${registers.length})` },
+    { key: 'registers', label: `Documents (${registers.length})` },
     { key: 'items',     label: `All items (${items.length})` },
     { key: 'people',    label: 'By person' },
     { key: 'dashboard', label: 'Dashboard' },
+    { key: 'manage',    label: 'Manage' },
   ];
+
+  async function addParty(kind, name) {
+    if (!name.trim()) return;
+    try { await api.post('/esg-checklist/parties', { kind, name: name.trim() }); reload(); }
+    catch (e) { flash('error', e.response?.data?.error || 'Could not add it.'); }
+  }
+  async function removeParty(p) {
+    if (!window.confirm(`Remove "${p.name}"?`)) return;
+    try { await api.delete(`/esg-checklist/parties/${p.id}`); reload(); }
+    catch { flash('error', 'Could not remove it.'); }
+  }
+  async function addType(name) {
+    if (!name.trim()) return;
+    try { await api.post('/esg-checklist/categories', { name: name.trim() }); reload(); }
+    catch (e) { flash('error', e.response?.data?.error || 'Could not add it.'); }
+  }
 
   // Shared item table, used inside an ESAP and in the All items tab
   function ItemTable({ rows, showRegister }) {
@@ -639,11 +820,23 @@ export default function EsgChecklist({ user }) {
                           <span className="px-2 py-0.5 bg-[#1a3c5e] text-white rounded text-[10px] font-bold">{r.type}</span>
                           {r.reference && <span className="font-mono text-[11px] text-gray-400">{r.reference}</span>}
                         </div>
-                        <p className="font-black text-[#1a3c5e] truncate">{r.name}</p>
+                        <p className="font-black text-[#1a3c5e] truncate">
+                          {r.name}
+                          {r.report_number && <span className="ml-2 font-mono text-[11px] text-gray-400">{r.report_number}</span>}
+                          {r.revision && <span className="ml-1 text-[11px] text-gray-400">{r.revision}</span>}
+                        </p>
                         <p className="text-xs text-gray-400 truncate">
                           {r.project_name}{r.sub_section_name ? ` — ${r.sub_section_name}` : ''}
-                          {r.source ? ` · ${r.source}` : ''}
+                          {r.phase ? ` · ${r.phase}` : ''}
+                          {r.period_start ? ` · ${fmtDate(r.period_start)} to ${fmtDate(r.period_end)}` : ''}
                         </p>
+                        {(r.lenders?.length || r.iesc) && (
+                          <p className="text-[11px] text-gray-500 truncate mt-0.5">
+                            {r.iesc && <span className="font-semibold">IESC: {r.iesc}</span>}
+                            {r.iesc && r.lenders?.length ? ' · ' : ''}
+                            {r.lenders?.length ? `Lenders: ${r.lenders.slice(0, 3).join(', ')}${r.lenders.length > 3 ? ` +${r.lenders.length - 3}` : ''}` : ''}
+                          </p>
+                        )}
                       </div>
                       <span className="text-2xl font-black text-[#1a3c5e] flex-shrink-0">{r.pct}%</span>
                     </div>
@@ -791,15 +984,82 @@ export default function EsgChecklist({ user }) {
             })}
           </div>
         )}
+
+        {/* ══════ MANAGE ══════ */}
+        {!loading && !openRegister && tab === 'manage' && (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            {[
+              { kind: 'lender', title: 'Lenders', hint: 'Who is financing. A document usually names several.',
+                rows: parties.filter(p => p.kind === 'lender'), field: 'lender' },
+              { kind: 'iesc', title: 'IESCs', hint: "The independent E&S consultants who review on the lenders' behalf.",
+                rows: parties.filter(p => p.kind === 'iesc'), field: 'iesc' },
+            ].map(g => (
+              <div key={g.kind} className="bg-white rounded-2xl border border-amber-100 shadow-sm p-5">
+                <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">{g.title}</p>
+                <p className="text-xs text-gray-400 mt-1 mb-3">{g.hint}</p>
+                <div className="flex flex-wrap gap-2 mb-3">
+                  {g.rows.length === 0 && <span className="text-xs text-gray-400 italic">None yet.</span>}
+                  {g.rows.map(p => (
+                    <span key={p.id} className="inline-flex items-center gap-2 px-2.5 py-1 bg-slate-100 rounded-lg text-xs font-semibold text-slate-700">
+                      {p.name}
+                      {canEdit && <button onClick={() => removeParty(p)} className="text-slate-400 hover:text-red-600">×</button>}
+                    </span>
+                  ))}
+                </div>
+                {canEdit && (
+                  <div className="flex gap-2">
+                    <input value={newParty[g.field]} onChange={e => setNewParty(s => ({ ...s, [g.field]: e.target.value }))}
+                      onKeyDown={e => { if (e.key === 'Enter') { addParty(g.kind, newParty[g.field]); setNewParty(s => ({ ...s, [g.field]: '' })); } }}
+                      placeholder={g.kind === 'lender' ? 'e.g. EBID' : 'e.g. Earth Active'}
+                      className="px-3 py-1.5 text-xs border border-gray-200 rounded-lg flex-1" />
+                    <button onClick={() => { addParty(g.kind, newParty[g.field]); setNewParty(s => ({ ...s, [g.field]: '' })); }}
+                      className="px-3 py-1.5 text-xs font-semibold text-[#1a3c5e] border border-[#1a3c5e]/30 rounded-lg hover:bg-[#1a3c5e]/5">
+                      + Add
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+
+            <div className="bg-white rounded-2xl border border-amber-100 shadow-sm p-5">
+              <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">Document types</p>
+              <p className="text-xs text-gray-400 mt-1 mb-3">ESAP, ESDD RFI, SMR and anything else you receive.</p>
+              <div className="flex flex-wrap gap-2 mb-3">
+                {types.map(t => (
+                  <span key={t.id} className="px-2.5 py-1 bg-amber-50 border border-amber-200 rounded-lg text-xs font-semibold text-[#1a3c5e]">
+                    {t.name}
+                  </span>
+                ))}
+              </div>
+              {isAdmin && (
+                <div className="flex gap-2">
+                  <input value={newParty.type} onChange={e => setNewParty(s => ({ ...s, type: e.target.value }))}
+                    onKeyDown={e => { if (e.key === 'Enter') { addType(newParty.type); setNewParty(s => ({ ...s, type: '' })); } }}
+                    placeholder="e.g. Lender covenant"
+                    className="px-3 py-1.5 text-xs border border-gray-200 rounded-lg flex-1" />
+                  <button onClick={() => { addType(newParty.type); setNewParty(s => ({ ...s, type: '' })); }}
+                    className="px-3 py-1.5 text-xs font-semibold text-[#1a3c5e] border border-[#1a3c5e]/30 rounded-lg hover:bg-[#1a3c5e]/5">
+                    + Add
+                  </button>
+                </div>
+              )}
+              <p className="mt-4 text-xs text-gray-400">
+                Projects and sub-sections live in <strong>Settings</strong> — they are shared with grievances and construction.
+              </p>
+            </div>
+          </div>
+        )}
       </div>
 
       {registerModal && (
         <RegisterModal register={registerModal.id ? registerModal : null} projects={projects} types={types}
+          parties={parties}
           onClose={() => setRegisterModal(null)}
           onSaved={async () => { await reload(); if (openRegister) setOpenRegister(null); }} />
       )}
       {itemModal && (
         <ItemModal item={itemModal.id ? itemModal : null} registerId={itemModal.register_id}
+          registerType={itemModal.register_type || openRegister?.type}
           projects={projects} people={people}
           onClose={() => setItemModal(null)} onSaved={reload} />
       )}

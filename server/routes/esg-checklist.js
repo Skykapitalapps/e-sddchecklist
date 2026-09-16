@@ -22,12 +22,15 @@ function requireEditor(req, res, next) {
 const STATUSES   = ['not_started', 'in_progress', 'submitted', 'complete', 'na'];
 const PRIORITIES = ['low', 'medium', 'high'];
 
-const isMissingTable = err => /Could not find (the table|a relationship)/.test(String(err?.message || ''));
+// Also catches a missing COLUMN, so the page says "run the migration" rather
+// than throwing a 500 when only part of the schema is in place.
+const isMissingSchema = err =>
+  /Could not find (the table|a relationship|the '[^']+' column)/.test(String(err?.message || ''));
 function fail(res, err, where) {
-  if (isMissingTable(err)) {
+  if (isMissingSchema(err)) {
     return res.status(503).json({
       error: 'setup_required',
-      message: 'Run scripts/create-esg-registers.sql in the Supabase SQL Editor to finish setting up the ESG check-list.',
+      message: 'Run the check-list migrations in the Supabase SQL Editor (scripts/create-esg-registers.sql, then scripts/add-document-metadata.sql).',
     });
   }
   console.error(`${where}:`, err);
@@ -37,6 +40,34 @@ function fail(res, err, where) {
 const clean = v => (typeof v === 'string' ? v.trim() : v) || null;
 const intOrNull = v => { const n = parseInt(v); return Number.isInteger(n) ? n : null; };
 const today = () => new Date().toISOString().slice(0, 10);
+
+// A document is rarely for one lender -- the LCCH SMR names eight.
+function toStringArray(v) {
+  if (Array.isArray(v)) return [...new Set(v.map(x => String(x).trim()).filter(Boolean))];
+  if (typeof v === 'string' && v.trim()) return [...new Set(v.split(',').map(s => s.trim()).filter(Boolean))];
+  return [];
+}
+
+// Document-level metadata, straight off the cover page / tracker header.
+const REGISTER_FIELDS = [
+  'reference', 'source', 'description', 'report_number', 'revision', 'phase',
+  'iesc', 'borrower', 'contractor', 'standards', 'prepared_by', 'reviewed_by', 'approved_by',
+  'issued_date', 'due_date', 'period_start', 'period_end', 'fc_target_date', 'as_of_date',
+];
+function registerFields(body) {
+  const out = {};
+  for (const f of REGISTER_FIELDS) if (body[f] !== undefined) out[f] = clean(body[f]);
+  if (body.lenders !== undefined) out.lenders = toStringArray(body.lenders);
+  return out;
+}
+
+// Item fields shared by ESAP and RFI, plus the ones specific to each.
+const ITEM_FIELDS = [
+  'category', 'reference', 'description', 'deadline', 'assigned_to', 'comments',
+  'ifc_ps', 'topic', 'finding', 'fc_status', 'due_date_text',
+  'evidence_reference', 'evidence_sent_date', 'lender_comment_ref',
+  'date_requested', 'date_received', 'reviewer', 'document_location',
+];
 
 // Progress ignores items marked N/A -- they are not work to be done.
 function summarise(items) {
@@ -97,13 +128,9 @@ router.post('/registers', requireEditor, async (req, res) => {
       sub_section_id: intOrNull(req.body.sub_section_id),
       type:           clean(req.body.type) || 'ESAP',
       name,
-      reference:      clean(req.body.reference),
-      source:         clean(req.body.source),
-      issued_date:    clean(req.body.issued_date),
-      due_date:       clean(req.body.due_date),
-      description:    clean(req.body.description),
       status:         'active',
       created_by:     req.user.username,
+      ...registerFields(req.body),
     };
     const { data, error } = await supabase.from('esg_registers').insert(payload).select().single();
     if (error) throw error;
@@ -115,10 +142,8 @@ router.post('/registers', requireEditor, async (req, res) => {
 
 router.patch('/registers/:id', requireEditor, async (req, res) => {
   try {
-    const payload = { updated_at: new Date().toISOString() };
-    for (const f of ['reference', 'source', 'issued_date', 'due_date', 'description', 'type']) {
-      if (req.body[f] !== undefined) payload[f] = clean(req.body[f]);
-    }
+    const payload = { updated_at: new Date().toISOString(), ...registerFields(req.body) };
+    if (req.body.type !== undefined) payload.type = clean(req.body.type);
     if (req.body.name !== undefined) {
       if (!clean(req.body.name)) return res.status(400).json({ error: 'Give the ESAP a name.' });
       payload.name = clean(req.body.name);
@@ -189,10 +214,54 @@ router.delete('/categories/:id', requireAdmin, async (req, res) => {
   }
 });
 
+// ------------------------------------------------------- lenders and IESCs --
+// Who a document came from or is for. Kept as a managed list so the same
+// lender is spelled the same way on every ESAP, RFI and SMR.
+router.get('/parties', async (req, res) => {
+  try {
+    const { data, error } = await supabase.from('esg_parties')
+      .select('*').order('kind').order('name');
+    if (error) throw error;
+    res.json(data || []);
+  } catch (err) {
+    fail(res, err, 'GET parties');
+  }
+});
+
+router.post('/parties', requireEditor, async (req, res) => {
+  try {
+    const name = clean(req.body.name);
+    const kind = ['lender', 'iesc'].includes(req.body.kind) ? req.body.kind : null;
+    if (!name) return res.status(400).json({ error: 'Name is required.' });
+    if (!kind) return res.status(400).json({ error: 'Choose lender or IESC.' });
+    const { data, error } = await supabase.from('esg_parties')
+      .insert({ kind, name, notes: clean(req.body.notes) }).select().single();
+    if (error) {
+      if (String(error.message).toLowerCase().includes('duplicate')) {
+        return res.status(409).json({ error: 'That name is already on the list.' });
+      }
+      throw error;
+    }
+    res.status(201).json(data);
+  } catch (err) {
+    fail(res, err, 'POST party');
+  }
+});
+
+router.delete('/parties/:id', requireAdmin, async (req, res) => {
+  try {
+    const { error } = await supabase.from('esg_parties').delete().eq('id', req.params.id);
+    if (error) throw error;
+    res.json({ success: true });
+  } catch (err) {
+    fail(res, err, 'DELETE party');
+  }
+});
+
 // ------------------------------------------------------------------- items --
 router.get('/items', async (req, res) => {
   try {
-    const { register_id, project_id, sub_section_id, status, assigned_to, search, due, unfiled } = req.query;
+    const { register_id, project_id, sub_section_id, status, assigned_to, search, due, unfiled, ifc_ps } = req.query;
 
     let q = supabase.from('esg_checklist_items')
       .select('*, grv_projects(name), grv_sub_sections(name), esg_registers(name, type)')
@@ -209,6 +278,7 @@ router.get('/items', async (req, res) => {
     }
     if (status)      q = q.eq('status', status);
     if (assigned_to) q = q.eq('assigned_to', assigned_to);
+    if (ifc_ps)      q = q.eq('ifc_ps', ifc_ps);
 
     const { data, error } = await q;
     if (error) throw error;
@@ -246,21 +316,17 @@ router.get('/items', async (req, res) => {
 
 function itemPayload(body) {
   const status = STATUSES.includes(body.status) ? body.status : 'not_started';
-  return {
+  const out = {
     register_id:    intOrNull(body.register_id),
     project_id:     intOrNull(body.project_id),
     sub_section_id: intOrNull(body.sub_section_id),
-    category:       clean(body.category),
-    reference:      clean(body.reference),
     title:          clean(body.title),
-    description:    clean(body.description),
     status,
     priority:       PRIORITIES.includes(body.priority) ? body.priority : 'medium',
-    deadline:       clean(body.deadline),
-    assigned_to:    clean(body.assigned_to),
-    comments:       clean(body.comments),
     completed_at:   status === 'complete' ? new Date().toISOString() : null,
   };
+  for (const f of ITEM_FIELDS) out[f] = clean(body[f]);
+  return out;
 }
 
 router.post('/items', requireEditor, async (req, res) => {
@@ -314,9 +380,7 @@ router.post('/registers/:id/items', requireEditor, async (req, res) => {
 router.patch('/items/:id', requireEditor, async (req, res) => {
   try {
     const payload = { updated_at: new Date().toISOString() };
-    for (const f of ['category', 'reference', 'description', 'deadline', 'assigned_to', 'comments']) {
-      if (req.body[f] !== undefined) payload[f] = clean(req.body[f]);
-    }
+    for (const f of ITEM_FIELDS) if (req.body[f] !== undefined) payload[f] = clean(req.body[f]);
     if (req.body.title !== undefined) {
       if (!clean(req.body.title)) return res.status(400).json({ error: 'Item title is required.' });
       payload.title = clean(req.body.title);
