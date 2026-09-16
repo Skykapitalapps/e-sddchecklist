@@ -28,6 +28,14 @@ router.get('/', async (req, res) => {
       return { ...rest, project_name: esg_projects?.name, item_title: esg_checklist_items?.title };
     }));
   } catch (err) {
+    // Before scripts/create-esg-checklist.sql has been run there is no link
+    // between files and the check-list yet. Say so instead of a raw 500.
+    if (/Could not find (the table|a relationship)/.test(String(err.message))) {
+      return res.status(503).json({
+        error: 'setup_required',
+        message: 'Run scripts/create-esg-checklist.sql in the Supabase SQL Editor to finish setting up the ESG check-list.',
+      });
+    }
     res.status(500).json({ error: err.message });
   }
 });

@@ -7,3 +7,6 @@ server/data/app.db
 server/uploads/
 .env
 backups/
+
+.vercel
+.env*
