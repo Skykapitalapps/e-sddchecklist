@@ -639,8 +639,15 @@ export default function EsgChecklist({ user }) {
               <tr key={i.id} className="hover:bg-amber-50/20 align-top">
                 <td className="px-3 py-2.5 font-mono text-xs font-bold text-[#1a3c5e] whitespace-nowrap">{i.reference || '—'}</td>
                 <td className="px-3 py-2.5">
-                  <p className="text-sm font-semibold text-gray-800">{i.title}</p>
-                  {i.description && <p className="text-xs text-gray-400 max-w-[320px] truncate">{i.description}</p>}
+                  {/* ESAP actions are full paragraphs; clamp so a row stays a row */}
+                  <p className="text-sm font-semibold text-gray-800 max-w-[460px] line-clamp-2" title={i.title}>{i.title}</p>
+                  <p className="text-[11px] text-gray-400 max-w-[460px] truncate">
+                    {[i.ifc_ps, i.topic, i.lender_comment_ref && `ref ${i.lender_comment_ref}`]
+                      .filter(Boolean).join(' · ')}
+                  </p>
+                  {i.due_date_text && !/^\d{4}-\d{2}-\d{2}$/.test(i.due_date_text) && (
+                    <p className="text-[11px] text-gray-400 italic max-w-[460px] truncate">as written: {i.due_date_text}</p>
+                  )}
                 </td>
                 {showRegister && (
                   <td className="px-3 py-2.5 text-xs text-gray-500 whitespace-nowrap">
