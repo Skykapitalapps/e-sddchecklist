@@ -25,7 +25,14 @@ const sb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_R
 const PROJECT_ID = 1;   // LCCH. The SMR covers Section 1 as a whole (1a/1b/1c),
                         // which is not one sub-section, so it stays at project level.
 
-const clean = s => String(s ?? '').replace(/\s+/g, ' ').trim();
+// Word stores text as XML, so "H&S" arrives as "H&amp;S". Decode it or the
+// ampersands end up on screen.
+const decode = s => String(s ?? '')
+  .replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+  .replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+  .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(n))
+  .replace(/&amp;/g, '&');
+const clean = s => decode(s).replace(/\s+/g, ' ').trim();
 
 const RISK = { high: 'high', medium: 'medium', low: 'low' };
 function statusOf(s) {
@@ -104,11 +111,19 @@ function asDate(s) {
   };
 
   let ref = '', topic = '', requirement = '', risk = '', deliverable = '', timeframe = '';
+  let heading = '';   // the numbered section the items sit under
   const items = [];
   for (const r of actionTable.slice(actionTable.indexOf(head) + 1)) {
     const g = i => (i >= 0 ? clean(r[i]) : '');
-    // Section banner rows ("Local Laws and Regulations") set the topic
-    if (r.filter(Boolean).length === 1 && !g(C.hitech)) { topic = r.find(Boolean) || topic; continue; }
+    // A section banner is a lone cell at the START of the row ("Local Laws and
+    // Regulations", "PS 2 - Labour and Working Conditions"). Requiring it in
+    // the first columns keeps a stray deliverable line sitting alone further
+    // right from being mistaken for a heading.
+    const filled = r.map((c, n) => (clean(c) ? n : -1)).filter(n => n >= 0);
+    if (filled.length === 1 && filled[0] <= 1 && !g(C.hitech)) {
+      heading = clean(r[filled[0]]) || heading;
+      continue;
+    }
     if (g(C.ref)) ref = g(C.ref);
     if (g(C.topic)) topic = g(C.topic);
     if (g(C.action)) requirement = g(C.action);
@@ -120,10 +135,15 @@ function asDate(s) {
     if (!hitech) continue;   // only rows carrying an action are trackable
 
     const pct = g(C.pct);
+    // "1.1" -> category 1, so the heading reads as it does in the report
+    const major = (ref.match(/^(\d+)/) || [])[1];
     items.push({
       reference: [ref, g(C.no)].filter(Boolean).join('-') || null,
+      // Some headings already carry their own number; don't add a second one.
+      category: heading ? (major && !/^\d+\./.test(heading) ? `${major}. ${heading}` : heading) : null,
       topic: topic || null,
       title: hitech,
+      description: requirement || null,
       finding: requirement || null,
       evidence_reference: deliverable || null,
       due_date_text: [g(C.deadline), timeframe && `IESC timeframe: ${timeframe}`].filter(Boolean).join(' | ') || null,
@@ -141,6 +161,9 @@ function asDate(s) {
   console.log(`\n${items.length} corrective actions  |  ${JSON.stringify(counts)}`);
   console.log(`  with a real deadline: ${items.filter(i => i.deadline).length}, with a topic: ${items.filter(i => i.topic).length}, ` +
               `with the IESC requirement attached: ${items.filter(i => i.finding).length}`);
+  const cats = [...new Set(items.map(i => i.category).filter(Boolean))];
+  console.log(`\n  ${cats.length} categories:`);
+  cats.forEach(c => console.log(`    ${c}  (${items.filter(i => i.category === c).length} items)`));
   items.slice(0, 5).forEach(i => console.log(`   - ${String(i.reference).padEnd(8)} ${i.status.padEnd(12)} ${i.title.slice(0, 62)}`));
 
   if (!commit) { console.log('\nDry run. Re-run with --commit to write.'); return; }

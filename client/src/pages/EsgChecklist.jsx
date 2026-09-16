@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, Fragment } from 'react';
 import api from '../api';
 import MultiSelectDropdown from '../components/MultiSelectDropdown';
 
@@ -644,7 +644,26 @@ export default function EsgChecklist({ user }) {
   }
 
   // Shared item table, used inside an ESAP and in the All items tab
-  function ItemTable({ rows, showRegister }) {
+  function ItemTable({ rows, showRegister, grouped }) {
+    // Keep the document's own structure: items sit under their numbered
+    // category heading, in reference order, exactly as the report lists them.
+    const groups = [];
+    if (grouped) {
+      const byCat = new Map();
+      for (const i of rows) {
+        const key = i.category || 'Other';
+        if (!byCat.has(key)) byCat.set(key, []);
+        byCat.get(key).push(i);
+      }
+      const num = s => parseInt(String(s).match(/^(\d+)/)?.[1] ?? '999');
+      for (const [cat, list] of byCat) {
+        list.sort((a, b) => String(a.reference || '').localeCompare(String(b.reference || ''), undefined, { numeric: true }));
+        groups.push([cat, list]);
+      }
+      groups.sort((a, b) => num(a[0]) - num(b[0]));
+    }
+    const colCount = showRegister ? 8 : 6;
+
     return (
       <div className="overflow-x-auto">
         <table className="min-w-full text-sm">
@@ -664,21 +683,42 @@ export default function EsgChecklist({ user }) {
                 {hasFilters ? 'Nothing matches these filters.' : 'No items yet.'}
               </td></tr>
             )}
-            {rows.map(i => (
+            {(grouped ? groups : [[null, rows]]).map(([cat, list]) => (
+              <Fragment key={cat || 'all'}>
+                {cat && (
+                  <tr className="bg-[#1a3c5e]/[0.06]">
+                    <td colSpan={colCount} className="px-4 py-2.5 border-y border-[#1a3c5e]/10">
+                      <span className="text-sm font-black text-[#1a3c5e]">{cat}</span>
+                      <span className="ml-2 text-xs text-gray-500">
+                        {list.length} item{list.length !== 1 ? 's' : ''}
+                      </span>
+                    </td>
+                  </tr>
+                )}
+                {list.map(i => (
               <tr key={i.id} className="hover:bg-amber-50/20 align-top">
                 <td className="px-4 py-3 font-mono text-sm font-bold text-[#1a3c5e] whitespace-nowrap align-top">{i.reference || '—'}</td>
-                <td className="px-4 py-3">
-                  {/* The full action, unclipped — an ESAP item is usually a paragraph */}
+                <td className="px-4 py-3 max-w-[620px]">
+                  {/* The full action and the full requirement behind it — never clipped */}
                   <p className="text-[15px] leading-relaxed font-semibold text-gray-800">{i.title}</p>
                   <p className="text-xs text-gray-500 mt-1">
                     {[i.ifc_ps, i.topic, i.lender_comment_ref && `ref ${i.lender_comment_ref}`,
                       !showRegister && i.sub_section_name]
                       .filter(Boolean).join(' · ')}
                   </p>
-                  {i.due_date_text && !/^\d{4}-\d{2}-\d{2}$/.test(i.due_date_text) && (
-                    <p className="text-xs text-gray-500 italic mt-0.5">as written: {i.due_date_text}</p>
+                  {i.description && i.description !== i.title && (
+                    <p className="text-[13px] leading-relaxed text-gray-600 mt-1.5">
+                      <span className="font-semibold text-gray-500">Required: </span>{i.description}
+                    </p>
                   )}
-                  {i.description && <p className="text-xs text-gray-500 mt-1">{i.description}</p>}
+                  {i.evidence_reference && (
+                    <p className="text-[13px] leading-relaxed text-gray-600 mt-1">
+                      <span className="font-semibold text-gray-500">Deliverable: </span>{i.evidence_reference}
+                    </p>
+                  )}
+                  {i.due_date_text && !/^\d{4}-\d{2}-\d{2}$/.test(i.due_date_text) && (
+                    <p className="text-xs text-gray-500 italic mt-1">as written: {i.due_date_text}</p>
+                  )}
                 </td>
                 {showRegister && (
                   <td className="px-4 py-3 text-xs text-gray-500 whitespace-nowrap align-top">
@@ -724,6 +764,8 @@ export default function EsgChecklist({ user }) {
                   )}
                 </td>
               </tr>
+                ))}
+              </Fragment>
             ))}
           </tbody>
         </table>
@@ -850,7 +892,7 @@ export default function EsgChecklist({ user }) {
                 </div>
               )}
 
-              <ItemTable rows={shownItems} showRegister={false} />
+              <ItemTable rows={shownItems} showRegister={false} grouped />
             </div>
           </div>
         )}
