@@ -4,6 +4,7 @@ import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell,
 } from 'recharts';
 import api from '../../api';
+import MultiSelectDropdown from '../../components/MultiSelectDropdown';
 
 const NATURE_COLORS = [
   '#8B4513','#1a1a1a','#4169E1','#DAA520','#B22222',
@@ -91,24 +92,13 @@ export default function ExternalGrievances({ user }) {
   const [natureOptions, setNatureOptions] = useState([]);
   const [subDropdownOpen, setSubDropdownOpen] = useState(false);
 
-  const allSubSections = projects.flatMap(p =>
-    (p.grv_sub_sections || []).map(s => ({ ...s, projectId: p.id }))
-  ).filter(s => !filters.project_id || s.projectId === parseInt(filters.project_id));
+  // Listed under their project, so the Kebbi sections stay together under
+  // Sokoto Badagry instead of being scattered among LCCH's.
+  const subGroups = projects
+    .filter(p => !filters.project_id || p.id === parseInt(filters.project_id))
+    .map(p => ({ label: p.name, options: (p.grv_sub_sections || []).map(s => ({ value: String(s.id), label: s.name })) }));
 
-  function toggleSubSection(id) {
-    const sid = String(id);
-    setFilters(f => ({
-      ...f,
-      sub_section_ids: f.sub_section_ids.includes(sid)
-        ? f.sub_section_ids.filter(x => x !== sid)
-        : [...f.sub_section_ids, sid],
-    }));
-  }
-
-  const selectedSubs = allSubSections.filter(s => filters.sub_section_ids.includes(String(s.id)));
-  const subSummary = selectedSubs.length === 0 ? 'Sub Section — All'
-    : selectedSubs.length <= 2 ? selectedSubs.map(s => s.name).join(', ')
-    : `${selectedSubs.length} sub-sections`;
+  const allSubSections = projects.flatMap(p => p.grv_sub_sections || []);
 
   const hasActiveFilters = Object.values(filters).some(v => Array.isArray(v) ? v.length > 0 : Boolean(v));
 
@@ -298,36 +288,10 @@ export default function ExternalGrievances({ user }) {
                 </select>
               )}
               {showScopeFilters && (
-                <div className="relative">
-                  <button type="button" onClick={() => setSubDropdownOpen(o => !o)}
-                    className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#1a3c5e] min-w-[160px] text-left flex items-center justify-between gap-2">
-                    <span className={selectedSubs.length ? 'text-gray-800 font-medium' : 'text-gray-500'}>{subSummary}</span>
-                    <span className="text-gray-400 text-xs">▾</span>
-                  </button>
-                  {subDropdownOpen && (
-                    <>
-                      <div className="fixed inset-0 z-30" onClick={() => setSubDropdownOpen(false)} />
-                      <div className="absolute z-40 mt-1 w-60 max-h-64 overflow-y-auto bg-white border border-gray-200 rounded-lg shadow-lg p-1">
-                        {allSubSections.length === 0 && (
-                          <p className="px-3 py-2 text-xs text-gray-400">No sub-sections{filters.project_id ? ' for this project' : ''}.</p>
-                        )}
-                        {allSubSections.map(s => (
-                          <label key={s.id} className="flex items-center gap-2 px-3 py-1.5 text-sm text-gray-700 rounded-md hover:bg-amber-50 cursor-pointer">
-                            <input type="checkbox" checked={filters.sub_section_ids.includes(String(s.id))}
-                              onChange={() => toggleSubSection(s.id)} className="accent-[#1a3c5e]" />
-                            {s.name}
-                          </label>
-                        ))}
-                        {filters.sub_section_ids.length > 0 && (
-                          <button onClick={() => setFilters(f => ({...f, sub_section_ids: []}))}
-                            className="w-full mt-1 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 rounded-md text-left">
-                            Clear selection
-                          </button>
-                        )}
-                      </div>
-                    </>
-                  )}
-                </div>
+                <MultiSelectDropdown label="Sub-sections" groups={subGroups}
+                  selected={filters.sub_section_ids}
+                  onChange={v => setFilters(f => ({ ...f, sub_section_ids: v.map(String) }))}
+                  emptyText={`No sub-sections${filters.project_id ? ' for this project' : ''}.`} />
               )}
               {isAuditor && auditScopeName && (
                 <span className="px-3 py-2 text-sm font-bold text-[#1a3c5e] bg-amber-50 border border-amber-200 rounded-lg">

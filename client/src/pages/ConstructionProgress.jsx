@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import api from '../api';
+import MultiSelectDropdown from '../components/MultiSelectDropdown';
 import { Page, PageHeader, Card, Stat, Toolbar, Tabs, Segmented, selectCls, Empty } from '../components/ui';
 import { LineChart, Line, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer, BarChart, Bar } from 'recharts';
 
@@ -120,17 +121,15 @@ export default function ConstructionProgress() {
   const registrySubs = name =>
     (registry.find(x => x.name === name)?.grv_sub_sections || []).map(s => s.name).sort(bySectionOrder);
 
-  const subOptions = (selProject
-    ? registrySubs(selProject)
-    : registry.flatMap(p => (p.grv_sub_sections || []).map(s => s.name))
-  ).sort(bySectionOrder);
-
-  function toggleSub(s) {
-    setSelSubs(prev => prev.includes(s) ? prev.filter(x => x !== s) : [...prev, s]);
-  }
-  const subSummary = selSubs.length === 0 ? 'Sub-sections — All'
-    : selSubs.length <= 3 ? selSubs.join(', ')
-    : `${selSubs.length} sub-sections`;
+  // Grouped under their project, so the Kebbi sections read as one set
+  // belonging to Sokoto Badagry rather than loose names in a long list.
+  const subGroups = registry
+    .filter(p => !selProject || p.name === selProject)
+    .map(p => ({
+      label: p.name,
+      options: (p.grv_sub_sections || []).map(s => s.name).sort(bySectionOrder)
+        .map(n => ({ value: n, label: n })),
+    }));
 
   // Derived data for dashboard (period + project + sub-section filters)
   const dashDataRaw = allData.filter(r =>
@@ -252,36 +251,9 @@ export default function ConstructionProgress() {
                 <option value="">All Projects</option>
                 {projectNames.map(p => <option key={p} value={p}>{p}</option>)}
               </select>
-              <div className="relative">
-                <button type="button" onClick={() => setSubFilterOpen(o => !o)}
-                  className="px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#1a3c5e] min-w-[160px] text-left flex items-center justify-between gap-2 font-medium text-slate-700">
-                  <span className={selSubs.length ? 'text-slate-800' : 'text-slate-500'}>{subSummary}</span>
-                  <span className="text-slate-400 text-xs">▾</span>
-                </button>
-                {subFilterOpen && (
-                  <>
-                    <div className="fixed inset-0 z-30" onClick={() => setSubFilterOpen(false)} />
-                    <div className="absolute z-40 mt-1 w-56 max-h-64 overflow-y-auto bg-white border border-slate-200 rounded-lg shadow-lg p-1">
-                      {subOptions.length === 0 && (
-                        <p className="px-3 py-2 text-xs text-slate-400">No sub-sections{selProject ? ' for this project' : ''}.</p>
-                      )}
-                      {subOptions.map(s => (
-                        <label key={s} className="flex items-center gap-2 px-3 py-1.5 text-sm text-slate-700 rounded-md hover:bg-amber-50 cursor-pointer">
-                          <input type="checkbox" checked={selSubs.includes(s)}
-                            onChange={() => toggleSub(s)} className="accent-[#1a3c5e]" />
-                          {s}
-                        </label>
-                      ))}
-                      {selSubs.length > 0 && (
-                        <button onClick={() => setSelSubs([])}
-                          className="w-full mt-1 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 rounded-md text-left">
-                          Clear selection
-                        </button>
-                      )}
-                    </div>
-                  </>
-                )}
-              </div>
+              <MultiSelectDropdown label="Sub-sections" groups={subGroups}
+                selected={selSubs} onChange={setSelSubs}
+                emptyText="No sub-sections for this project." />
               <select value={selPeriod} onChange={e => setSelPeriod(e.target.value)}
                 className="px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1a3c5e] bg-white font-medium text-slate-700">
                 <option value="">All Periods (latest)</option>

@@ -635,9 +635,9 @@ export default function EsgChecklist({ user }) {
     (!docFilters.project_id || r.project_id === Number(docFilters.project_id)) &&
     (!docFilters.subIds.length || docFilters.subIds.map(String).includes(String(r.sub_section_id))) &&
     (!docFilters.type || r.type === docFilters.type));
-  const docSubOptions = (docFilters.project_id
-    ? (projects.find(p => p.id === Number(docFilters.project_id))?.grv_sub_sections || [])
-    : projects.flatMap(p => p.grv_sub_sections || [])).map(s => ({ value: s.id, label: s.name }));
+  const docSubGroups = projects
+    .filter(p => !docFilters.project_id || p.id === Number(docFilters.project_id))
+    .map(p => ({ label: p.name, options: (p.grv_sub_sections || []).map(s => ({ value: s.id, label: s.name })) }));
   const docFiltersOn = docFilters.project_id || docFilters.subIds.length || docFilters.type;
 
   const totals = registers.reduce((a, r) => ({
@@ -647,9 +647,11 @@ export default function EsgChecklist({ user }) {
   const dueSoon = items.filter(i => i.deadline && !i.is_overdue && i.status !== 'complete'
     && i.status !== 'na' && daysUntil(i.deadline) <= 30).length;
 
-  const subOptions = (filters.project_id
-    ? (projects.find(p => p.id === Number(filters.project_id))?.grv_sub_sections || [])
-    : projects.flatMap(p => p.grv_sub_sections || [])).map(s => ({ value: s.id, label: s.name }));
+  // Sub-sections are listed under their project, so the Kebbi ones sit
+  // together under Sokoto Badagry rather than loose among LCCH's sections.
+  const subGroups = projects
+    .filter(p => !filters.project_id || p.id === Number(filters.project_id))
+    .map(p => ({ label: p.name, options: (p.grv_sub_sections || []).map(s => ({ value: s.id, label: s.name })) }));
 
   const hasFilters = filters.project_id || filters.subIds.length || filters.status
     || filters.assigned_to || filters.due || search;
@@ -1012,7 +1014,7 @@ export default function EsgChecklist({ user }) {
                 <option value="">All projects</option>
                 {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
-              <MultiSelectDropdown label="Sections" options={docSubOptions} selected={docFilters.subIds}
+              <MultiSelectDropdown label="Sections" groups={docSubGroups} selected={docFilters.subIds}
                 onChange={v => setDocFilters(f => ({ ...f, subIds: v }))} emptyText="No sections yet." />
               <select value={docFilters.type} className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white"
                 onChange={e => setDocFilters(f => ({ ...f, type: e.target.value }))}>
@@ -1110,7 +1112,7 @@ export default function EsgChecklist({ user }) {
                 <option value="">Project — All</option>
                 {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
-              <MultiSelectDropdown label="Sub-sections" options={subOptions} selected={filters.subIds}
+              <MultiSelectDropdown label="Sub-sections" groups={subGroups} selected={filters.subIds}
                 onChange={v => setFilters(f => ({ ...f, subIds: v }))} emptyText="No sub-sections yet." />
               <select value={filters.assigned_to} className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white"
                 onChange={e => setFilters(f => ({ ...f, assigned_to: e.target.value }))}>
