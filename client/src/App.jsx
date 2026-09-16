@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import Login from './pages/Login';
 import EsgChecklist from './pages/EsgChecklist';
-import DataRoom from './pages/DataRoom';
 import Timeline from './pages/Timeline';
 import ConstructionProgress from './pages/ConstructionProgress';
 import ExternalGrievances from './pages/grv/ExternalGrievances';
@@ -93,7 +92,6 @@ export default function App() {
             ) : (
               <>
                 <Route path="/"                element={<EsgChecklist user={user} />} />
-                <Route path="/data-room"       element={<DataRoom user={user} />} />
                 <Route path="/timeline"              element={<Timeline />} />
                 <Route path="/esg-calendar"          element={<EsgCalendar user={user} />} />
                 <Route path="/construction"         element={<ConstructionProgress />} />

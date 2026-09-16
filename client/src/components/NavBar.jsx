@@ -370,7 +370,6 @@ export default function NavBar({ user, onLogout }) {
                     label="ESG Check-list"
                     items={[
                       { path: '/',             label: 'Check-list' },
-                      { path: '/data-room',    label: 'Data Room' },
                       { path: '/esg-calendar', label: 'ESG Calendar' },
                       { path: '/timeline',     label: 'Timeline' },
                     ]}
