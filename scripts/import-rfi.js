@@ -59,9 +59,11 @@ function statusOf(received, dateReceived) {
   return dateReceived ? 'complete' : 'not_started';
 }
 
+const REGISTER_NAME = 'Sokoto Section 2 ESDD RFI';
+// One workbook = one document; each sheet becomes a part (a tab) inside it.
 const SHEETS = [
-  { sheet: 'RFI_Master ', name: 'Sokoto Section 2 ESDD RFI — Master list', titleCol: 'Document type/title' },
-  { sheet: 'RFI_Post Site Visit', name: 'Sokoto Section 2 ESDD RFI — Post site visit', titleCol: 'Document name/description' },
+  { sheet: 'RFI_Master ', part: 'Master list', titleCol: 'Document type/title' },
+  { sheet: 'RFI_Post Site Visit', part: 'Post site visit', titleCol: 'Document name/description' },
 ];
 
 (async () => {
@@ -69,6 +71,7 @@ const SHEETS = [
   const commit = process.argv.includes('--commit');
   if (!file) { console.error('Usage: node scripts/import-rfi.js "<file.xlsx>" [--commit]'); process.exit(1); }
   const wb = XLSX.readFile(file, { cellDates: true });
+  const all = [];
 
   for (const spec of SHEETS) {
     const sheetName = wb.SheetNames.find(n => n.trim() === spec.sheet.trim());
@@ -101,36 +104,37 @@ const SHEETS = [
         status:      statusOf(get('Received?'), received),
         comments:    [who.note, txt(get('Hitech (')) && `Hitech: ${txt(get('Hitech ('))}`].filter(Boolean).join(' | ') || null,
         priority:    'medium',
+        part:        spec.part,
       };
     }).filter(Boolean);
 
+    all.push(...items);
     const counts = items.reduce((a, i) => { a[i.status] = (a[i.status] || 0) + 1; return a; }, {});
-    console.log(`\n=== ${spec.name} ===`);
+    console.log(`\n=== ${spec.part} ===`);
     console.log(`  ${items.length} requests  |  ${JSON.stringify(counts)}`);
     console.log(`  with a requested date: ${items.filter(i => i.date_requested).length}, `
       + `with a file location: ${items.filter(i => i.document_location).length}, `
       + `assigned: ${items.filter(i => i.assigned_to).length}`);
     items.slice(0, 4).forEach(i => console.log(`   - [${i.ifc_ps || '--'}] ${i.status.padEnd(12)} ${i.title.slice(0, 66)}`));
-
-    if (!commit) continue;
-
-    const { data: dupe } = await sb.from('esg_registers').select('id').eq('name', spec.name).maybeSingle();
-    if (dupe) { console.log(`  already imported as register ${dupe.id}, skipped`); continue; }
-
-    const { data: reg, error: e1 } = await sb.from('esg_registers').insert({
-      project_id: PROJECT_ID, sub_section_id: SUB_SECTION_ID, type: 'ESDD RFI', name: spec.name,
-      iesc: 'Earth Active', contractor: 'Hitech Construction Company Limited',
-      description: 'Imported from the ESDD Request for Information workbook.',
-      created_by: 'import',
-    }).select().single();
-    if (e1) { console.error('  register: ' + e1.message); continue; }
-
-    const { data: made, error: e2 } = await sb.from('esg_checklist_items').insert(
-      items.map(i => ({ ...i, register_id: reg.id, project_id: PROJECT_ID, sub_section_id: SUB_SECTION_ID, created_by: 'import' }))
-    ).select();
-    if (e2) { console.error('  items: ' + e2.message); continue; }
-    console.log(`  imported register ${reg.id} with ${made.length} items`);
   }
 
-  if (!process.argv.includes('--commit')) console.log('\nDry run. Re-run with --commit to write.');
+  console.log(`\nTOTAL ${all.length} requests across ${SHEETS.length} parts of "${REGISTER_NAME}"`);
+  if (!commit) { console.log('\nDry run. Re-run with --commit to write.'); return; }
+
+  const { data: dupe } = await sb.from('esg_registers').select('id').eq('name', REGISTER_NAME).maybeSingle();
+  if (dupe) { console.log(`Already imported as register ${dupe.id}.`); return; }
+
+  const { data: reg, error: e1 } = await sb.from('esg_registers').insert({
+    project_id: PROJECT_ID, sub_section_id: SUB_SECTION_ID, type: 'ESDD RFI', name: REGISTER_NAME,
+    iesc: 'Earth Active', contractor: 'Hitech Construction Company Limited',
+    description: 'Imported from the ESDD Request for Information workbook.',
+    created_by: 'import',
+  }).select().single();
+  if (e1) { console.error('register: ' + e1.message); return; }
+
+  const { data: made, error: e2 } = await sb.from('esg_checklist_items').insert(
+    all.map(i => ({ ...i, register_id: reg.id, project_id: PROJECT_ID, sub_section_id: SUB_SECTION_ID, created_by: 'import' }))
+  ).select();
+  if (e2) { console.error('items: ' + e2.message); return; }
+  console.log(`Imported register ${reg.id} with ${made.length} items.`);
 })();

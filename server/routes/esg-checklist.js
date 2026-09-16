@@ -66,7 +66,7 @@ const ITEM_FIELDS = [
   'category', 'reference', 'description', 'deadline', 'assigned_to', 'comments',
   'ifc_ps', 'topic', 'finding', 'fc_status', 'due_date_text',
   'evidence_reference', 'evidence_sent_date', 'lender_comment_ref',
-  'date_requested', 'date_received', 'reviewer', 'document_location',
+  'date_requested', 'date_received', 'reviewer', 'document_location', 'part',
 ];
 
 // Progress ignores items marked N/A -- they are not work to be done.

@@ -13,6 +13,14 @@ const STATUS_META = {
 const STATUS_ORDER = ['not_started', 'in_progress', 'submitted', 'complete', 'na'];
 const PRIORITIES = { high: 'High', medium: 'Medium', low: 'Low' };
 
+// Each kind of document gets its own colour so the list reads at a glance.
+const TYPE_STYLE = {
+  ESAP:       { chip: 'bg-indigo-600 text-white',  accent: 'bg-indigo-500'  },
+  'ESDD RFI': { chip: 'bg-amber-500 text-white',   accent: 'bg-amber-400'   },
+  SMR:        { chip: 'bg-teal-600 text-white',    accent: 'bg-teal-500'    },
+};
+const typeStyle = t => TYPE_STYLE[t] || { chip: 'bg-slate-600 text-white', accent: 'bg-slate-400' };
+
 const IFC_PS = ['PS1', 'PS2', 'PS3', 'PS4', 'PS5', 'PS6', 'PS7', 'PS8'];
 // "FC Status" column on the ESAP tracker
 const FC_STATUSES = ['Pre-FC', 'New Pre-FC', 'Retained (Post-FC)', 'Post-FC'];
@@ -504,6 +512,8 @@ export default function EsgChecklist({ user }) {
   const [filters, setFilters] = useState({ project_id: '', subIds: [], status: '', assigned_to: '', due: '' });
   const [search, setSearch] = useState('');
 
+  const [docFilters, setDocFilters] = useState({ project_id: '', subIds: [], type: '' });
+  const [activePart, setActivePart] = useState(null);
   const [newParty, setNewParty] = useState({ lender: '', iesc: '', type: '' });
   const [registerModal, setRegisterModal] = useState(null);
   const [itemModal, setItemModal] = useState(null);
@@ -567,6 +577,22 @@ export default function EsgChecklist({ user }) {
   }
 
   const openItems = openRegister ? items.filter(i => i.register_id === openRegister.id) : [];
+  // A document can arrive as several sheets (the RFI has a master list and a
+  // post-site-visit list); each becomes a tab inside the one document.
+  const parts = [...new Set(openItems.map(i => i.part).filter(Boolean))];
+  const shownItems = parts.length > 1 && activePart
+    ? openItems.filter(i => i.part === activePart)
+    : openItems;
+
+  // Documents filtered by project / section / type
+  const visibleRegisters = registers.filter(r =>
+    (!docFilters.project_id || r.project_id === Number(docFilters.project_id)) &&
+    (!docFilters.subIds.length || docFilters.subIds.map(String).includes(String(r.sub_section_id))) &&
+    (!docFilters.type || r.type === docFilters.type));
+  const docSubOptions = (docFilters.project_id
+    ? (projects.find(p => p.id === Number(docFilters.project_id))?.grv_sub_sections || [])
+    : projects.flatMap(p => p.grv_sub_sections || [])).map(s => ({ value: s.id, label: s.name }));
+  const docFiltersOn = docFilters.project_id || docFilters.subIds.length || docFilters.type;
 
   const totals = registers.reduce((a, r) => ({
     total: a.total + r.total, complete: a.complete + r.complete, overdue: a.overdue + r.overdue,
@@ -806,7 +832,25 @@ export default function EsgChecklist({ user }) {
                   {openRegister.overdue > 0 && <span className="text-red-600 font-bold">{openRegister.overdue} overdue</span>}
                 </div>
               </div>
-              <ItemTable rows={openItems} showRegister={false} />
+
+              {/* One document, several sheets — shown as tabs */}
+              {parts.length > 1 && (
+                <div className="px-5 pt-4 flex gap-1 border-b border-gray-100">
+                  {[null, ...parts].map(p => {
+                    const n = p ? openItems.filter(i => i.part === p).length : openItems.length;
+                    const on = (activePart || null) === p;
+                    return (
+                      <button key={p || 'all'} onClick={() => setActivePart(p)}
+                        className={`px-4 py-2 text-sm font-semibold rounded-t-lg border-b-2 transition-colors ${
+                          on ? 'border-[#1a3c5e] text-[#1a3c5e]' : 'border-transparent text-gray-400 hover:text-gray-600'}`}>
+                        {p || 'All'} <span className="text-xs font-normal text-gray-400">({n})</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              <ItemTable rows={shownItems} showRegister={false} />
             </div>
           </div>
         )}
@@ -814,60 +858,99 @@ export default function EsgChecklist({ user }) {
         {/* ══════ REGISTERS ══════ */}
         {!loading && !openRegister && tab === 'registers' && (
           <div className="space-y-4">
-            {registers.length === 0 && !setupNeeded && (
-              <div className="bg-white rounded-2xl border border-amber-100 p-10 text-center">
-                <p className="text-gray-500 font-semibold">No ESAPs yet.</p>
+            {/* Narrow the shelf to one project or section */}
+            <div className="bg-white rounded-2xl border border-amber-100 shadow-sm px-5 py-3.5 flex flex-wrap gap-2 items-center">
+              <span className="text-xs font-bold text-gray-400 uppercase tracking-wider mr-1">Show</span>
+              <select value={docFilters.project_id} className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white min-w-[150px]"
+                onChange={e => setDocFilters(f => ({ ...f, project_id: e.target.value, subIds: [] }))}>
+                <option value="">All projects</option>
+                {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+              <MultiSelectDropdown label="Sections" options={docSubOptions} selected={docFilters.subIds}
+                onChange={v => setDocFilters(f => ({ ...f, subIds: v }))} emptyText="No sections yet." />
+              <select value={docFilters.type} className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white"
+                onChange={e => setDocFilters(f => ({ ...f, type: e.target.value }))}>
+                <option value="">All types</option>
+                {[...new Set(registers.map(r => r.type))].map(t => <option key={t} value={t}>{t}</option>)}
+              </select>
+              {docFiltersOn && (
+                <button onClick={() => setDocFilters({ project_id: '', subIds: [], type: '' })}
+                  className="px-3 py-2 text-xs font-semibold text-red-600 border border-red-200 rounded-lg hover:bg-red-50">Clear</button>
+              )}
+              <span className="ml-auto text-xs text-gray-400">
+                {visibleRegisters.length} of {registers.length} document{registers.length !== 1 ? 's' : ''}
+              </span>
+            </div>
+
+            {visibleRegisters.length === 0 && (
+              <div className="bg-white rounded-2xl border border-amber-100 p-12 text-center">
+                <p className="text-gray-500 font-semibold">
+                  {registers.length === 0 ? 'No documents yet.' : 'Nothing matches these filters.'}
+                </p>
                 <p className="text-sm text-gray-400 mt-1">
-                  {canEdit ? 'Create one with "+ New ESAP / RFI", then paste in its items and share them out.'
-                    : 'Nothing has been created yet.'}
+                  {registers.length === 0 && canEdit
+                    ? 'Create one with "+ New ESAP / RFI", then paste in its items and share them out.'
+                    : registers.length === 0 ? 'Nothing has been created yet.' : 'Try widening the project or section.'}
                 </p>
               </div>
             )}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              {registers.map(r => (
-                <button key={r.id} onClick={() => setOpenRegister(r)}
-                  className="text-left bg-white rounded-2xl border border-amber-100 shadow-sm hover:border-[#1a3c5e]/40 hover:shadow transition-all overflow-hidden">
-                  <div className="px-5 py-4">
-                    <div className="flex items-start justify-between gap-3 mb-2">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 mb-1">
-                          <span className="px-2 py-0.5 bg-[#1a3c5e] text-white rounded text-[10px] font-bold">{r.type}</span>
-                          {r.reference && <span className="font-mono text-[11px] text-gray-400">{r.reference}</span>}
-                        </div>
-                        <p className="font-black text-[#1a3c5e] truncate">
-                          {r.name}
-                          {r.report_number && <span className="ml-2 font-mono text-[11px] text-gray-400">{r.report_number}</span>}
-                          {r.revision && <span className="ml-1 text-[11px] text-gray-400">{r.revision}</span>}
-                        </p>
-                        <p className="text-xs text-gray-400 truncate">
-                          {r.project_name}{r.sub_section_name ? ` — ${r.sub_section_name}` : ''}
-                          {r.phase ? ` · ${r.phase}` : ''}
-                          {r.period_start ? ` · ${fmtDate(r.period_start)} to ${fmtDate(r.period_end)}` : ''}
-                        </p>
-                        {(r.lenders?.length || r.iesc) && (
-                          <p className="text-[11px] text-gray-500 truncate mt-0.5">
-                            {r.iesc && <span className="font-semibold">IESC: {r.iesc}</span>}
-                            {r.iesc && r.lenders?.length ? ' · ' : ''}
-                            {r.lenders?.length ? `Lenders: ${r.lenders.slice(0, 3).join(', ')}${r.lenders.length > 3 ? ` +${r.lenders.length - 3}` : ''}` : ''}
+
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
+              {visibleRegisters.map(r => {
+                const st = typeStyle(r.type);
+                return (
+                  <button key={r.id} onClick={() => { setOpenRegister(r); setActivePart(null); }}
+                    className="group text-left bg-white rounded-2xl border border-gray-200/80 shadow-sm hover:shadow-md hover:border-[#1a3c5e]/30 transition-all overflow-hidden flex">
+                    <div className={`w-1.5 flex-shrink-0 ${st.accent}`} />
+                    <div className="flex-1 min-w-0 p-5">
+                      <div className="flex items-start justify-between gap-4">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 mb-1.5 flex-wrap">
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold tracking-wide ${st.chip}`}>{r.type}</span>
+                            {r.report_number && <span className="font-mono text-[11px] text-gray-500">{r.report_number}</span>}
+                            {r.revision && <span className="text-[11px] text-gray-400">{r.revision}</span>}
+                            {r.phase && <span className="text-[11px] text-gray-400">· {r.phase}</span>}
+                          </div>
+                          <p className="text-[17px] font-bold text-[#1a3c5e] leading-snug group-hover:underline decoration-[#1a3c5e]/30">
+                            {r.name}
                           </p>
-                        )}
+                          <p className="text-sm text-gray-500 mt-1">
+                            {r.project_name}{r.sub_section_name ? ` · ${r.sub_section_name}` : ''}
+                            {r.period_start ? ` · ${fmtDate(r.period_start)} – ${fmtDate(r.period_end)}` : ''}
+                          </p>
+                        </div>
+                        <div className="text-right flex-shrink-0">
+                          <p className="text-3xl font-black text-[#1a3c5e] leading-none">{r.pct}<span className="text-lg">%</span></p>
+                          <p className="text-[11px] text-gray-400 mt-1">{r.complete}/{r.total}</p>
+                        </div>
                       </div>
-                      <span className="text-2xl font-black text-[#1a3c5e] flex-shrink-0">{r.pct}%</span>
+
+                      <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden my-3.5">
+                        <div className={`h-full rounded-full ${barColor(r.pct)} transition-all`} style={{ width: `${r.pct}%` }} />
+                      </div>
+
+                      {(r.iesc || r.lenders?.length) && (
+                        <p className="text-xs text-gray-500 mb-2.5 truncate">
+                          {r.iesc && <>IESC <span className="font-semibold text-gray-600">{r.iesc}</span></>}
+                          {r.iesc && r.lenders?.length ? ' · ' : ''}
+                          {r.lenders?.length ? <>Lenders <span className="font-semibold text-gray-600">
+                            {r.lenders.slice(0, 3).join(', ')}{r.lenders.length > 3 ? ` +${r.lenders.length - 3}` : ''}</span></> : ''}
+                        </p>
+                      )}
+
+                      <div className="flex items-center justify-between gap-3 pt-1">
+                        <span className="text-xs">
+                          {r.overdue > 0
+                            ? <span className="text-red-600 font-bold">{r.overdue} overdue</span>
+                            : <span className="text-gray-400">on track</span>}
+                          {r.due_date && <span className="text-gray-400 ml-2">due {fmtDate(r.due_date)}</span>}
+                        </span>
+                        <Assignees names={r.owners} />
+                      </div>
                     </div>
-                    <div className="h-2 bg-slate-100 rounded-full overflow-hidden mb-2">
-                      <div className={`h-full rounded-full ${barColor(r.pct)}`} style={{ width: `${r.pct}%` }} />
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs text-gray-500">
-                        {r.complete}/{r.total} done
-                        {r.overdue > 0 && <span className="text-red-600 font-bold ml-2">{r.overdue} overdue</span>}
-                        {r.due_date && <span className="text-gray-400 ml-2">due {fmtDate(r.due_date)}</span>}
-                      </span>
-                      <Assignees names={r.owners} />
-                    </div>
-                  </div>
-                </button>
-              ))}
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
