@@ -516,6 +516,9 @@ export default function EsgChecklist({ user }) {
   const [activePart, setActivePart] = useState(null);
   const [docSearch, setDocSearch] = useState('');
   const [docStatus, setDocStatus] = useState('');
+  const [selected, setSelected] = useState(() => new Set());
+  const [bulk, setBulk] = useState({ assigned_to: '', deadline: '', status: '' });
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [newParty, setNewParty] = useState({ lender: '', iesc: '', type: '' });
   const [registerModal, setRegisterModal] = useState(null);
   const [itemModal, setItemModal] = useState(null);
@@ -557,6 +560,30 @@ export default function EsgChecklist({ user }) {
   useEffect(() => { loadItems(); }, [loadItems]);
 
   async function reload() { await loadCore(); await loadItems(); }
+
+  const toggleSel = id => setSelected(s => {
+    const n = new Set(s);
+    if (n.has(id)) n.delete(id); else n.add(id);
+    return n;
+  });
+  const clearSel = () => { setSelected(new Set()); setBulk({ assigned_to: '', deadline: '', status: '' }); };
+
+  // Set an owner, a date or a status across everything ticked, in one call
+  async function applyBulk() {
+    const body = { ids: [...selected] };
+    if (bulk.assigned_to) body.assigned_to = bulk.assigned_to;
+    if (bulk.deadline)    body.deadline    = bulk.deadline;
+    if (bulk.status)      body.status      = bulk.status;
+    if (Object.keys(body).length === 1) { flash('error', 'Choose a person, a date or a status to set.'); return; }
+    setBulkBusy(true);
+    try {
+      const r = await api.patch('/esg-checklist/items', body);
+      flash('success', `${r.data.updated} item${r.data.updated !== 1 ? 's' : ''} updated.`);
+      clearSel();
+      await reload();
+    } catch (e) { flash('error', e.response?.data?.error || 'Could not apply that.'); }
+    setBulkBusy(false);
+  }
 
   // Inline edits from the tables -- this is how items get shared out.
   async function patchItem(id, patch) {
@@ -684,7 +711,8 @@ export default function EsgChecklist({ user }) {
       }
       groups.sort((a, b) => num(a[0]) - num(b[0]));
     }
-    const colCount = showRegister ? 8 : 6;
+    const colCount = (showRegister ? 8 : 6) + (canEdit ? 1 : 0);
+    const allOn = rows.length > 0 && rows.every(i => selected.has(i.id));
 
     return (
       <div className="overflow-x-auto">
@@ -694,6 +722,17 @@ export default function EsgChecklist({ user }) {
               {/* Inside one ESAP the project is the same on every row and the
                   header already says it, so that column only earns its space
                   in the cross-document view. */}
+              {canEdit && (
+                <th className="px-3 py-3 w-10">
+                  <input type="checkbox" checked={allOn} className="accent-[#1a3c5e]"
+                    title={allOn ? 'Clear selection' : 'Select everything shown'}
+                    onChange={() => setSelected(s => {
+                      const n = new Set(s);
+                      rows.forEach(i => allOn ? n.delete(i.id) : n.add(i.id));
+                      return n;
+                    })} />
+                </th>
+              )}
               {['Ref', 'Item', ...(showRegister ? ['ESAP / RFI', 'Project'] : []), 'Responsible', 'Deadline', 'Status', ''].map((h, n) => (
                 <th key={n} className="px-4 py-3 text-[11px] font-bold text-gray-400 uppercase tracking-wider whitespace-nowrap">{h}</th>
               ))}
@@ -718,7 +757,13 @@ export default function EsgChecklist({ user }) {
                   </tr>
                 )}
                 {list.map(i => (
-              <tr key={i.id} className="hover:bg-amber-50/20 align-top">
+              <tr key={i.id} className={`align-top ${selected.has(i.id) ? 'bg-[#1a3c5e]/[0.05]' : 'hover:bg-amber-50/20'}`}>
+                {canEdit && (
+                  <td className="px-3 py-3 align-top">
+                    <input type="checkbox" checked={selected.has(i.id)} onChange={() => toggleSel(i.id)}
+                      className="accent-[#1a3c5e] mt-1" />
+                  </td>
+                )}
                 <td className="px-4 py-3 font-mono text-sm font-bold text-[#1a3c5e] whitespace-nowrap align-top">{i.reference || '—'}</td>
                 <td className="px-4 py-3 max-w-[620px]">
                   {/* The full action and the full requirement behind it — never clipped */}
@@ -1000,7 +1045,7 @@ export default function EsgChecklist({ user }) {
               {visibleRegisters.map(r => {
                 const st = typeStyle(r.type);
                 return (
-                  <button key={r.id} onClick={() => { setOpenRegister(r); setActivePart(null); setDocSearch(''); setDocStatus(''); }}
+                  <button key={r.id} onClick={() => { setOpenRegister(r); setActivePart(null); setDocSearch(''); setDocStatus(''); clearSel(); }}
                     className="group text-left bg-white rounded-2xl border border-gray-200/80 shadow-sm hover:shadow-md hover:border-[#1a3c5e]/30 transition-all overflow-hidden flex">
                     <div className={`w-1.5 flex-shrink-0 ${st.accent}`} />
                     <div className="flex-1 min-w-0 p-5">
@@ -1248,6 +1293,38 @@ export default function EsgChecklist({ user }) {
           </div>
         )}
       </div>
+
+      {/* Set an owner, a date or a status across everything ticked */}
+      {canEdit && selected.size > 0 && (
+        <div className="fixed bottom-0 left-0 right-0 z-40 bg-[#1a3c5e] text-white shadow-2xl">
+          <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center gap-3">
+            <span className="text-sm font-black whitespace-nowrap">
+              {selected.size} selected
+            </span>
+            <input type="text" list="esg-people" value={bulk.assigned_to} placeholder="Assign to..."
+              onChange={e => setBulk(b => ({ ...b, assigned_to: e.target.value }))}
+              className="px-3 py-1.5 text-sm rounded-lg text-gray-800 min-w-[190px]" />
+            <input type="date" value={bulk.deadline}
+              onChange={e => setBulk(b => ({ ...b, deadline: e.target.value }))}
+              className="px-3 py-1.5 text-sm rounded-lg text-gray-800" />
+            <select value={bulk.status} onChange={e => setBulk(b => ({ ...b, status: e.target.value }))}
+              className="px-3 py-1.5 text-sm rounded-lg text-gray-800">
+              <option value="">Leave status</option>
+              {STATUS_ORDER.map(s => <option key={s} value={s}>{STATUS_META[s].label}</option>)}
+            </select>
+            <button onClick={applyBulk} disabled={bulkBusy}
+              className="px-4 py-1.5 text-sm font-bold bg-[#FFD700] text-[#1a3c5e] rounded-lg hover:bg-[#e6c200] disabled:opacity-50">
+              {bulkBusy ? 'Applying...' : 'Apply to all selected'}
+            </button>
+            <button onClick={clearSel} className="px-3 py-1.5 text-sm font-semibold text-blue-100 hover:text-white">
+              Cancel
+            </button>
+            <span className="ml-auto text-xs text-blue-200/80 hidden sm:block">
+              Only the fields you fill in are changed.
+            </span>
+          </div>
+        </div>
+      )}
 
       {registerModal && (
         <RegisterModal register={registerModal.id ? registerModal : null} projects={projects} types={types}

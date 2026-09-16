@@ -407,6 +407,38 @@ router.patch('/items/:id', requireEditor, async (req, res) => {
   }
 });
 
+// Apply one change to many items. Setting a deadline or an owner one row at a
+// time does not scale to a 150-row RFI.
+router.patch('/items', requireEditor, async (req, res) => {
+  try {
+    const ids = (Array.isArray(req.body.ids) ? req.body.ids : [])
+      .map(n => parseInt(n)).filter(Number.isInteger);
+    if (!ids.length) return res.status(400).json({ error: 'No items selected.' });
+    if (ids.length > 500) return res.status(400).json({ error: 'Too many items at once (max 500).' });
+
+    const payload = { updated_at: new Date().toISOString() };
+    for (const f of ['deadline', 'assigned_to', 'reviewer', 'ifc_ps', 'topic']) {
+      if (req.body[f] !== undefined) payload[f] = clean(req.body[f]);
+    }
+    if (req.body.priority !== undefined && PRIORITIES.includes(req.body.priority)) {
+      payload.priority = req.body.priority;
+    }
+    if (req.body.status !== undefined) {
+      if (!STATUSES.includes(req.body.status)) return res.status(400).json({ error: 'Invalid status.' });
+      payload.status = req.body.status;
+      payload.completed_at = req.body.status === 'complete' ? new Date().toISOString() : null;
+    }
+    if (Object.keys(payload).length === 1) return res.status(400).json({ error: 'Nothing to change.' });
+
+    const { data, error } = await supabase.from('esg_checklist_items')
+      .update(payload).in('id', ids).select('id');
+    if (error) throw error;
+    res.json({ updated: data.length });
+  } catch (err) {
+    fail(res, err, 'PATCH /esg-checklist/items (bulk)');
+  }
+});
+
 router.delete('/items/:id', requireEditor, async (req, res) => {
   try {
     const { error } = await supabase.from('esg_checklist_items').delete().eq('id', req.params.id);

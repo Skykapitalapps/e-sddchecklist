@@ -68,9 +68,9 @@ function NotificationBell() {
 
   useEffect(() => {
     let active = true;
-    api.get('/esg-calendar').then(r => { if (active) setEvents(r.data); }).catch(() => {});
+    api.get('/esg-checklist/items').then(r => { if (active) setEvents(r.data); }).catch(() => {});
     // refresh every 5 min while the app is open
-    const t = setInterval(() => api.get('/esg-calendar').then(r => setEvents(r.data)).catch(() => {}), 300000);
+    const t = setInterval(() => api.get('/esg-checklist/items').then(r => setEvents(r.data)).catch(() => {}), 300000);
     return () => { active = false; clearInterval(t); };
   }, []);
 
@@ -83,12 +83,12 @@ function NotificationBell() {
   const tKey = todayKey();
   const horizon = (() => { const d = new Date(); d.setDate(d.getDate() + 14); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; })();
 
-  const pending  = events.filter(e => e.status !== 'done');
+  const pending  = events.filter(e => e.deadline && e.status !== 'complete' && e.status !== 'na');
   const overdue  = pending.filter(e => e.deadline < tKey).sort((a,b) => a.deadline.localeCompare(b.deadline));
   const upcoming = pending.filter(e => e.deadline >= tKey && e.deadline <= horizon).sort((a,b) => a.deadline.localeCompare(b.deadline));
   const count = overdue.length + upcoming.length;
 
-  const projects = [...new Set(events.map(e => e.project))].sort();
+  const projects = [...new Set(events.map(e => e.project_name))].sort();
   const colorOf = p => CAL_PALETTE[Math.max(0, projects.indexOf(p)) % CAL_PALETTE.length];
 
   function go(e) { setOpen(false); navigate('/esg-calendar'); }
@@ -96,10 +96,10 @@ function NotificationBell() {
   function Row({ e, label, labelColor }) {
     return (
       <button onClick={go} className="w-full flex items-center gap-2.5 px-4 py-2.5 text-left hover:bg-gray-50 transition-colors">
-        <span className="w-2 h-8 rounded-full flex-shrink-0" style={{ background: colorOf(e.project) }} />
+        <span className="w-2 h-8 rounded-full flex-shrink-0" style={{ background: colorOf(e.project_name) }} />
         <div className="flex-1 min-w-0">
-          <div className="text-sm font-semibold text-gray-800 truncate">{e.deliverable}</div>
-          <div className="text-xs text-gray-400 truncate">{e.project}{e.sub_section ? ` · ${e.sub_section}` : ''}</div>
+          <div className="text-sm font-semibold text-gray-800 truncate">{e.title}</div>
+          <div className="text-xs text-gray-400 truncate">{e.project_name}{e.sub_section_name ? ` · ${e.sub_section_name}` : ''}</div>
         </div>
         <span className={`text-xs font-bold flex-shrink-0 ${labelColor}`}>{label}</span>
       </button>
@@ -391,7 +391,7 @@ export default function NavBar({ user, onLogout }) {
 
           {/* Reminders + Profile dropdown */}
           <div className="flex items-center gap-1.5">
-            {(user?.role === 'admin' || user?.role === 'viewer') && <NotificationBell />}
+            {['admin','viewer','esg_officer'].includes(user?.role) && <NotificationBell />}
             <ProfileMenu user={user} initials={initials} roleLabel={roleLabel} onLogout={handleLogout} />
           </div>
         </div>

@@ -61,7 +61,6 @@ app.use('/api/projects',     require('../server/routes/projects'));
 app.use('/api/grv-projects', require('../server/routes/projects'));
 app.use('/api/construction', require('../server/routes/construction'));
 app.use('/api/users',        require('../server/routes/users'));
-app.use('/api/esg-calendar', require('../server/routes/esg-calendar'));
 app.use('/api/esg-activities', require('../server/routes/esg-activities'));
 app.use('/api/esg-checklist', require('../server/routes/esg-checklist'));
 app.use('/api/map',          require('../server/routes/map'));
