@@ -102,6 +102,59 @@ export default function ExternalGrievances({ user }) {
 
   const hasActiveFilters = Object.values(filters).some(v => Array.isArray(v) ? v.length > 0 : Boolean(v));
 
+  // ── PDF report ────────────────────────────────────────────────────────────
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportBusy, setReportBusy] = useState(false);
+  const [reportError, setReportError] = useState('');
+  const [report, setReport] = useState({ project_id: '', sub_section_ids: [], from: '', to: '' });
+
+  const reportSubGroups = projects
+    .filter(p => !report.project_id || p.id === parseInt(report.project_id))
+    .map(p => ({ label: p.name, options: (p.grv_sub_sections || []).map(s => ({ value: String(s.id), label: s.name })) }));
+
+  function openReport() {
+    // start from whatever is on screen, so "export what I'm looking at" is one click
+    setReport({
+      project_id: filters.project_id || '',
+      sub_section_ids: filters.sub_section_ids || [],
+      from: filters.from || '', to: filters.to || '',
+    });
+    setReportError('');
+    setReportOpen(true);
+  }
+
+  async function makeReport() {
+    setReportBusy(true); setReportError('');
+    try {
+      // Pull the rows fresh for exactly the chosen scope, rather than whatever
+      // the screen happens to be filtered to.
+      const params = new URLSearchParams();
+      if (report.project_id) params.set('project_id', report.project_id);
+      if (report.sub_section_ids.length) params.set('sub_section_id', report.sub_section_ids.join(','));
+      if (report.from) params.set('from', report.from);
+      if (report.to) params.set('to', report.to);
+      const { data } = await api.get(`/grievances?${params}`);
+      if (!data.length) { setReportError('No grievances match that selection.'); setReportBusy(false); return; }
+
+      const proj = projects.find(p => p.id === Number(report.project_id));
+      const names = projects.flatMap(p => p.grv_sub_sections || [])
+        .filter(s => report.sub_section_ids.includes(String(s.id))).map(s => s.name);
+
+      const { buildGrievanceReport } = await import('../../lib/grievanceReport');
+      await buildGrievanceReport({
+        grievances: data,
+        projectName: proj?.name || (report.project_id ? '' : 'All projects'),
+        sectionNames: names,
+        from: report.from, to: report.to,
+        preparedBy: user?.username,
+      });
+      setReportOpen(false);
+    } catch (err) {
+      setReportError('Could not build the report. Please try again.');
+    }
+    setReportBusy(false);
+  }
+
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
@@ -324,6 +377,10 @@ export default function ExternalGrievances({ user }) {
             <div className="flex gap-2">
               <button onClick={exportCSV} className="px-3 py-2 text-xs font-medium text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors">
                 Export CSV
+              </button>
+              <button onClick={openReport}
+                className="px-3 py-2 text-xs font-bold text-white bg-[#1a3c5e] rounded-lg hover:bg-[#122d47] transition-colors">
+                PDF report
               </button>
               {!isAuditor && (
                 <button onClick={() => navigate('/grv/submit')} className="px-3 py-2 text-xs font-semibold bg-[#1a3c5e] text-white rounded-lg hover:bg-[#122d47] transition-colors">
@@ -557,6 +614,60 @@ export default function ExternalGrievances({ user }) {
           </div>
         )}
       </div>
+
+      {/* ── PDF REPORT ── */}
+      {reportOpen && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setReportOpen(false)}>
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg" onClick={e => e.stopPropagation()}>
+            <div className="px-6 pt-5 pb-4 border-b border-gray-100">
+              <p className="text-base font-black text-[#1a3c5e]">Grievance report</p>
+              <p className="text-xs text-gray-400 mt-0.5">
+                A PDF with the summary figures, what the grievances are about, and the full open and closed lists.
+              </p>
+            </div>
+            <div className="px-6 py-5 space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1.5">Project</label>
+                <select value={report.project_id}
+                  onChange={e => setReport(r => ({ ...r, project_id: e.target.value, sub_section_ids: [] }))}
+                  className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white">
+                  <option value="">All projects</option>
+                  {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1.5">Sub-sections</label>
+                <MultiSelectDropdown label="Sub-sections" groups={reportSubGroups} width="w-full"
+                  selected={report.sub_section_ids}
+                  onChange={v => setReport(r => ({ ...r, sub_section_ids: v.map(String) }))}
+                  emptyText="No sub-sections for this project." />
+                <p className="text-[11px] text-gray-400 mt-1">Leave empty for the whole project.</p>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1.5">Received from</label>
+                  <input type="date" value={report.from} onChange={e => setReport(r => ({ ...r, from: e.target.value }))}
+                    className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1.5">to</label>
+                  <input type="date" value={report.to} onChange={e => setReport(r => ({ ...r, to: e.target.value }))}
+                    className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg" />
+                </div>
+              </div>
+              {reportError && <p className="text-xs text-red-600">{reportError}</p>}
+            </div>
+            <div className="px-6 pb-5 flex gap-3 justify-end">
+              <button onClick={() => setReportOpen(false)}
+                className="px-4 py-2 text-sm font-semibold text-gray-600 border border-gray-200 rounded-xl hover:bg-gray-50">Cancel</button>
+              <button onClick={makeReport} disabled={reportBusy}
+                className="px-4 py-2 text-sm font-bold bg-[#1a3c5e] text-white rounded-xl hover:bg-[#122d47] disabled:opacity-50">
+                {reportBusy ? 'Building…' : 'Download PDF'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── RECORD ACTIVITY MODAL ── */}
       {activityModal && (
