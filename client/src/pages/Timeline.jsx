@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../api';
+import { Page, PageHeader, Card, Stat, Tabs, Segmented, selectCls, Empty } from '../components/ui';
 
 const STATUS_META = {
   not_started: { label: 'Not Started',        bg: 'bg-gray-100',  text: 'text-gray-600'  },
@@ -24,26 +25,6 @@ function addMonths(m, n) {
   const [y, mo] = m.split('-').map(Number);
   const total = y * 12 + (mo - 1) + n;
   return `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, '0')}`;
-}
-
-function Stat({ label, value, sub, tone, onClick, active }) {
-  const tones = {
-    red:   'text-red-600',    amber: 'text-amber-600',
-    slate: 'text-[#1a3c5e]',  green: 'text-green-600',
-  };
-  const bars = { red: 'bg-red-500', amber: 'bg-amber-400', slate: 'bg-[#1a3c5e]', green: 'bg-green-500' };
-  return (
-    <button onClick={onClick} disabled={!onClick}
-      className={`text-left bg-white rounded-2xl border shadow-sm overflow-hidden transition-all ${
-        active ? 'border-[#1a3c5e] ring-2 ring-[#1a3c5e]/15' : 'border-gray-200/80'} ${onClick ? 'hover:shadow-md cursor-pointer' : ''}`}>
-      <div className={`h-1 ${bars[tone]}`} />
-      <div className="p-5">
-        <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-2">{label}</p>
-        <p className={`text-4xl font-black ${tones[tone]}`}>{value}</p>
-        {sub && <p className="text-xs text-gray-400 mt-1.5">{sub}</p>}
-      </div>
-    </button>
-  );
 }
 
 export default function Timeline() {

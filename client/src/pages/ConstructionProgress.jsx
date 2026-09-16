@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import api from '../api';
+import { Page, PageHeader, Card, Stat, Toolbar, Tabs, Segmented, selectCls, Empty } from '../components/ui';
 import { LineChart, Line, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer, BarChart, Bar } from 'recharts';
 
 const COMPONENTS = [
@@ -52,19 +53,11 @@ function bySectionOrder(a, b) {
   return String(a).localeCompare(String(b));
 }
 
-function StatCard({ label, value, accent }) {
-  return (
-    <div className="bg-white rounded-2xl border border-amber-100 shadow-sm px-5 py-4">
-      <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">{label}</p>
-      <p className={`text-3xl font-black ${accent || 'text-slate-800'}`}>{value}</p>
-    </div>
-  );
-}
-
 export default function ConstructionProgress() {
   const [tab, setTab]             = useState('dashboard');
   const [allData, setAllData]     = useState([]);
   const [periods, setPeriods]     = useState([]);
+  const [registry, setRegistry] = useState([]);
   const [structure, setStructure] = useState({ projects: [], sections: [], subSections: [], components: [], componentMap: {}, subSectionsByProject: {} });
   const [loading, setLoading]     = useState(true);
 
@@ -93,14 +86,16 @@ export default function ConstructionProgress() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [rAll, rPeriods, rStruct] = await Promise.all([
+      const [rAll, rPeriods, rStruct, rReg] = await Promise.all([
         api.get('/construction'),
         api.get('/construction/periods'),
         api.get('/construction/structure'),
+        api.get('/projects'),
       ]);
       setAllData(rAll.data);
       setPeriods(rPeriods.data);
       setStructure(rStruct.data);
+      setRegistry(rReg.data);
       // NOTE: intentionally no auto-selected period — dashboard opens on "All Periods"
     } catch {}
     setLoading(false);
@@ -118,10 +113,17 @@ export default function ConstructionProgress() {
     setEpGrid(grid);
   }, [epPeriod, epProject, allData]);
 
-  // Sub-section choices offered by the filter, narrowed by the selected project
-  const subOptions = [...new Set(allData
-    .filter(r => !selProject || r.project === selProject)
-    .map(r => r.sub_section))].filter(Boolean).sort(bySectionOrder);
+  // Projects and sub-sections come from the shared registry (Settings), the
+  // same list the check-list and grievances use, rather than from whatever
+  // happens to have been typed into the progress rows.
+  const projectNames = registry.length ? registry.map(r => r.name) : structure.projects;
+  const registrySubs = name =>
+    (registry.find(x => x.name === name)?.grv_sub_sections || []).map(s => s.name).sort(bySectionOrder);
+
+  const subOptions = (selProject
+    ? registrySubs(selProject)
+    : registry.flatMap(p => (p.grv_sub_sections || []).map(s => s.name))
+  ).sort(bySectionOrder);
 
   function toggleSub(s) {
     setSelSubs(prev => prev.includes(s) ? prev.filter(x => x !== s) : [...prev, s]);
@@ -174,9 +176,9 @@ export default function ConstructionProgress() {
 
   const trendSections = [...new Set(trendBase.map(r => r.section))].filter(Boolean).sort(bySectionOrder);
 
-  const epSubSections = (
-    (structure.subSectionsByProject[epProject] || structure.subSections).slice().sort(bySectionOrder)
-  ) || ['1A','1B','1C','2'];
+  // The entry grid offers exactly the sub-sections the registry defines for the
+  // project, so a month of data can never be filed under a name nothing else knows.
+  const epSubSections = registrySubs(epProject);
 
   async function saveProgress() {
     if (!epPeriod) { setEpMsg('Select a reporting period first.'); return; }
@@ -233,24 +235,11 @@ export default function ConstructionProgress() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#FDF6E3]">
-      <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
-
-        {/* ── Header ── */}
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-black text-slate-800 tracking-tight">Construction Progress</h1>
-            <p className="text-sm text-slate-400 mt-0.5">Monthly construction reporting across all projects</p>
-          </div>
-          <div className="flex gap-1 bg-white border border-amber-100 rounded-xl p-1 shadow-sm">
-            {TABS.map(t => (
-              <button key={t.key} onClick={() => setTab(t.key)}
-                className={`px-4 py-2 rounded-lg text-sm font-semibold transition-all ${tab === t.key ? 'bg-[#1a3c5e] text-white shadow-sm' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'}`}>
-                {t.label}
-              </button>
-            ))}
-          </div>
-        </div>
+    <Page>
+      <PageHeader title="Construction Progress"
+        subtitle="Monthly reporting, on the same projects and sections as the rest of the app">
+        <Tabs tabs={TABS} active={tab} onChange={setTab} />
+      </PageHeader>
 
         {/* ══════ DASHBOARD ══════ */}
         {tab === 'dashboard' && (
@@ -261,7 +250,7 @@ export default function ConstructionProgress() {
               <select value={selProject} onChange={e => { setSelProject(e.target.value); setSelSubs([]); }}
                 className="px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1a3c5e] bg-white font-medium text-slate-700">
                 <option value="">All Projects</option>
-                {structure.projects.map(p => <option key={p} value={p}>{p}</option>)}
+                {projectNames.map(p => <option key={p} value={p}>{p}</option>)}
               </select>
               <div className="relative">
                 <button type="button" onClick={() => setSubFilterOpen(o => !o)}
@@ -302,21 +291,21 @@ export default function ConstructionProgress() {
                 <button onClick={() => { setSelPeriod(''); setSelProject(''); setSelSubs([]); }}
                   className="text-xs font-semibold text-slate-500 border border-slate-200 rounded-lg px-3 py-2 hover:bg-slate-50">Clear</button>
               )}
-              <span className="ml-auto text-xs text-slate-400">{dashData.length} activities · {structure.projects.length} projects</span>
+              <span className="ml-auto text-xs text-slate-400">{dashData.length} activities · {projectNames.length} projects</span>
             </div>
 
             {/* KPI summary */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <StatCard label="Overall Progress"   value={`${overallAvg}%`}     accent="text-[#1a3c5e]" />
-              <StatCard label="Activities Tracked" value={dashData.length}      accent="text-slate-800" />
-              <StatCard label="Completed"          value={completedCount}       accent="text-green-600" />
-              <StatCard label="In Progress"        value={inProgressCount}      accent="text-blue-600" />
+              <Stat label="Overall Progress"   value={`${overallAvg}%`} tone="navy" />
+              <Stat label="Activities Tracked" value={dashData.length} tone="blue" />
+              <Stat label="Completed" value={completedCount} tone="green" />
+              <Stat label="In Progress" value={inProgressCount} tone="amber" />
             </div>
 
             {loading && <div className="text-center py-16 text-slate-400">Loading…</div>}
 
             {/* One matrix per project */}
-            {structure.projects.map(project => {
+            {projectNames.map(project => {
               const projData = dashData.filter(r => r.project === project);
               if (projData.length === 0) return null;
 
@@ -431,7 +420,7 @@ export default function ConstructionProgress() {
         {/* ══════ TREND ══════ */}
         {tab === 'trend' && (
           <div className="space-y-8">
-            {structure.projects.map((project, pi) => {
+            {projectNames.map((project, pi) => {
               const projBase = allData.filter(r => r.project === project);
               if (!projBase.length) return null;
 
@@ -547,7 +536,7 @@ export default function ConstructionProgress() {
                   <label className="block text-xs font-bold text-slate-500 mb-1">Project</label>
                   <select value={epProject} onChange={e => setEpProject(e.target.value)}
                     className="px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1a3c5e] bg-white">
-                    {(structure.projects.length ? structure.projects : ['LCCH']).map(p => <option key={p} value={p}>{p}</option>)}
+                    {projectNames.map(p => <option key={p} value={p}>{p}</option>)}
                   </select>
                 </div>
                 <div className="text-xs text-slate-400 self-end pb-2">Enter % progress (0–100) for each component × sub-section</div>
@@ -660,8 +649,8 @@ export default function ConstructionProgress() {
             <div className="bg-white rounded-2xl border border-amber-100 shadow-sm p-5">
               <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-4">Current Structure</p>
               <div className="space-y-4">
-                {structure.projects.map((proj, pi) => {
-                  const subs = (structure.subSectionsByProject[proj] || []).slice().sort(bySectionOrder);
+                {projectNames.map((proj, pi) => {
+                  const subs = registrySubs(proj);
                   const PROJ_COLORS = ['bg-[#1a3c5e]','bg-[#2a9d8f]','bg-[#e63946]','bg-[#8338ec]'];
                   const color = PROJ_COLORS[pi % PROJ_COLORS.length];
                   return (
@@ -685,7 +674,6 @@ export default function ConstructionProgress() {
             </div>
           </div>
         )}
-      </div>
-    </div>
+    </Page>
   );
 }

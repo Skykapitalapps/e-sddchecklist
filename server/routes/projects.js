@@ -61,9 +61,16 @@ router.patch('/:id', requireAdmin, async (req, res) => {
   try {
     const name = clean(req.body.name);
     if (!name) return res.status(400).json({ error: 'Project name is required.' });
+    const { data: before } = await supabase.from('grv_projects')
+      .select('name').eq('id', req.params.id).single();
     const { data, error } = await supabase
       .from('grv_projects').update({ name }).eq('id', req.params.id).select().single();
     if (error) throw error;
+    // Construction rows reference the project by name, so carry the rename
+    // across or the two lists silently drift apart.
+    if (before?.name && before.name !== name) {
+      await supabase.from('construction_progress').update({ project: name }).eq('project', before.name);
+    }
     res.json(data);
   } catch (err) {
     console.error('PATCH /projects error:', err);
@@ -127,9 +134,14 @@ router.patch('/sub-sections/:subId', requireAdmin, async (req, res) => {
   try {
     const name = clean(req.body.name);
     if (!name) return res.status(400).json({ error: 'Sub-section name is required.' });
+    const { data: before } = await supabase.from('grv_sub_sections')
+      .select('name').eq('id', req.params.subId).single();
     const { data, error } = await supabase.from('grv_sub_sections')
       .update({ name }).eq('id', req.params.subId).select().single();
     if (error) throw error;
+    if (before?.name && before.name !== name) {
+      await supabase.from('construction_progress').update({ sub_section: name }).eq('sub_section', before.name);
+    }
     res.json(data);
   } catch (err) {
     console.error('PATCH sub-section error:', err);
