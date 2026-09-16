@@ -19,7 +19,7 @@ const FC_STATUSES = ['Pre-FC', 'New Pre-FC', 'Retained (Post-FC)', 'Post-FC'];
 const PHASES = ['Pre-FC', 'Post-FC', 'Construction Phase', 'Operations Phase'];
 
 const inputCls = 'w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#1a3c5e]';
-const cellCls  = 'px-2 py-1 text-xs border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#1a3c5e]';
+const cellCls  = 'px-2 py-1.5 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#1a3c5e]';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const fmtDate = d => (d ? new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—');
@@ -624,8 +624,11 @@ export default function EsgChecklist({ user }) {
         <table className="min-w-full text-sm">
           <thead>
             <tr className="bg-gray-50/80 border-b border-gray-100 text-left">
-              {['Ref', 'Item', ...(showRegister ? ['ESAP / RFI'] : []), 'Project', 'Responsible', 'Deadline', 'Status', ''].map((h, n) => (
-                <th key={n} className="px-3 py-3 text-[11px] font-bold text-gray-400 uppercase tracking-wider whitespace-nowrap">{h}</th>
+              {/* Inside one ESAP the project is the same on every row and the
+                  header already says it, so that column only earns its space
+                  in the cross-document view. */}
+              {['Ref', 'Item', ...(showRegister ? ['ESAP / RFI', 'Project'] : []), 'Responsible', 'Deadline', 'Status', ''].map((h, n) => (
+                <th key={n} className="px-4 py-3 text-[11px] font-bold text-gray-400 uppercase tracking-wider whitespace-nowrap">{h}</th>
               ))}
             </tr>
           </thead>
@@ -637,34 +640,38 @@ export default function EsgChecklist({ user }) {
             )}
             {rows.map(i => (
               <tr key={i.id} className="hover:bg-amber-50/20 align-top">
-                <td className="px-3 py-2.5 font-mono text-xs font-bold text-[#1a3c5e] whitespace-nowrap">{i.reference || '—'}</td>
-                <td className="px-3 py-2.5">
-                  {/* ESAP actions are full paragraphs; clamp so a row stays a row */}
-                  <p className="text-sm font-semibold text-gray-800 max-w-[460px] line-clamp-2" title={i.title}>{i.title}</p>
-                  <p className="text-[11px] text-gray-400 max-w-[460px] truncate">
-                    {[i.ifc_ps, i.topic, i.lender_comment_ref && `ref ${i.lender_comment_ref}`]
+                <td className="px-4 py-3 font-mono text-sm font-bold text-[#1a3c5e] whitespace-nowrap align-top">{i.reference || '—'}</td>
+                <td className="px-4 py-3">
+                  {/* The full action, unclipped — an ESAP item is usually a paragraph */}
+                  <p className="text-[15px] leading-relaxed font-semibold text-gray-800">{i.title}</p>
+                  <p className="text-xs text-gray-500 mt-1">
+                    {[i.ifc_ps, i.topic, i.lender_comment_ref && `ref ${i.lender_comment_ref}`,
+                      !showRegister && i.sub_section_name]
                       .filter(Boolean).join(' · ')}
                   </p>
                   {i.due_date_text && !/^\d{4}-\d{2}-\d{2}$/.test(i.due_date_text) && (
-                    <p className="text-[11px] text-gray-400 italic max-w-[460px] truncate">as written: {i.due_date_text}</p>
+                    <p className="text-xs text-gray-500 italic mt-0.5">as written: {i.due_date_text}</p>
                   )}
+                  {i.description && <p className="text-xs text-gray-500 mt-1">{i.description}</p>}
                 </td>
                 {showRegister && (
-                  <td className="px-3 py-2.5 text-xs text-gray-500 whitespace-nowrap">
+                  <td className="px-4 py-3 text-xs text-gray-500 whitespace-nowrap align-top">
                     {i.register_name || <span className="text-gray-300">Unfiled</span>}
                   </td>
                 )}
-                <td className="px-3 py-2.5 text-xs text-gray-500 whitespace-nowrap">
-                  {i.project_name}{i.sub_section_name ? <span className="text-gray-400"> — {i.sub_section_name}</span> : ''}
-                </td>
-                <td className="px-3 py-2.5 whitespace-nowrap">
+                {showRegister && (
+                  <td className="px-4 py-3 text-xs text-gray-500 whitespace-nowrap align-top">
+                    {i.project_name}{i.sub_section_name ? <span className="text-gray-400"> — {i.sub_section_name}</span> : ''}
+                  </td>
+                )}
+                <td className="px-4 py-3 whitespace-nowrap align-top">
                   {canEdit ? (
                     <input type="text" list="esg-people" defaultValue={i.assigned_to || ''} placeholder="Unassigned"
                       onBlur={e => e.target.value !== (i.assigned_to || '') && patchItem(i.id, { assigned_to: e.target.value })}
-                      className={cellCls + ' w-32'} />
+                      className={cellCls + ' w-44'} />
                   ) : <span className="text-xs text-gray-600">{i.assigned_to || '—'}</span>}
                 </td>
-                <td className="px-3 py-2.5 whitespace-nowrap">
+                <td className="px-4 py-3 whitespace-nowrap align-top">
                   {canEdit ? (
                     <input type="date" defaultValue={i.deadline || ''}
                       onChange={e => patchItem(i.id, { deadline: e.target.value })}
@@ -674,7 +681,7 @@ export default function EsgChecklist({ user }) {
                   )}
                   {i.is_overdue && <span className="ml-1.5 text-[10px] font-bold text-red-600">LATE</span>}
                 </td>
-                <td className="px-3 py-2.5 whitespace-nowrap">
+                <td className="px-4 py-3 whitespace-nowrap align-top">
                   {canEdit ? (
                     <select value={i.status} onChange={e => patchItem(i.id, { status: e.target.value })}
                       className={`px-2 py-1 rounded-full text-xs font-semibold border-0 cursor-pointer ${STATUS_META[i.status]?.bg} ${STATUS_META[i.status]?.text}`}>
@@ -682,7 +689,7 @@ export default function EsgChecklist({ user }) {
                     </select>
                   ) : <Badge meta={STATUS_META[i.status]} />}
                 </td>
-                <td className="px-3 py-2.5 whitespace-nowrap">
+                <td className="px-4 py-3 whitespace-nowrap align-top">
                   {canEdit && (
                     <div className="flex gap-1.5">
                       <button onClick={() => setItemModal(i)} className="px-2 py-1 text-xs bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200">Edit</button>
