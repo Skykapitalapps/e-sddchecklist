@@ -93,7 +93,9 @@ const SHEETS = [
         ifc_ps:      /^PS\d$/i.test(txt(get('IFC PS'))) ? txt(get('IFC PS')).toUpperCase() : null,
         title,
         description: txt(get('Reason for request')) || null,
-        category:    txt(get('Abbreviation')) || null,
+        // category is reserved for a document's section heading; an
+        // abbreviation is not one, so it goes in the comments instead
+        category:    null,
         date_requested: asDate(get('Date requested')),
         date_received:  received,
         // the column sometimes holds a stray date instead of a name
@@ -102,7 +104,9 @@ const SHEETS = [
           .filter(Boolean).join(' — ') || null,
         assigned_to: who.assigned_to,
         status:      statusOf(get('Received?'), received),
-        comments:    [who.note, txt(get('Hitech (')) && `Hitech: ${txt(get('Hitech ('))}`].filter(Boolean).join(' | ') || null,
+        comments:    [txt(get('Abbreviation')) && `Abbreviation: ${txt(get('Abbreviation'))}`,
+                      who.note,
+                      txt(get('Hitech (')) && `Hitech: ${txt(get('Hitech ('))}`].filter(Boolean).join(' | ') || null,
         priority:    'medium',
         part:        spec.part,
       };

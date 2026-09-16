@@ -514,6 +514,8 @@ export default function EsgChecklist({ user }) {
 
   const [docFilters, setDocFilters] = useState({ project_id: '', subIds: [], type: '' });
   const [activePart, setActivePart] = useState(null);
+  const [docSearch, setDocSearch] = useState('');
+  const [docStatus, setDocStatus] = useState('');
   const [newParty, setNewParty] = useState({ lender: '', iesc: '', type: '' });
   const [registerModal, setRegisterModal] = useState(null);
   const [itemModal, setItemModal] = useState(null);
@@ -580,9 +582,26 @@ export default function EsgChecklist({ user }) {
   // A document can arrive as several sheets (the RFI has a master list and a
   // post-site-visit list); each becomes a tab inside the one document.
   const parts = [...new Set(openItems.map(i => i.part).filter(Boolean))];
-  const shownItems = parts.length > 1 && activePart
+  const partItems = parts.length > 1 && activePart
     ? openItems.filter(i => i.part === activePart)
     : openItems;
+  // A 151-row request list needs narrowing down inside the document itself
+  const shownItems = partItems.filter(i => {
+    if (docSearch) {
+      const s = docSearch.toLowerCase();
+      const hay = [i.title, i.reference, i.description, i.topic, i.assigned_to,
+        i.document_location, i.evidence_reference].filter(Boolean).join(' ').toLowerCase();
+      if (!hay.includes(s)) return false;
+    }
+    if (docStatus === 'open')   return i.status !== 'complete' && i.status !== 'na';
+    if (docStatus === 'late')   return i.is_overdue;
+    if (docStatus && docStatus !== 'open' && docStatus !== 'late') return i.status === docStatus;
+    return true;
+  });
+  const pctOf = list => {
+    const counted = list.filter(i => i.status !== 'na');
+    return counted.length ? Math.round(counted.filter(i => i.status === 'complete').length / counted.length * 100) : 0;
+  };
 
   // Documents filtered by project / section / type
   const visibleRegisters = registers.filter(r =>
@@ -644,18 +663,21 @@ export default function EsgChecklist({ user }) {
   }
 
   // Shared item table, used inside an ESAP and in the All items tab
-  function ItemTable({ rows, showRegister, grouped }) {
+  function ItemTable({ rows, showRegister, grouped, docType, ownSubSection }) {
+    const isRFI = /RFI/i.test(docType || '');
     // Keep the document's own structure: items sit under their numbered
     // category heading, in reference order, exactly as the report lists them.
+    // An RFI has no headings, so its IFC Performance Standard does the job.
     const groups = [];
     if (grouped) {
       const byCat = new Map();
       for (const i of rows) {
-        const key = i.category || 'Other';
+        // An RFI has no section headings, so its Performance Standard groups it
+        const key = (isRFI ? (i.ifc_ps || i.category) : (i.category || i.ifc_ps)) || 'Other';
         if (!byCat.has(key)) byCat.set(key, []);
         byCat.get(key).push(i);
       }
-      const num = s => parseInt(String(s).match(/^(\d+)/)?.[1] ?? '999');
+      const num = s => parseInt(String(s).match(/(\d+)/)?.[1] ?? '999');
       for (const [cat, list] of byCat) {
         list.sort((a, b) => String(a.reference || '').localeCompare(String(b.reference || ''), undefined, { numeric: true }));
         groups.push([cat, list]);
@@ -703,17 +725,30 @@ export default function EsgChecklist({ user }) {
                   <p className="text-[15px] leading-relaxed font-semibold text-gray-800">{i.title}</p>
                   <p className="text-xs text-gray-500 mt-1">
                     {[i.ifc_ps, i.topic, i.lender_comment_ref && `ref ${i.lender_comment_ref}`,
-                      !showRegister && i.sub_section_name]
+                      !showRegister && i.sub_section_name !== ownSubSection && i.sub_section_name]
                       .filter(Boolean).join(' · ')}
                   </p>
                   {i.description && i.description !== i.title && (
                     <p className="text-[13px] leading-relaxed text-gray-600 mt-1.5">
-                      <span className="font-semibold text-gray-500">Required: </span>{i.description}
+                      <span className="font-semibold text-gray-500">{isRFI ? 'Reason: ' : 'Required: '}</span>{i.description}
                     </p>
                   )}
                   {i.evidence_reference && (
                     <p className="text-[13px] leading-relaxed text-gray-600 mt-1">
                       <span className="font-semibold text-gray-500">Deliverable: </span>{i.evidence_reference}
+                    </p>
+                  )}
+                  {/* For a request, where the document ended up is the answer */}
+                  {i.document_location && (
+                    <p className="text-[13px] leading-relaxed text-gray-600 mt-1 break-words">
+                      <span className="font-semibold text-gray-500">Filed: </span>{i.document_location}
+                    </p>
+                  )}
+                  {(i.date_requested || i.date_received) && (
+                    <p className="text-xs text-gray-500 mt-1">
+                      {i.date_requested && `requested ${fmtDate(i.date_requested)}`}
+                      {i.date_requested && i.date_received ? ' · ' : ''}
+                      {i.date_received && <span className="text-green-700 font-semibold">received {fmtDate(i.date_received)}</span>}
                     </p>
                   )}
                   {i.due_date_text && !/^\d{4}-\d{2}-\d{2}$/.test(i.due_date_text) && (
@@ -877,22 +912,46 @@ export default function EsgChecklist({ user }) {
 
               {/* One document, several sheets — shown as tabs */}
               {parts.length > 1 && (
-                <div className="px-5 pt-4 flex gap-1 border-b border-gray-100">
+                <div className="px-5 pt-4 flex gap-1 border-b border-gray-100 flex-wrap">
                   {[null, ...parts].map(p => {
-                    const n = p ? openItems.filter(i => i.part === p).length : openItems.length;
+                    const list = p ? openItems.filter(i => i.part === p) : openItems;
                     const on = (activePart || null) === p;
                     return (
                       <button key={p || 'all'} onClick={() => setActivePart(p)}
                         className={`px-4 py-2 text-sm font-semibold rounded-t-lg border-b-2 transition-colors ${
                           on ? 'border-[#1a3c5e] text-[#1a3c5e]' : 'border-transparent text-gray-400 hover:text-gray-600'}`}>
-                        {p || 'All'} <span className="text-xs font-normal text-gray-400">({n})</span>
+                        {p || 'All'}
+                        <span className="ml-1.5 text-xs font-normal text-gray-400">{list.length} · {pctOf(list)}%</span>
                       </button>
                     );
                   })}
                 </div>
               )}
 
-              <ItemTable rows={shownItems} showRegister={false} grouped />
+              {/* Narrow a long list without leaving the document */}
+              <div className="px-5 py-3 flex flex-wrap gap-2 items-center border-b border-gray-100 bg-gray-50/40">
+                <input type="text" value={docSearch} onChange={e => setDocSearch(e.target.value)}
+                  placeholder="Search in this document..."
+                  className="px-3 py-1.5 text-sm border border-gray-200 rounded-lg flex-1 min-w-[200px] max-w-md" />
+                <select value={docStatus} onChange={e => setDocStatus(e.target.value)}
+                  className="px-3 py-1.5 text-sm border border-gray-200 rounded-lg bg-white">
+                  <option value="">All statuses</option>
+                  <option value="open">Still open</option>
+                  <option value="late">Overdue</option>
+                  {STATUS_ORDER.map(s => <option key={s} value={s}>{STATUS_META[s].label}</option>)}
+                </select>
+                {(docSearch || docStatus) && (
+                  <button onClick={() => { setDocSearch(''); setDocStatus(''); }}
+                    className="px-3 py-1.5 text-xs font-semibold text-red-600 border border-red-200 rounded-lg hover:bg-red-50">Clear</button>
+                )}
+                <span className="ml-auto text-xs text-gray-400">
+                  {shownItems.length === partItems.length
+                    ? `${partItems.length} item${partItems.length !== 1 ? 's' : ''}`
+                    : `${shownItems.length} of ${partItems.length}`}
+                </span>
+              </div>
+
+              <ItemTable rows={shownItems} showRegister={false} grouped docType={openRegister.type} ownSubSection={openRegister.sub_section_name} />
             </div>
           </div>
         )}
@@ -941,7 +1000,7 @@ export default function EsgChecklist({ user }) {
               {visibleRegisters.map(r => {
                 const st = typeStyle(r.type);
                 return (
-                  <button key={r.id} onClick={() => { setOpenRegister(r); setActivePart(null); }}
+                  <button key={r.id} onClick={() => { setOpenRegister(r); setActivePart(null); setDocSearch(''); setDocStatus(''); }}
                     className="group text-left bg-white rounded-2xl border border-gray-200/80 shadow-sm hover:shadow-md hover:border-[#1a3c5e]/30 transition-all overflow-hidden flex">
                     <div className={`w-1.5 flex-shrink-0 ${st.accent}`} />
                     <div className="flex-1 min-w-0 p-5">
