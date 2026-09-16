@@ -22,15 +22,26 @@ function requireAdmin(req, res, next) {
   next();
 }
 
-// Auditor (lender) accounts are confined to the grievance module for the single
-// project they are scoped to. Everything else — other projects' due-diligence
-// status, map geometry, documents, internal chat — is off limits, including via
-// hand-crafted API calls that never touch the UI.
-function denyAuditor(req, res, next) {
-  if (req.user?.role === 'auditor') {
-    return res.status(403).json({ error: 'Forbidden: auditor accounts are limited to their assigned project grievances.' });
-  }
-  next();
+// Roles that are confined to one part of the app are shut out of every other
+// module at the API, not just hidden in the menu -- otherwise a hand-crafted
+// request reaches data the screen never shows.
+const CONFINED = {
+  auditor:     'Forbidden: auditor accounts are limited to their assigned project grievances.',
+  esg_officer: 'Forbidden: ESG officer accounts are limited to the ESG check-list.',
+};
+
+function denyRoles(...roles) {
+  return function (req, res, next) {
+    if (roles.includes(req.user?.role)) {
+      return res.status(403).json({ error: CONFINED[req.user.role] || 'Forbidden' });
+    }
+    next();
+  };
 }
 
-module.exports = { requireAuth, requireAdmin, denyAuditor };
+// Auditor (lender) accounts are confined to the grievance module for the
+// project they are scoped to. Everything else — other projects' due-diligence
+// status, map geometry, documents, internal chat — is off limits.
+const denyAuditor = denyRoles('auditor');
+
+module.exports = { requireAuth, requireAdmin, denyAuditor, denyRoles };

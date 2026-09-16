@@ -56,7 +56,9 @@ app.use('/api/sections',    require('../server/routes/sections'));
 app.use('/api/deliverables',require('../server/routes/deliverables'));
 app.use('/api/files',       require('../server/routes/files'));
 app.use('/api/grievances',    require('../server/routes/grievances'));
-app.use('/api/grv-projects', require('../server/routes/grv-projects'));
+app.use('/api/projects',     require('../server/routes/projects'));
+// Same shared registry; the grievance pages still call it by its old path
+app.use('/api/grv-projects', require('../server/routes/projects'));
 app.use('/api/construction', require('../server/routes/construction'));
 app.use('/api/users',        require('../server/routes/users'));
 app.use('/api/esg-calendar', require('../server/routes/esg-calendar'));

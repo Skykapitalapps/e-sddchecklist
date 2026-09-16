@@ -1,3 +1,9 @@
+// ---------------------------------------------------------------------------
+// ESG check-list: ESAP / ESDD RFI registers and the items inside them.
+//
+// Projects and sub-sections come from the shared registry (server/routes/
+// projects.js) -- this module never keeps its own copy of that list.
+// ---------------------------------------------------------------------------
 const express = require('express');
 const supabase = require('../db');
 const { requireAuth, requireAdmin, denyAuditor } = require('../auth');
@@ -6,17 +12,25 @@ const router = express.Router();
 router.use(requireAuth);
 router.use(denyAuditor);
 
+// ESG officers run the check-list day to day; only admins change the shared
+// setup (projects, sub-sections, register types).
+function requireEditor(req, res, next) {
+  if (req.user?.role === 'admin' || req.user?.role === 'esg_officer') return next();
+  return res.status(403).json({ error: 'Forbidden: ESG officers and administrators only.' });
+}
+
 const STATUSES   = ['not_started', 'in_progress', 'submitted', 'complete', 'na'];
 const PRIORITIES = ['low', 'medium', 'high'];
 
-// The tables only exist once scripts/create-esg-checklist.sql has been run.
-// Say so plainly instead of a generic 500, so the UI can tell the user what to do.
-const isMissingTable = err => String(err?.message || '').includes('Could not find the table');
+const isMissingTable = err => /Could not find (the table|a relationship)/.test(String(err?.message || ''));
 function fail(res, err, where) {
   if (isMissingTable(err)) {
-    return res.status(503).json({ error: 'setup_required', message: 'Run scripts/create-esg-checklist.sql in the Supabase SQL Editor to finish setting up the ESG check-list.' });
+    return res.status(503).json({
+      error: 'setup_required',
+      message: 'Run scripts/create-esg-registers.sql in the Supabase SQL Editor to finish setting up the ESG check-list.',
+    });
   }
-  console.error(`${where} error:`, err);
+  console.error(`${where}:`, err);
   return res.status(500).json({ error: 'An internal error occurred' });
 }
 
@@ -39,113 +53,103 @@ function summarise(items) {
   };
 }
 
-// ---------------------------------------------------------------- projects --
-router.get('/projects', async (req, res) => {
+// --------------------------------------------------------------- registers --
+// An ESAP (or RFI round) with its own progress figures.
+router.get('/registers', async (req, res) => {
   try {
-    const [projRes, itemRes] = await Promise.all([
-      supabase.from('esg_projects').select('*, esg_sub_sections(*)').order('sort_order').order('id'),
-      supabase.from('esg_checklist_items').select('project_id, sub_section_id, status, deadline'),
+    const [regRes, itemRes] = await Promise.all([
+      supabase.from('esg_registers')
+        .select('*, grv_projects(name), grv_sub_sections(name)')
+        .order('issued_date', { ascending: false, nullsFirst: false })
+        .order('id', { ascending: false }),
+      supabase.from('esg_checklist_items').select('register_id, status, deadline, assigned_to'),
     ]);
-    if (projRes.error) throw projRes.error;
+    if (regRes.error) throw regRes.error;
     if (itemRes.error) throw itemRes.error;
 
     const items = itemRes.data || [];
-    const result = (projRes.data || []).map(p => {
-      const own = items.filter(i => i.project_id === p.id);
-      const subs = (p.esg_sub_sections || [])
-        .slice()
-        .sort((a, b) => (a.sort_order - b.sort_order) || (a.id - b.id))
-        .map(s => ({ ...s, ...summarise(own.filter(i => i.sub_section_id === s.id)) }));
-      const { esg_sub_sections, ...rest } = p;
-      return { ...rest, sub_sections: subs, ...summarise(own) };
+    const rows = (regRes.data || []).map(r => {
+      const { grv_projects, grv_sub_sections, ...rest } = r;
+      const own = items.filter(i => i.register_id === r.id);
+      return {
+        ...rest,
+        project_name: grv_projects?.name,
+        sub_section_name: grv_sub_sections?.name,
+        owners: [...new Set(own.map(i => i.assigned_to).filter(Boolean))],
+        ...summarise(own),
+      };
     });
-    res.json(result);
+    res.json(rows);
   } catch (err) {
-    fail(res, err, 'GET /esg-checklist/projects');
+    fail(res, err, 'GET /esg-checklist/registers');
   }
 });
 
-router.post('/projects', requireAdmin, async (req, res) => {
+router.post('/registers', requireEditor, async (req, res) => {
   try {
     const name = clean(req.body.name);
-    if (!name) return res.status(400).json({ error: 'Project name is required.' });
-    const { data, error } = await supabase.from('esg_projects')
-      .insert({ name, description: clean(req.body.description) }).select().single();
+    const projectId = intOrNull(req.body.project_id);
+    if (!name)      return res.status(400).json({ error: 'Give the ESAP a name.' });
+    if (!projectId) return res.status(400).json({ error: 'Please choose a project.' });
+
+    const payload = {
+      project_id:     projectId,
+      sub_section_id: intOrNull(req.body.sub_section_id),
+      type:           clean(req.body.type) || 'ESAP',
+      name,
+      reference:      clean(req.body.reference),
+      source:         clean(req.body.source),
+      issued_date:    clean(req.body.issued_date),
+      due_date:       clean(req.body.due_date),
+      description:    clean(req.body.description),
+      status:         'active',
+      created_by:     req.user.username,
+    };
+    const { data, error } = await supabase.from('esg_registers').insert(payload).select().single();
     if (error) throw error;
-    res.status(201).json({ ...data, sub_sections: [], ...summarise([]) });
+    res.status(201).json({ ...data, owners: [], ...summarise([]) });
   } catch (err) {
-    fail(res, err, 'POST /esg-checklist/projects');
+    fail(res, err, 'POST /esg-checklist/registers');
   }
 });
 
-router.patch('/projects/:id', requireAdmin, async (req, res) => {
+router.patch('/registers/:id', requireEditor, async (req, res) => {
   try {
-    const payload = {};
+    const payload = { updated_at: new Date().toISOString() };
+    for (const f of ['reference', 'source', 'issued_date', 'due_date', 'description', 'type']) {
+      if (req.body[f] !== undefined) payload[f] = clean(req.body[f]);
+    }
     if (req.body.name !== undefined) {
-      if (!clean(req.body.name)) return res.status(400).json({ error: 'Project name is required.' });
+      if (!clean(req.body.name)) return res.status(400).json({ error: 'Give the ESAP a name.' });
       payload.name = clean(req.body.name);
     }
-    if (req.body.description !== undefined) payload.description = clean(req.body.description);
-    if (!Object.keys(payload).length) return res.status(400).json({ error: 'Nothing to update.' });
-    const { data, error } = await supabase.from('esg_projects')
+    if (req.body.project_id !== undefined)     payload.project_id     = intOrNull(req.body.project_id);
+    if (req.body.sub_section_id !== undefined) payload.sub_section_id = intOrNull(req.body.sub_section_id);
+    if (req.body.status !== undefined && ['active', 'closed'].includes(req.body.status)) {
+      payload.status = req.body.status;
+    }
+    const { data, error } = await supabase.from('esg_registers')
       .update(payload).eq('id', req.params.id).select().single();
     if (error) throw error;
     res.json(data);
   } catch (err) {
-    fail(res, err, 'PATCH /esg-checklist/projects');
+    fail(res, err, 'PATCH /esg-checklist/registers');
   }
 });
 
-// Deleting a project removes its sub-sections and items (DB cascade).
-router.delete('/projects/:id', requireAdmin, async (req, res) => {
+// Deleting an ESAP deletes its items (DB cascade).
+router.delete('/registers/:id', requireEditor, async (req, res) => {
   try {
-    const { error } = await supabase.from('esg_projects').delete().eq('id', req.params.id);
+    const { error } = await supabase.from('esg_registers').delete().eq('id', req.params.id);
     if (error) throw error;
     res.json({ success: true });
   } catch (err) {
-    fail(res, err, 'DELETE /esg-checklist/projects');
-  }
-});
-
-// ------------------------------------------------------------ sub-sections --
-router.post('/projects/:id/sub-sections', requireAdmin, async (req, res) => {
-  try {
-    const name = clean(req.body.name);
-    if (!name) return res.status(400).json({ error: 'Sub-section name is required.' });
-    const { data, error } = await supabase.from('esg_sub_sections')
-      .insert({ project_id: parseInt(req.params.id), name }).select().single();
-    if (error) throw error;
-    res.status(201).json({ ...data, ...summarise([]) });
-  } catch (err) {
-    fail(res, err, 'POST sub-section');
-  }
-});
-
-router.patch('/sub-sections/:id', requireAdmin, async (req, res) => {
-  try {
-    const name = clean(req.body.name);
-    if (!name) return res.status(400).json({ error: 'Sub-section name is required.' });
-    const { data, error } = await supabase.from('esg_sub_sections')
-      .update({ name }).eq('id', req.params.id).select().single();
-    if (error) throw error;
-    res.json(data);
-  } catch (err) {
-    fail(res, err, 'PATCH sub-section');
-  }
-});
-
-// Items keep their project and simply lose the sub-section link (DB SET NULL).
-router.delete('/sub-sections/:id', requireAdmin, async (req, res) => {
-  try {
-    const { error } = await supabase.from('esg_sub_sections').delete().eq('id', req.params.id);
-    if (error) throw error;
-    res.json({ success: true });
-  } catch (err) {
-    fail(res, err, 'DELETE sub-section');
+    fail(res, err, 'DELETE /esg-checklist/registers');
   }
 });
 
 // -------------------------------------------------------------- categories --
+// Used as the register types (ESAP, ESDD RFI, ...).
 router.get('/categories', async (req, res) => {
   try {
     const { data, error } = await supabase.from('esg_categories')
@@ -188,24 +192,20 @@ router.delete('/categories/:id', requireAdmin, async (req, res) => {
 // ------------------------------------------------------------------- items --
 router.get('/items', async (req, res) => {
   try {
-    const { project_id, sub_section_id, category, status, assigned_to, search, due } = req.query;
+    const { register_id, project_id, sub_section_id, status, assigned_to, search, due, unfiled } = req.query;
 
     let q = supabase.from('esg_checklist_items')
-      .select('*, esg_projects(name), esg_sub_sections(name)')
+      .select('*, grv_projects(name), grv_sub_sections(name), esg_registers(name, type)')
       .order('deadline', { ascending: true, nullsFirst: false })
       .order('id', { ascending: true });
 
-    if (project_id) q = q.eq('project_id', project_id);
-    // Comma-separated lists come from the multi-select filters
+    if (register_id)     q = q.eq('register_id', register_id);
+    if (unfiled === '1') q = q.is('register_id', null);
+    if (project_id)      q = q.eq('project_id', project_id);
     if (sub_section_id) {
       const ids = String(sub_section_id).split(',').map(n => parseInt(n)).filter(Number.isInteger);
       if (ids.length > 1)        q = q.in('sub_section_id', ids);
       else if (ids.length === 1) q = q.eq('sub_section_id', ids[0]);
-    }
-    if (category) {
-      const list = String(category).split(',').filter(Boolean);
-      if (list.length > 1)        q = q.in('category', list);
-      else if (list.length === 1) q = q.eq('category', list[0]);
     }
     if (status)      q = q.eq('status', status);
     if (assigned_to) q = q.eq('assigned_to', assigned_to);
@@ -215,11 +215,13 @@ router.get('/items', async (req, res) => {
 
     const day = today();
     let rows = (data || []).map(i => {
-      const { esg_projects, esg_sub_sections, ...rest } = i;
+      const { grv_projects, grv_sub_sections, esg_registers, ...rest } = i;
       return {
         ...rest,
-        project_name:     esg_projects?.name,
-        sub_section_name: esg_sub_sections?.name,
+        project_name:     grv_projects?.name,
+        sub_section_name: grv_sub_sections?.name,
+        register_name:    esg_registers?.name,
+        register_type:    esg_registers?.type,
         is_overdue: !!(i.deadline && i.deadline < day && i.status !== 'complete' && i.status !== 'na'),
       };
     });
@@ -242,29 +244,32 @@ router.get('/items', async (req, res) => {
   }
 });
 
-router.post('/items', requireAdmin, async (req, res) => {
-  try {
-    const title = clean(req.body.title);
-    const projectId = intOrNull(req.body.project_id);
-    if (!title)     return res.status(400).json({ error: 'Item title is required.' });
-    if (!projectId) return res.status(400).json({ error: 'Please choose a project.' });
+function itemPayload(body) {
+  const status = STATUSES.includes(body.status) ? body.status : 'not_started';
+  return {
+    register_id:    intOrNull(body.register_id),
+    project_id:     intOrNull(body.project_id),
+    sub_section_id: intOrNull(body.sub_section_id),
+    category:       clean(body.category),
+    reference:      clean(body.reference),
+    title:          clean(body.title),
+    description:    clean(body.description),
+    status,
+    priority:       PRIORITIES.includes(body.priority) ? body.priority : 'medium',
+    deadline:       clean(body.deadline),
+    assigned_to:    clean(body.assigned_to),
+    comments:       clean(body.comments),
+    completed_at:   status === 'complete' ? new Date().toISOString() : null,
+  };
+}
 
-    const status = STATUSES.includes(req.body.status) ? req.body.status : 'not_started';
-    const payload = {
-      project_id:     projectId,
-      sub_section_id: intOrNull(req.body.sub_section_id),
-      category:       clean(req.body.category),
-      reference:      clean(req.body.reference),
-      title,
-      description:    clean(req.body.description),
-      status,
-      priority:       PRIORITIES.includes(req.body.priority) ? req.body.priority : 'medium',
-      deadline:       clean(req.body.deadline),
-      assigned_to:    clean(req.body.assigned_to),
-      comments:       clean(req.body.comments),
-      completed_at:   status === 'complete' ? new Date().toISOString() : null,
-      created_by:     req.user.username,
-    };
+router.post('/items', requireEditor, async (req, res) => {
+  try {
+    const payload = itemPayload(req.body);
+    if (!payload.title)      return res.status(400).json({ error: 'Item title is required.' });
+    if (!payload.project_id) return res.status(400).json({ error: 'Please choose a project.' });
+    payload.created_by = req.user.username;
+
     const { data, error } = await supabase.from('esg_checklist_items').insert(payload).select().single();
     if (error) throw error;
     res.status(201).json(data);
@@ -273,7 +278,40 @@ router.post('/items', requireAdmin, async (req, res) => {
   }
 });
 
-router.patch('/items/:id', requireAdmin, async (req, res) => {
+// Adds several items to one ESAP at once -- the usual way a new ESAP arrives:
+// a list of actions that then get shared out between people.
+router.post('/registers/:id/items', requireEditor, async (req, res) => {
+  try {
+    const list = Array.isArray(req.body.items) ? req.body.items : [];
+    if (!list.length) return res.status(400).json({ error: 'No items to add.' });
+
+    const { data: reg, error: regErr } = await supabase.from('esg_registers')
+      .select('id, project_id, sub_section_id').eq('id', req.params.id).single();
+    if (regErr || !reg) return res.status(404).json({ error: 'ESAP not found.' });
+
+    const rows = list.map(raw => {
+      const p = itemPayload(raw);
+      return {
+        ...p,
+        register_id:    reg.id,
+        // Items inherit the ESAP's project, and its sub-section unless given one
+        project_id:     reg.project_id,
+        sub_section_id: p.sub_section_id ?? reg.sub_section_id,
+        created_by:     req.user.username,
+      };
+    }).filter(r => r.title);
+
+    if (!rows.length) return res.status(400).json({ error: 'Every item needs a title.' });
+
+    const { data, error } = await supabase.from('esg_checklist_items').insert(rows).select();
+    if (error) throw error;
+    res.status(201).json({ added: data.length, items: data });
+  } catch (err) {
+    fail(res, err, 'POST /esg-checklist/registers/:id/items');
+  }
+});
+
+router.patch('/items/:id', requireEditor, async (req, res) => {
   try {
     const payload = { updated_at: new Date().toISOString() };
     for (const f of ['category', 'reference', 'description', 'deadline', 'assigned_to', 'comments']) {
@@ -283,6 +321,7 @@ router.patch('/items/:id', requireAdmin, async (req, res) => {
       if (!clean(req.body.title)) return res.status(400).json({ error: 'Item title is required.' });
       payload.title = clean(req.body.title);
     }
+    if (req.body.register_id !== undefined)    payload.register_id    = intOrNull(req.body.register_id);
     if (req.body.project_id !== undefined)     payload.project_id     = intOrNull(req.body.project_id);
     if (req.body.sub_section_id !== undefined) payload.sub_section_id = intOrNull(req.body.sub_section_id);
     if (req.body.priority !== undefined && PRIORITIES.includes(req.body.priority)) {
@@ -304,13 +343,38 @@ router.patch('/items/:id', requireAdmin, async (req, res) => {
   }
 });
 
-router.delete('/items/:id', requireAdmin, async (req, res) => {
+router.delete('/items/:id', requireEditor, async (req, res) => {
   try {
     const { error } = await supabase.from('esg_checklist_items').delete().eq('id', req.params.id);
     if (error) throw error;
     res.json({ success: true });
   } catch (err) {
     fail(res, err, 'DELETE /esg-checklist/items');
+  }
+});
+
+// ------------------------------------------------------------------ people --
+// How the work is spread across people, with their open and late counts.
+router.get('/workload', async (req, res) => {
+  try {
+    const { data, error } = await supabase.from('esg_checklist_items')
+      .select('assigned_to, status, deadline');
+    if (error) throw error;
+    const day = today();
+    const by = {};
+    for (const i of data || []) {
+      const key = i.assigned_to || '(unassigned)';
+      by[key] = by[key] || { name: key, total: 0, open: 0, overdue: 0, complete: 0 };
+      by[key].total++;
+      if (i.status === 'complete') by[key].complete++;
+      else if (i.status !== 'na') {
+        by[key].open++;
+        if (i.deadline && i.deadline < day) by[key].overdue++;
+      }
+    }
+    res.json(Object.values(by).sort((a, b) => b.open - a.open || b.total - a.total));
+  } catch (err) {
+    fail(res, err, 'GET /esg-checklist/workload');
   }
 });
 

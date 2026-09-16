@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import api from '../api';
+import ProjectRegistry from '../components/ProjectRegistry';
 
 export default function Settings({ user }) {
   const [cur, setCur] = useState('');
@@ -24,10 +25,11 @@ export default function Settings({ user }) {
     setSaving(false);
   }
 
-  const roleLabel = user?.role === 'admin' ? 'Administrator' : user?.role === 'submitter' ? 'Grievance Submitter' : 'Viewer';
+  const ROLE_LABELS = { admin: 'Administrator', submitter: 'Grievance Submitter', auditor: 'Auditor (Lender)', construction: 'Construction Progress', esg_officer: 'ESG Officer', consultant: 'Consultant' };
+  const roleLabel = ROLE_LABELS[user?.role] || 'Viewer';
 
   return (
-    <div className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       <h1 className="text-2xl font-black text-[#1a3c5e] mb-1">Settings</h1>
       <p className="text-sm text-gray-500 mb-6">Manage your account.</p>
 
@@ -74,6 +76,12 @@ export default function Settings({ user }) {
           </button>
         </form>
       </div>
+
+      {user?.role === 'admin' && (
+        <div className="mt-5">
+          <ProjectRegistry user={user} />
+        </div>
+      )}
     </div>
   );
 }

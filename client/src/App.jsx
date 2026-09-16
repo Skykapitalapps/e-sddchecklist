@@ -75,6 +75,13 @@ export default function App() {
                 <Route path="/settings"       element={<Settings user={user} />} />
                 <Route path="*"               element={<Navigate to="/grv/grievances" />} />
               </>
+            ) : user.role === 'esg_officer' ? (
+              <>
+                <Route path="/"         element={<EsgChecklist user={user} />} />
+                <Route path="/chat"     element={<ChatPage user={user} />} />
+                <Route path="/settings" element={<Settings user={user} />} />
+                <Route path="*"         element={<Navigate to="/" />} />
+              </>
             ) : user.role === 'submitter' ? (
               <>
                 <Route path="/grv/submit"     element={<SubmitGrievance />} />

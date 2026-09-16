@@ -307,6 +307,7 @@ export default function NavBar({ user, onLogout }) {
     : user?.role === 'submitter' ? 'Grievance Submitter'
     : user?.role === 'auditor' ? 'Auditor (Lender)'
     : user?.role === 'construction' ? 'Construction Progress'
+    : user?.role === 'esg_officer' ? 'ESG Officer'
     : user?.role === 'consultant' ? 'Consultant'
     : CONSULTANT_LABEL[user?.role] || 'Viewer';
 
@@ -348,6 +349,11 @@ export default function NavBar({ user, onLogout }) {
               ) : user?.role === 'auditor' ? (
                 <>
                   {navLink('/grv/grievances', 'Grievances Dashboard')}
+                  <ChatNavLink user={user} />
+                </>
+              ) : user?.role === 'esg_officer' ? (
+                <>
+                  {navLink('/', 'ESG Check-list')}
                   <ChatNavLink user={user} />
                 </>
               ) : user?.role === 'submitter' ? (

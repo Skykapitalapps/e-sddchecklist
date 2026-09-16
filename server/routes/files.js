@@ -1,14 +1,14 @@
 const express = require('express');
 const path = require('path');
 const supabase = require('../db');
-const { requireAuth, requireAdmin, denyAuditor } = require('../auth');
+const { requireAuth, requireAdmin, denyRoles } = require('../auth');
 const router = express.Router();
 
 const BUCKET = 'data-room';
 const ALLOWED_EXT = ['.pdf', '.docx', '.xlsx', '.png', '.jpg', '.jpeg', '.kmz', '.zip'];
 
 router.use(requireAuth);
-router.use(denyAuditor);
+router.use(denyRoles('auditor', 'esg_officer'));
 
 // Files hang off the ESG check-list: a project, and optionally one item in it.
 router.get('/', async (req, res) => {
@@ -16,7 +16,7 @@ router.get('/', async (req, res) => {
     const { project_id } = req.query;
     let query = supabase
       .from('files')
-      .select('*, esg_projects(name), esg_checklist_items(title)')
+      .select('*, grv_projects(name), esg_checklist_items(title)')
       .order('uploaded_at', { ascending: false });
     if (project_id) query = query.eq('esg_project_id', project_id);
 
@@ -24,16 +24,16 @@ router.get('/', async (req, res) => {
     if (error) throw error;
 
     res.json((data || []).map((f) => {
-      const { esg_projects, esg_checklist_items, ...rest } = f;
-      return { ...rest, project_name: esg_projects?.name, item_title: esg_checklist_items?.title };
+      const { grv_projects, esg_checklist_items, ...rest } = f;
+      return { ...rest, project_name: grv_projects?.name, item_title: esg_checklist_items?.title };
     }));
   } catch (err) {
-    // Before scripts/create-esg-checklist.sql has been run there is no link
+    // Before scripts/create-esg-registers.sql has been run there is no link
     // between files and the check-list yet. Say so instead of a raw 500.
     if (/Could not find (the table|a relationship)/.test(String(err.message))) {
       return res.status(503).json({
         error: 'setup_required',
-        message: 'Run scripts/create-esg-checklist.sql in the Supabase SQL Editor to finish setting up the ESG check-list.',
+        message: 'Run scripts/create-esg-registers.sql in the Supabase SQL Editor to finish setting up the ESG check-list.',
       });
     }
     res.status(500).json({ error: err.message });

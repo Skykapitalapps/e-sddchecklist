@@ -1,10 +1,11 @@
 const express = require('express');
 const supabase = require('../db');
-const { requireAuth, requireAdmin } = require('../auth');
+const { requireAuth, requireAdmin, denyRoles } = require('../auth');
 const { auditorScope, applyScope, isInScope } = require('../scope');
 const router = express.Router();
 
 router.use(requireAuth);
+router.use(denyRoles('esg_officer'));
 
 async function nextRefNo() {
   const { data } = await supabase
