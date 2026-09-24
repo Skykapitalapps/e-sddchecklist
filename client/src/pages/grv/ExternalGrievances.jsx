@@ -34,6 +34,20 @@ function Badge({ type, value }) {
   return <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-semibold ${meta.bg} ${meta.text}`}>{meta.label}</span>;
 }
 
+// ── Follow-up rule ──────────────────────────────────────────────────────────
+// An OPEN grievance untouched for 14 days is LATE for follow-up. "Untouched"
+// means no edit since it was uploaded — closing, acknowledging or editing the
+// record all count as follow-up and reset the clock (updated_at).
+const FOLLOW_UP_DAYS = 14;
+function daysSinceActivity(g) {
+  const last = Math.max(
+    g.created_at ? new Date(g.created_at).getTime() : 0,
+    g.updated_at ? new Date(g.updated_at).getTime() : 0,
+  );
+  return last ? Math.floor((Date.now() - last) / 86400000) : 0;
+}
+const isLateFollowUp = (g) => g.status === 'open' && daysSinceActivity(g) >= FOLLOW_UP_DAYS;
+
 function KPICard({ label, value, sub, borderColor, valueColor, icon }) {
   return (
     <div className="bg-white rounded-xl shadow-sm overflow-hidden">
@@ -89,6 +103,8 @@ export default function ExternalGrievances({ user }) {
     risk_significance: '', nature_of_grievance: '',
   });
   const [search, setSearch] = useState('');
+  // "Show only grievances late for follow-up" — set by the alert banner.
+  const [lateOnly, setLateOnly] = useState(false);
   const [natureOptions, setNatureOptions] = useState([]);
   const [subDropdownOpen, setSubDropdownOpen] = useState(false);
 
@@ -102,9 +118,9 @@ export default function ExternalGrievances({ user }) {
 
   const hasActiveFilters = Object.values(filters).some(v => Array.isArray(v) ? v.length > 0 : Boolean(v));
 
-  // ── PDF report ────────────────────────────────────────────────────────────
+  // ── Report export (PDF / Excel) ───────────────────────────────────────────
   const [reportOpen, setReportOpen] = useState(false);
-  const [reportBusy, setReportBusy] = useState(false);
+  const [reportBusy, setReportBusy] = useState('');   // '' | 'pdf' | 'excel'
   const [reportError, setReportError] = useState('');
   const [report, setReport] = useState({ project_id: '', sub_section_ids: [], from: '', to: '' });
 
@@ -123,8 +139,8 @@ export default function ExternalGrievances({ user }) {
     setReportOpen(true);
   }
 
-  async function makeReport() {
-    setReportBusy(true); setReportError('');
+  async function makeReport(format) {
+    setReportBusy(format); setReportError('');
     try {
       // Pull the rows fresh for exactly the chosen scope, rather than whatever
       // the screen happens to be filtered to.
@@ -134,25 +150,31 @@ export default function ExternalGrievances({ user }) {
       if (report.from) params.set('from', report.from);
       if (report.to) params.set('to', report.to);
       const { data } = await api.get(`/grievances?${params}`);
-      if (!data.length) { setReportError('No grievances match that selection.'); setReportBusy(false); return; }
+      if (!data.length) { setReportError('No grievances match that selection.'); setReportBusy(''); return; }
 
       const proj = projects.find(p => p.id === Number(report.project_id));
       const names = projects.flatMap(p => p.grv_sub_sections || [])
         .filter(s => report.sub_section_ids.includes(String(s.id))).map(s => s.name);
 
-      const { buildGrievanceReport } = await import('../../lib/grievanceReport');
-      await buildGrievanceReport({
+      const args = {
         grievances: data,
         projectName: proj?.name || (report.project_id ? '' : 'All projects'),
         sectionNames: names,
         from: report.from, to: report.to,
         preparedBy: user?.username,
-      });
+      };
+      if (format === 'excel') {
+        const { buildGrievanceWorkbook } = await import('../../lib/grievanceWorkbook');
+        await buildGrievanceWorkbook(args);
+      } else {
+        const { buildGrievanceReport } = await import('../../lib/grievanceReport');
+        await buildGrievanceReport(args);
+      }
       setReportOpen(false);
     } catch (err) {
-      setReportError('Could not build the report. Please try again.');
+      setReportError('Could not build the export. Please try again.');
     }
-    setReportBusy(false);
+    setReportBusy('');
   }
 
   const loadAll = useCallback(async () => {
@@ -259,9 +281,10 @@ export default function ExternalGrievances({ user }) {
     a.download = `grievances-${new Date().toISOString().split('T')[0]}.csv`; a.click();
   }
 
-  const displayed = tab === 'open' ? grievances.filter(g => g.status === 'open')
+  const displayedBase = tab === 'open' ? grievances.filter(g => g.status === 'open')
     : tab === 'closed' ? grievances.filter(g => g.status === 'closed')
     : grievances;
+  const displayed = lateOnly ? displayedBase.filter(isLateFollowUp) : displayedBase;
 
   // Nature breakdown from current grievances
   const natureCounts = {};
@@ -281,6 +304,7 @@ export default function ExternalGrievances({ user }) {
   const overdue   = grievances.filter(g => g.status === 'open' && g.deadline && g.deadline < today).length;
   const escalated = grievances.filter(g => ['level_3_senior_management','level_4_external_mediator'].includes(g.escalation_level)).length;
   const followUp  = grievances.filter(g => g.follow_up_required).length;
+  const lateFollowUps = grievances.filter(isLateFollowUp);
 
   const TABS = [
     { key: 'dashboard',  label: 'Dashboard' },
@@ -380,7 +404,7 @@ export default function ExternalGrievances({ user }) {
               </button>
               <button onClick={openReport}
                 className="px-3 py-2 text-xs font-bold text-white bg-[#1a3c5e] rounded-lg hover:bg-[#122d47] transition-colors">
-                PDF report
+                Report — PDF / Excel
               </button>
               {!isAuditor && (
                 <button onClick={() => navigate('/grv/submit')} className="px-3 py-2 text-xs font-semibold bg-[#1a3c5e] text-white rounded-lg hover:bg-[#122d47] transition-colors">
@@ -390,6 +414,22 @@ export default function ExternalGrievances({ user }) {
             </div>
           </div>
         </div>
+
+        {/* ── LATE FOLLOW-UP ALERT ── */}
+        {lateFollowUps.length > 0 && (
+          <div className="mb-5 flex flex-wrap items-center gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 shadow-sm">
+            <span className="text-xl">⏰</span>
+            <p className="flex-1 min-w-[220px] text-sm font-semibold text-red-800">
+              {lateFollowUps.length} grievance{lateFollowUps.length !== 1 ? 's are' : ' is'} late for follow-up —
+              no activity for {FOLLOW_UP_DAYS}+ days since upload.
+            </p>
+            <button
+              onClick={() => { setTab('open'); setLateOnly(true); }}
+              className="px-3 py-1.5 text-xs font-bold text-white bg-red-600 rounded-lg hover:bg-red-700 transition-colors">
+              View them
+            </button>
+          </div>
+        )}
 
         {/* ── TABS ── */}
         <div className="flex gap-1 mb-5 bg-white/80 rounded-xl p-1 border border-amber-100 w-fit shadow-sm">
@@ -435,7 +475,8 @@ export default function ExternalGrievances({ user }) {
             </div>
 
             {/* KPI row 2 */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <KPICard label="Late Follow-Up"              value={lateFollowUps.length} sub={`No activity for ${FOLLOW_UP_DAYS}+ days`} borderColor="bg-red-500" valueColor="text-red-600" icon="⏰" />
               <KPICard label="Overdue Grievances"          value={overdue}   sub="Grievances to be followed" borderColor="bg-yellow-400" valueColor="text-yellow-600" />
               <KPICard label="Escalated Grievances"        value={escalated} sub="Require Attention"          borderColor="bg-yellow-400" valueColor="text-yellow-600" />
               <KPICard label="Grievances Requiring Follow-Up" value={followUp} sub="Action Pending"           borderColor="bg-yellow-400" valueColor="text-yellow-600" />
@@ -547,10 +588,16 @@ export default function ExternalGrievances({ user }) {
         {tab !== 'dashboard' && tab !== 'activities' && (
           <div>
             {/* Search */}
-            <div className="mb-3 flex gap-2">
+            <div className="mb-3 flex gap-2 items-center">
               <input type="text" placeholder="Search reference, community, description..." value={search}
                 onChange={e => setSearch(e.target.value)}
                 className="flex-1 px-4 py-2.5 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1a3c5e] bg-white shadow-sm" />
+              {lateOnly && (
+                <button onClick={() => setLateOnly(false)}
+                  className="px-3 py-2 text-xs font-bold text-red-700 bg-red-50 border border-red-200 rounded-xl hover:bg-red-100 transition-colors whitespace-nowrap">
+                  ⏰ Late follow-up only ✕
+                </button>
+              )}
             </div>
 
             <div className="bg-white rounded-2xl border border-amber-100 shadow-sm overflow-hidden">
@@ -578,7 +625,15 @@ export default function ExternalGrievances({ user }) {
                         <td className="px-4 py-3 text-xs text-gray-500 whitespace-nowrap">{g.community_name || '—'}</td>
                         <td className="px-4 py-3 text-xs text-gray-500 max-w-[160px] truncate">{g.nature_of_grievance?.replace(/_/g,' ') || '—'}</td>
                         <td className="px-4 py-3 whitespace-nowrap"><Badge type="risk" value={g.risk_significance} /></td>
-                        <td className="px-4 py-3 whitespace-nowrap"><Badge type="status" value={g.status} /></td>
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          <Badge type="status" value={g.status} />
+                          {isLateFollowUp(g) && (
+                            <span title={`No activity for ${daysSinceActivity(g)} days — follow-up is late`}
+                              className="ml-1.5 inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-700">
+                              ⏰ {daysSinceActivity(g)} d
+                            </span>
+                          )}
+                        </td>
                         <td className="px-4 py-3 whitespace-nowrap">
                           <div className="flex gap-1.5">
                             <button onClick={() => setSelected(g)}
@@ -622,7 +677,8 @@ export default function ExternalGrievances({ user }) {
             <div className="px-6 pt-5 pb-4 border-b border-gray-100">
               <p className="text-base font-black text-[#1a3c5e]">Grievance report</p>
               <p className="text-xs text-gray-400 mt-0.5">
-                A PDF with the summary figures, what the grievances are about, and the full open and closed lists.
+                The dashboard figures plus the full open and closed lists — as a PDF to send out,
+                or as an Excel workbook to filter and pivot.
               </p>
             </div>
             <div className="px-6 py-5 space-y-4">
@@ -660,9 +716,13 @@ export default function ExternalGrievances({ user }) {
             <div className="px-6 pb-5 flex gap-3 justify-end">
               <button onClick={() => setReportOpen(false)}
                 className="px-4 py-2 text-sm font-semibold text-gray-600 border border-gray-200 rounded-xl hover:bg-gray-50">Cancel</button>
-              <button onClick={makeReport} disabled={reportBusy}
+              <button onClick={() => makeReport('excel')} disabled={!!reportBusy}
+                className="px-4 py-2 text-sm font-bold text-[#15803d] bg-green-50 border border-green-200 rounded-xl hover:bg-green-100 disabled:opacity-50">
+                {reportBusy === 'excel' ? 'Building…' : 'Download Excel'}
+              </button>
+              <button onClick={() => makeReport('pdf')} disabled={!!reportBusy}
                 className="px-4 py-2 text-sm font-bold bg-[#1a3c5e] text-white rounded-xl hover:bg-[#122d47] disabled:opacity-50">
-                {reportBusy ? 'Building…' : 'Download PDF'}
+                {reportBusy === 'pdf' ? 'Building…' : 'Download PDF'}
               </button>
             </div>
           </div>
@@ -830,6 +890,9 @@ export default function ExternalGrievances({ user }) {
             <div className="px-5 py-4 space-y-2.5">
               {[
                 ['Status',           <Badge type="status" value={selected.status} />],
+                ['Follow-up Alert',  isLateFollowUp(selected)
+                  ? <span className="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-700">⏰ Late — no activity for {daysSinceActivity(selected)} days</span>
+                  : null],
                 ['Risk',             <Badge type="risk"   value={selected.risk_significance} />],
                 ['Date of Receipt',  selected.date_of_receipt],
                 ['Community',        selected.community_name],

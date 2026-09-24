@@ -39,6 +39,16 @@ router.get('/stats/summary', async (req, res) => {
     const prevMonthNew    = all.filter(g => g.date_of_receipt >= prevMonthStart && g.date_of_receipt < monthStart).length;
     const overdue         = open.filter(g => g.deadline && g.deadline < today).length;
     const followUp        = open.filter(g => g.follow_up_required).length;
+    // Late for follow-up: open and untouched for 14+ days (any edit —
+    // acknowledging, closing, updating — resets the clock via updated_at).
+    const FOLLOW_UP_MS    = 14 * 86400000;
+    const lateFollowUp    = open.filter(g => {
+      const last = Math.max(
+        g.created_at ? new Date(g.created_at).getTime() : 0,
+        g.updated_at ? new Date(g.updated_at).getTime() : 0,
+      );
+      return last && (Date.now() - last) >= FOLLOW_UP_MS;
+    }).length;
     const escalated       = all.filter(g => ['level_3_senior_management','level_4_external_mediator'].includes(g.escalation_level)).length;
     const highRisk        = all.filter(g => g.risk_significance === 'high').length;
 
@@ -65,7 +75,7 @@ router.get('/stats/summary', async (req, res) => {
       closureRate, totalOpen: open.length, totalClosed: closed.length, total: all.length,
       newThisWeek, closedThisWeek, thisMonthNew, prevMonthNew,
       trendUp: thisMonthNew >= prevMonthNew,
-      overdue, followUp, escalated, highRisk,
+      overdue, followUp, lateFollowUp, escalated, highRisk,
       byMonth: Object.values(byMonth),
       byNature: Object.entries(byNature).map(([name, value]) => ({ name, value })),
     });
