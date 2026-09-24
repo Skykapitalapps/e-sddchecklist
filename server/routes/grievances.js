@@ -207,10 +207,29 @@ router.post('/', async (req, res) => {
   }
 });
 
-// PATCH update grievance — admin only
-router.patch('/:id', requireAdmin, async (req, res) => {
+// PATCH update grievance — admins edit everything; SUBMITTERS may only
+// close or reopen (the grievance officer's day-to-day job): status +
+// resolving_solution, nothing else. Everyone else is refused.
+router.patch('/:id', async (req, res) => {
   try {
-    const payload = { ...req.body, updated_at: new Date().toISOString() };
+    if (!['admin', 'submitter'].includes(req.user.role))
+      return res.status(403).json({ error: 'Not allowed' });
+
+    let payload;
+    if (req.user.role === 'submitter') {
+      const { status, resolving_solution } = req.body;
+      if (!['open', 'closed'].includes(status))
+        return res.status(403).json({ error: 'Submitters can only close or reopen a grievance.' });
+      if (status === 'closed' && !String(resolving_solution || '').trim())
+        return res.status(400).json({ error: 'Resolving solution is required to close.' });
+      payload = status === 'closed'
+        ? { status, resolving_solution: String(resolving_solution).slice(0, 5000), closed_at: new Date().toISOString() }
+        : { status, closed_at: null };
+    } else {
+      payload = { ...req.body };
+    }
+
+    payload.updated_at = new Date().toISOString();
     delete payload.id; delete payload.reference_no;
     const { data, error } = await supabase
       .from('grievances').update(payload).eq('id', req.params.id).select().single();

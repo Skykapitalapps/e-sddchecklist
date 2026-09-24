@@ -71,6 +71,9 @@ export default function ExternalGrievances({ user }) {
   const navigate = useNavigate();
   const isAdmin = user?.role === 'admin';
   const isAuditor = user?.role === 'auditor';
+  // Submitters (grievance officers) may close/reopen grievances — the API
+  // limits them to exactly that (status + resolving solution). Delete stays admin.
+  const canClose = isAdmin || user?.role === 'submitter';
 
   const [tab, setTab] = useState('dashboard');
   const [grievances, setGrievances] = useState([]);
@@ -640,23 +643,23 @@ export default function ExternalGrievances({ user }) {
                               className="px-2 py-1 text-xs bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors">
                               View
                             </button>
+                            {canClose && (
+                              <button
+                                onClick={() => initiateClose(g)}
+                                disabled={closingId === g.id}
+                                className={`px-2 py-1 text-xs font-semibold rounded-lg transition-colors disabled:opacity-50 ${
+                                  g.status === 'open'
+                                    ? 'bg-green-100 text-green-700 hover:bg-green-200'
+                                    : 'bg-blue-100 text-blue-700 hover:bg-blue-200'
+                                }`}>
+                                {closingId === g.id ? '...' : g.status === 'open' ? 'Close' : 'Reopen'}
+                              </button>
+                            )}
                             {isAdmin && (
-                              <>
-                                <button
-                                  onClick={() => initiateClose(g)}
-                                  disabled={closingId === g.id}
-                                  className={`px-2 py-1 text-xs font-semibold rounded-lg transition-colors disabled:opacity-50 ${
-                                    g.status === 'open'
-                                      ? 'bg-green-100 text-green-700 hover:bg-green-200'
-                                      : 'bg-blue-100 text-blue-700 hover:bg-blue-200'
-                                  }`}>
-                                  {closingId === g.id ? '...' : g.status === 'open' ? 'Close' : 'Reopen'}
-                                </button>
-                                <button onClick={() => handleDelete(g.id)}
-                                  className="px-2 py-1 text-xs bg-red-50 text-red-600 rounded-lg hover:bg-red-100 transition-colors">
-                                  Del
-                                </button>
-                              </>
+                              <button onClick={() => handleDelete(g.id)}
+                                className="px-2 py-1 text-xs bg-red-50 text-red-600 rounded-lg hover:bg-red-100 transition-colors">
+                                Del
+                              </button>
                             )}
                           </div>
                         </td>
@@ -870,7 +873,7 @@ export default function ExternalGrievances({ user }) {
                 <p className="text-xs text-gray-400">{selected.project_name}{selected.sub_section_name ? ` — ${selected.sub_section_name}` : ''}</p>
               </div>
               <div className="flex items-center gap-2">
-                {isAdmin && (
+                {canClose && (
                   <button onClick={() => initiateClose(selected)} disabled={closingId === selected.id}
                     className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors ${
                       selected.status === 'open'
