@@ -338,7 +338,24 @@ export default function EnvMonitoring({ user }) {
                 <div>
                   <label className={labelCls}>Station <span className="text-red-500">*</span></label>
                   <input type="text" value={sampleModal.station} placeholder="e.g. AQ/M/N1 - Ch 0+000" list="env-stations"
-                    onChange={e => { setSampleModal(m => ({ ...m, station: e.target.value })); setSampleError(''); }} className={inputCls} />
+                    onChange={e => {
+                      const v = e.target.value;
+                      setSampleModal(m => {
+                        // Known station picked: reuse its coordinates and context
+                        const known = samples.find(s => s.station === v);
+                        return known ? {
+                          ...m, station: v,
+                          latitude:       m.latitude  !== '' ? m.latitude  : (known.latitude  ?? ''),
+                          longitude:      m.longitude !== '' ? m.longitude : (known.longitude ?? ''),
+                          project_id:     m.project_id     || known.project_id     || '',
+                          sub_section_id: m.sub_section_id || known.sub_section_id || '',
+                          zone_type:      m.zone_type || known.zone_type || '',
+                          texture:        m.texture   || known.texture   || '',
+                        } : { ...m, station: v };
+                      });
+                      setSampleError('');
+                    }} className={inputCls} />
+                  <p className="text-[10px] text-gray-400 mt-1">Pick an existing station to reuse its coordinates, or type a new name and set them below.</p>
                   <datalist id="env-stations">{stations.map(s => <option key={s} value={s} />)}</datalist>
                 </div>
               </div>
