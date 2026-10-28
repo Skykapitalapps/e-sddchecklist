@@ -375,15 +375,7 @@ export default function NavBar({ user, onLogout }) {
                 <>
                   <ChatNavLink user={user} />
                   {user?.role === 'admin' && navLink('/construction', 'Construction Progress')}
-                  <DropdownMenu
-                    label="ESG Check-list"
-                    items={[
-                      { path: '/',             label: 'Check-list' },
-                      { path: '/esg-calendar', label: 'ESG Calendar' },
-                      { path: '/timeline',     label: 'Timeline' },
-                      { path: '/monitoring',   label: 'Env. Monitoring' },
-                    ]}
-                  />
+                  {navLink('/monitoring', 'Monitoring')}
                   <DropdownMenu
                     label="External Grievances"
                     items={[

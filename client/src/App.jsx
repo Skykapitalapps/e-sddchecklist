@@ -93,7 +93,10 @@ export default function App() {
               </>
             ) : (
               <>
-                <Route path="/"                element={<EsgChecklist user={user} />} />
+                {/* Home goes to Monitoring; the check-list page stays reachable at
+                    /esg-checklist (menu entry removed at the user's request) */}
+                <Route path="/"                element={<Navigate to="/monitoring" />} />
+                <Route path="/esg-checklist"   element={<EsgChecklist user={user} />} />
                 <Route path="/timeline"              element={<Timeline />} />
                 <Route path="/esg-calendar"          element={<EsgCalendar user={user} />} />
                 <Route path="/monitoring"            element={<EnvMonitoring user={user} />} />
