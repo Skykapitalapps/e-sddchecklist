@@ -9,11 +9,13 @@ import SubmitGrievance from './pages/grv/SubmitGrievance';
 import GrvSettings from './pages/grv/GrvSettings';
 import ResolvingSolutions from './pages/grv/ResolvingSolutions';
 import EsgCalendar from './pages/EsgCalendar';
+import EnvMonitoring from './pages/EnvMonitoring';
 import Settings from './pages/Settings';
 import UserAccess from './pages/UserAccess';
 import MapPage from './pages/MapPage';
 import FieldCapture from './pages/FieldCapture';
 import ChatPage from './pages/ChatPage';
+import AdminPanel from './pages/AdminPanel';
 import NavBar from './components/NavBar';
 
 export default function App() {
@@ -94,6 +96,7 @@ export default function App() {
                 <Route path="/"                element={<EsgChecklist user={user} />} />
                 <Route path="/timeline"              element={<Timeline />} />
                 <Route path="/esg-calendar"          element={<EsgCalendar user={user} />} />
+                <Route path="/monitoring"            element={<EnvMonitoring user={user} />} />
                 <Route path="/construction"         element={<ConstructionProgress />} />
                 <Route path="/map"                  element={<MapPage user={user} />} />
                 <Route path="/chat"                 element={<ChatPage user={user} />} />
@@ -103,6 +106,7 @@ export default function App() {
                 <Route path="/grv/resolving-solutions" element={<ResolvingSolutions user={user} />} />
                 <Route path="/settings"              element={<Settings user={user} />} />
                 <Route path="/user-access"           element={<UserAccess user={user} />} />
+                <Route path="/admin"                 element={<AdminPanel user={user} />} />
                 <Route path="/login"           element={<Navigate to="/" />} />
                 <Route path="*"               element={<Navigate to="/" />} />
               </>

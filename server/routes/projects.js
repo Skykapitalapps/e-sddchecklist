@@ -18,7 +18,7 @@ const clean = v => (typeof v === 'string' ? v.trim() : v) || null;
 
 router.get('/', async (req, res) => {
   try {
-    const { data, error } = await supabase
+    const { data, error } = await req.db
       .from('grv_projects').select('*, grv_sub_sections(*)').order('id');
     if (error) throw error;
 
@@ -48,7 +48,7 @@ router.post('/', requireAdmin, async (req, res) => {
   try {
     const name = clean(req.body.name);
     if (!name) return res.status(400).json({ error: 'Project name is required.' });
-    const { data, error } = await supabase.from('grv_projects').insert({ name }).select().single();
+    const { data, error } = await req.db.from('grv_projects').insert({ name }).select().single();
     if (error) throw error;
     res.status(201).json({ ...data, grv_sub_sections: [] });
   } catch (err) {
@@ -61,15 +61,15 @@ router.patch('/:id', requireAdmin, async (req, res) => {
   try {
     const name = clean(req.body.name);
     if (!name) return res.status(400).json({ error: 'Project name is required.' });
-    const { data: before } = await supabase.from('grv_projects')
+    const { data: before } = await req.db.from('grv_projects')
       .select('name').eq('id', req.params.id).single();
-    const { data, error } = await supabase
+    const { data, error } = await req.db
       .from('grv_projects').update({ name }).eq('id', req.params.id).select().single();
     if (error) throw error;
     // Construction rows reference the project by name, so carry the rename
     // across or the two lists silently drift apart.
     if (before?.name && before.name !== name) {
-      await supabase.from('construction_progress').update({ project: name }).eq('project', before.name);
+      await req.db.from('construction_progress').update({ project: name }).eq('project', before.name);
     }
     res.json(data);
   } catch (err) {
@@ -80,11 +80,11 @@ router.patch('/:id', requireAdmin, async (req, res) => {
 
 // Counts what would be lost, so deleting a project in use is refused rather
 // than silently orphaning grievances or check-list items.
-async function projectUsage(projectId) {
+async function projectUsage(req, projectId) {
   const [g, i, r] = await Promise.all([
-    supabase.from('grievances').select('id', { count: 'exact', head: true }).eq('project_id', projectId),
-    supabase.from('esg_checklist_items').select('id', { count: 'exact', head: true }).eq('project_id', projectId),
-    supabase.from('esg_registers').select('id', { count: 'exact', head: true }).eq('project_id', projectId),
+    req.db.from('grievances').select('id', { count: 'exact', head: true }).eq('project_id', projectId),
+    req.db.from('esg_checklist_items').select('id', { count: 'exact', head: true }).eq('project_id', projectId),
+    req.db.from('esg_registers').select('id', { count: 'exact', head: true }).eq('project_id', projectId),
   ]);
   return {
     grievances: g.error ? 0 : (g.count || 0),
@@ -95,7 +95,7 @@ async function projectUsage(projectId) {
 
 router.delete('/:id', requireAdmin, async (req, res) => {
   try {
-    const use = await projectUsage(req.params.id);
+    const use = await projectUsage(req, req.params.id);
     const blockers = [];
     if (use.grievances) blockers.push(`${use.grievances} grievance${use.grievances !== 1 ? 's' : ''}`);
     if (use.items)      blockers.push(`${use.items} check-list item${use.items !== 1 ? 's' : ''}`);
@@ -105,8 +105,8 @@ router.delete('/:id', requireAdmin, async (req, res) => {
         error: `This project still has ${blockers.join(' and ')}. Move or delete those first.`,
       });
     }
-    await supabase.from('grv_sub_sections').delete().eq('project_id', req.params.id);
-    const { error } = await supabase.from('grv_projects').delete().eq('id', req.params.id);
+    await req.db.from('grv_sub_sections').delete().eq('project_id', req.params.id);
+    const { error } = await req.db.from('grv_projects').delete().eq('id', req.params.id);
     if (error) throw error;
     res.json({ success: true });
   } catch (err) {
@@ -120,7 +120,7 @@ router.post('/:id/sub-sections', requireAdmin, async (req, res) => {
   try {
     const name = clean(req.body.name);
     if (!name) return res.status(400).json({ error: 'Sub-section name is required.' });
-    const { data, error } = await supabase.from('grv_sub_sections')
+    const { data, error } = await req.db.from('grv_sub_sections')
       .insert({ name, project_id: parseInt(req.params.id) }).select().single();
     if (error) throw error;
     res.status(201).json(data);
@@ -134,13 +134,13 @@ router.patch('/sub-sections/:subId', requireAdmin, async (req, res) => {
   try {
     const name = clean(req.body.name);
     if (!name) return res.status(400).json({ error: 'Sub-section name is required.' });
-    const { data: before } = await supabase.from('grv_sub_sections')
+    const { data: before } = await req.db.from('grv_sub_sections')
       .select('name').eq('id', req.params.subId).single();
-    const { data, error } = await supabase.from('grv_sub_sections')
+    const { data, error } = await req.db.from('grv_sub_sections')
       .update({ name }).eq('id', req.params.subId).select().single();
     if (error) throw error;
     if (before?.name && before.name !== name) {
-      await supabase.from('construction_progress').update({ sub_section: name }).eq('sub_section', before.name);
+      await req.db.from('construction_progress').update({ sub_section: name }).eq('sub_section', before.name);
     }
     res.json(data);
   } catch (err) {
@@ -153,8 +153,8 @@ async function deleteSubSection(req, res) {
   try {
     const id = req.params.subId;
     const [g, i] = await Promise.all([
-      supabase.from('grievances').select('id', { count: 'exact', head: true }).eq('sub_section_id', id),
-      supabase.from('esg_checklist_items').select('id', { count: 'exact', head: true }).eq('sub_section_id', id),
+      req.db.from('grievances').select('id', { count: 'exact', head: true }).eq('sub_section_id', id),
+      req.db.from('esg_checklist_items').select('id', { count: 'exact', head: true }).eq('sub_section_id', id),
     ]);
     const used = (g.error ? 0 : g.count || 0) + (i.error ? 0 : i.count || 0);
     if (used) {
@@ -162,7 +162,7 @@ async function deleteSubSection(req, res) {
         error: `${used} record${used !== 1 ? 's' : ''} still use this sub-section. Move them first, or they would lose their section.`,
       });
     }
-    const { error } = await supabase.from('grv_sub_sections').delete().eq('id', id);
+    const { error } = await req.db.from('grv_sub_sections').delete().eq('id', id);
     if (error) throw error;
     res.json({ success: true });
   } catch (err) {

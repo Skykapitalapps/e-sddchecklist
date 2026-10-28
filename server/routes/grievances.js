@@ -1,14 +1,63 @@
 const express = require('express');
 const supabase = require('../db');
+const path = require('path');
 const { requireAuth, requireAdmin, denyRoles } = require('../auth');
 const { auditorScope, applyScope, isInScope } = require('../scope');
+const { BUCKET, ALLOWED_EXT } = require('../storage');
 const router = express.Router();
+
+// Grievance forms need two columns on the files table. Say which migration to
+// run rather than throwing a 500 at someone who has not run it yet.
+// Two wordings for the same thing: PostgREST says "Could not find the ...
+// column" when its schema cache is behind, and Postgres says "column ... does
+// not exist" (42703) when the migration simply has not been run.
+const isMissingFormsSchema = err =>
+  err?.code === '42703' ||
+  /Could not find (the table|a relationship|the '[^']+' column)|column .* does not exist/i
+    .test(String(err?.message || ''));
+const formsSetupRequired = res => res.status(503).json({
+  error: 'setup_required',
+  message: 'Run scripts/add-grievance-forms.sql in the Supabase SQL Editor to enable grievance forms.',
+});
+
+// True when the grievance has no closing form yet. Before the migration has
+// been run there is nowhere to store one, so this answers false rather than
+// locking everybody out of closing anything.
+async function closingFormMissing(req, grievanceId) {
+  const { data, error } = await req.db.from('files')
+    .select('id').eq('grievance_id', grievanceId).eq('doc_type', 'closing_form').limit(1);
+  if (error) return false;
+  return !data?.length;
+}
+
+// Which forms each grievance already has, as { [id]: ['grievance_form', ...] }.
+// Empty before the migration, which just means no badges rather than an error.
+async function formsByGrievance(req, ids) {
+  if (!ids.length) return {};
+  const { data, error } = await req.db.from('files')
+    .select('grievance_id, doc_type').in('grievance_id', ids);
+  if (error) return {};
+  const out = {};
+  for (const f of data || []) {
+    if (!f.grievance_id || !f.doc_type) continue;
+    (out[f.grievance_id] = out[f.grievance_id] || []).push(f.doc_type);
+  }
+  return out;
+}
 
 router.use(requireAuth);
 router.use(denyRoles('esg_officer'));
 
-async function nextRefNo() {
-  const { data } = await supabase
+// The next reference number. Each client counts from GRV-001 -- a borrower's
+// own register should not start at 303 because another client got there first.
+//
+// `global` falls back to numbering across every client, which is what the
+// insert does if the database still has one unique index over reference_no
+// rather than one per workspace. Without that fallback a second client cannot
+// file its first grievance at all.
+async function nextRefNo(req, { global = false } = {}) {
+  const db = global ? supabase : req.db;
+  const { data } = await db
     .from('grievances').select('reference_no').order('id', { ascending: false }).limit(1);
   if (!data || data.length === 0) return 'GRV-001';
   const last = data[0].reference_no || 'GRV-000';
@@ -19,7 +68,7 @@ async function nextRefNo() {
 // GET dashboard stats — MUST be before /:id
 router.get('/stats/summary', async (req, res) => {
   try {
-    let sq = supabase.from('grievances').select('*');
+    let sq = req.db.from('grievances').select('*');
     sq = applyScope(sq, auditorScope(req));
     const { data: all, error } = await sq;
     if (error) throw error;
@@ -90,7 +139,7 @@ router.get('/', async (req, res) => {
   try {
     const { project_id, sub_section_id, status, risk_significance, escalation_level, nature_of_grievance, from, to, search } = req.query;
 
-    let q = supabase.from('grievances')
+    let q = req.db.from('grievances')
       .select('*, grv_projects(name), grv_sub_sections(name)')
       .order('created_at', { ascending: false });
 
@@ -131,7 +180,14 @@ router.get('/', async (req, res) => {
         )
       : enriched;
 
-    res.json(filtered);
+    // Which of the two forms each one already has, so the list can show what
+    // is still missing without a request per row.
+    const forms = await formsByGrievance(req, filtered.map(g => g.id));
+    res.json(filtered.map(g => ({
+      ...g,
+      has_grievance_form: (forms[g.id] || []).includes('grievance_form'),
+      has_closing_form:   (forms[g.id] || []).includes('closing_form'),
+    })));
   } catch (err) {
     console.error('GET /grievances error:', err);
     res.status(500).json({ error: 'An internal error occurred' });
@@ -141,7 +197,7 @@ router.get('/', async (req, res) => {
 // GET single grievance
 router.get('/:id', async (req, res) => {
   try {
-    const { data, error } = await supabase
+    const { data, error } = await req.db
       .from('grievances')
       .select('*, grv_projects(name), grv_sub_sections(name)')
       .eq('id', req.params.id).single();
@@ -159,7 +215,7 @@ router.get('/:id', async (req, res) => {
 router.post('/', async (req, res) => {
   try {
     if (req.user.role === 'auditor') return res.status(403).json({ error: 'Auditor accounts are read-only.' });
-    const refNo = await nextRefNo();
+    const refNo = await nextRefNo(req);
     const {
       date_of_receipt, date_of_registration, project_id, sub_section_id,
       complaint_relationship, community_name, nature_type, nature_of_grievance,
@@ -198,7 +254,16 @@ router.post('/', async (req, res) => {
       date_of_acknowledgment, next_follow_up_date, pdca, lesson_learned,
     };
 
-    const { data, error } = await supabase.from('grievances').insert(payload).select().single();
+    let { data, error } = await req.db.from('grievances').insert(payload).select().single();
+
+    // 23505 here means the reference number is taken. That happens when the
+    // database still has a single unique index over reference_no instead of
+    // one per workspace, so a second client's GRV-001 collides with the first
+    // client's. Fall back to a number free across every client.
+    if (error?.code === '23505') {
+      payload.reference_no = await nextRefNo(req, { global: true });
+      ({ data, error } = await req.db.from('grievances').insert(payload).select().single());
+    }
     if (error) throw error;
     res.status(201).json(data);
   } catch (err) {
@@ -229,9 +294,25 @@ router.patch('/:id', async (req, res) => {
       payload = { ...req.body };
     }
 
+    // Closing a grievance means the signed closing form exists. Checked here
+    // and not only in the browser, and only on the open -> closed step, so
+    // editing an already-closed record is not blocked by it.
+    if (payload.status === 'closed') {
+      const { data: before } = await req.db
+        .from('grievances').select('status').eq('id', req.params.id).single();
+      if (before && before.status !== 'closed') {
+        const missing = await closingFormMissing(req, req.params.id);
+        if (missing) {
+          return res.status(400).json({
+            error: 'Upload the signed closing form before closing this grievance.',
+          });
+        }
+      }
+    }
+
     payload.updated_at = new Date().toISOString();
     delete payload.id; delete payload.reference_no;
-    const { data, error } = await supabase
+    const { data, error } = await req.db
       .from('grievances').update(payload).eq('id', req.params.id).select().single();
     if (error) throw error;
     res.json(data);
@@ -241,10 +322,157 @@ router.patch('/:id', async (req, res) => {
   }
 });
 
+// ─────────────────────────────────────────────────────────── grievance forms --
+// Two signed papers sit behind every grievance: the form filled in when the
+// complaint is received, and the one signed when it is resolved. They share the
+// files table and the storage bucket with the check-list evidence, but they go
+// through here rather than /files, because a grievance file has to obey the
+// auditor's scope -- a lender with Section 3A must not reach Section 1's forms.
+
+const DOC_TYPES = {
+  grievance_form: 'Grievance form',
+  closing_form:   'Closing form',
+};
+
+// Loads the grievance and refuses anyone who is not entitled to see it. The
+// 404 is deliberate: an out-of-scope grievance should not even be known to
+// exist. Returns null when it has already answered.
+async function grievanceInScope(req, res) {
+  const { data, error } = await req.db
+    .from('grievances').select('*').eq('id', req.params.id).single();
+  if (error || !data || !isInScope(data, auditorScope(req))) {
+    res.status(404).json({ error: 'Not found' });
+    return null;
+  }
+  return data;
+}
+
+// Anyone who may file a grievance may attach its paperwork -- the two go
+// together, and a field consultant who records a complaint has the signed form
+// in hand. Auditors are read-only. Removing a form is narrower: it destroys
+// evidence, so it stays with the people who can close a grievance.
+const canAttach = req => req.user.role !== 'auditor';
+const canRemove = req => ['admin', 'submitter'].includes(req.user.role);
+
+router.get('/:id/forms', async (req, res) => {
+  try {
+    if (!(await grievanceInScope(req, res))) return;
+    const { data, error } = await req.db.from('files')
+      .select('id, filename, stored_path, doc_type, uploaded_at, uploaded_by')
+      .eq('grievance_id', req.params.id)
+      .order('uploaded_at', { ascending: false });
+    if (error) throw error;
+    res.json(data || []);
+  } catch (err) {
+    if (isMissingFormsSchema(err)) return formsSetupRequired(res);
+    console.error('GET /grievances/:id/forms error:', err);
+    res.status(500).json({ error: 'An internal error occurred' });
+  }
+});
+
+router.post('/:id/forms/request-upload', async (req, res) => {
+  try {
+    if (!canAttach(req)) return res.status(403).json({ error: 'Not allowed' });
+    const g = await grievanceInScope(req, res);
+    if (!g) return;
+
+    const { filename, doc_type } = req.body;
+    if (!filename) return res.status(400).json({ error: 'filename is required.' });
+    if (!DOC_TYPES[doc_type]) return res.status(400).json({ error: 'Choose which form this is.' });
+
+    const ext = path.extname(filename).toLowerCase();
+    if (!ALLOWED_EXT.includes(ext)) {
+      return res.status(400).json({ error: `That file type is not allowed. Use: ${ALLOWED_EXT.join(', ')}` });
+    }
+
+    const storedPath = `grievances/${g.id}/${doc_type}-${Date.now()}${ext}`;
+    const { data, error } = await supabase.storage.from(BUCKET).createSignedUploadUrl(storedPath);
+    if (error) throw error;
+    res.json({ signedUrl: data.signedUrl, storedPath });
+  } catch (err) {
+    console.error('POST /grievances/:id/forms/request-upload error:', err);
+    res.status(500).json({ error: 'Could not start the upload.' });
+  }
+});
+
+router.post('/:id/forms/confirm-upload', async (req, res) => {
+  try {
+    if (!canAttach(req)) return res.status(403).json({ error: 'Not allowed' });
+    const g = await grievanceInScope(req, res);
+    if (!g) return;
+
+    const { storedPath, filename, doc_type } = req.body;
+    if (!storedPath || !filename) return res.status(400).json({ error: 'storedPath and filename are required.' });
+    if (!DOC_TYPES[doc_type]) return res.status(400).json({ error: 'Choose which form this is.' });
+    // The path is built by request-upload above; refuse anything pointing elsewhere.
+    if (!String(storedPath).startsWith(`grievances/${g.id}/`)) {
+      return res.status(400).json({ error: 'That file does not belong to this grievance.' });
+    }
+
+    const { data, error } = await req.db.from('files').insert({
+      grievance_id: g.id,
+      doc_type,
+      filename: String(filename).slice(0, 255),
+      stored_path: storedPath,
+      uploaded_by: req.user.username,
+    }).select('id, filename, doc_type, uploaded_at, uploaded_by').single();
+    if (error) throw error;
+    res.status(201).json(data);
+  } catch (err) {
+    if (isMissingFormsSchema(err)) return formsSetupRequired(res);
+    console.error('POST /grievances/:id/forms/confirm-upload error:', err);
+    res.status(500).json({ error: 'Could not save the file.' });
+  }
+});
+
+router.get('/:id/forms/:fileId/download', async (req, res) => {
+  try {
+    if (!(await grievanceInScope(req, res))) return;
+    const { data: file } = await req.db.from('files')
+      .select('stored_path, filename').eq('id', req.params.fileId)
+      .eq('grievance_id', req.params.id).single();
+    if (!file) return res.status(404).json({ error: 'File not found' });
+
+    const { data, error } = await supabase.storage
+      .from(BUCKET).createSignedUrl(file.stored_path, 300);
+    if (error) throw error;
+    res.json({ signedUrl: data.signedUrl, filename: file.filename });
+  } catch (err) {
+    console.error('GET /grievances/:id/forms/:fileId/download error:', err);
+    res.status(500).json({ error: 'Could not open the file.' });
+  }
+});
+
+router.delete('/:id/forms/:fileId', async (req, res) => {
+  try {
+    if (!canRemove(req)) return res.status(403).json({ error: 'Not allowed' });
+    if (!(await grievanceInScope(req, res))) return;
+
+    const { data: file } = await req.db.from('files')
+      .select('id, stored_path').eq('id', req.params.fileId)
+      .eq('grievance_id', req.params.id).single();
+    if (!file) return res.status(404).json({ error: 'File not found' });
+
+    await supabase.storage.from(BUCKET).remove([file.stored_path]);
+    const { error } = await req.db.from('files').delete().eq('id', file.id);
+    if (error) throw error;
+    res.json({ success: true });
+  } catch (err) {
+    console.error('DELETE /grievances/:id/forms/:fileId error:', err);
+    res.status(500).json({ error: 'Could not delete the file.' });
+  }
+});
+
 // DELETE grievance — admin only
 router.delete('/:id', requireAdmin, async (req, res) => {
   try {
-    const { error } = await supabase.from('grievances').delete().eq('id', req.params.id);
+    // Take the stored objects with it; the rows go by foreign-key cascade.
+    const { data: files } = await req.db.from('files')
+      .select('stored_path').eq('grievance_id', req.params.id);
+    if (files?.length) {
+      await supabase.storage.from(BUCKET).remove(files.map(f => f.stored_path));
+    }
+    const { error } = await req.db.from('grievances').delete().eq('id', req.params.id);
     if (error) throw error;
     res.json({ success: true });
   } catch (err) {

@@ -24,7 +24,7 @@ const EDIT_ROLES = ['admin', 'construction', 'consultant'];
 router.get('/', async (req, res) => {
   try {
     const { project } = req.query;
-    let q = supabase.from('map_features').select('*').order('created_at', { ascending: true });
+    let q = req.db.from('map_features').select('*').order('created_at', { ascending: true });
     if (project) q = q.eq('project', project);
     const { data, error } = await q;
     if (error) throw error;
@@ -61,7 +61,7 @@ router.post('/', async (req, res) => {
       coordinates,
       created_by: req.user.username,
     };
-    const { data, error } = await supabase.from('map_features').insert(payload).select().single();
+    const { data, error } = await req.db.from('map_features').insert(payload).select().single();
     if (error) throw error;
     res.status(201).json(data);
   } catch (err) {
@@ -78,7 +78,7 @@ router.patch('/:id', async (req, res) => {
     const allowed = ['project', 'type', 'name', 'category', 'notes', 'color', 'coordinates'];
     const payload = { updated_at: new Date().toISOString() };
     for (const k of allowed) if (req.body[k] !== undefined) payload[k] = req.body[k];
-    const { data, error } = await supabase
+    const { data, error } = await req.db
       .from('map_features').update(payload).eq('id', req.params.id).select().single();
     if (error) throw error;
     res.json(data);
@@ -93,7 +93,7 @@ router.delete('/:id', async (req, res) => {
   try {
     if (!EDIT_ROLES.includes(req.user?.role))
       return res.status(403).json({ error: 'Forbidden' });
-    const { error } = await supabase.from('map_features').delete().eq('id', req.params.id);
+    const { error } = await req.db.from('map_features').delete().eq('id', req.params.id);
     if (error) throw error;
     res.json({ success: true });
   } catch (err) {
@@ -105,7 +105,7 @@ router.delete('/:id', async (req, res) => {
 // ── Comments on a feature (extra details). Any signed-in user may read/post. ──
 router.get('/:id/comments', async (req, res) => {
   try {
-    const { data, error } = await supabase
+    const { data, error } = await req.db
       .from('feature_comments').select('*').eq('feature_id', req.params.id)
       .order('created_at', { ascending: true });
     if (error) throw error;
@@ -121,7 +121,7 @@ router.post('/:id/comments', async (req, res) => {
     const body = (req.body.body || '').trim();
     if (!body) return res.status(400).json({ error: 'Comment is required.' });
     if (body.length > 2000) return res.status(400).json({ error: 'Comment too long.' });
-    const { data, error } = await supabase
+    const { data, error } = await req.db
       .from('feature_comments')
       .insert({ feature_id: Number(req.params.id), username: req.user.username, body })
       .select().single();

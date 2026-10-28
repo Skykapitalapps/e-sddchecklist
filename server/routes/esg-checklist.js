@@ -30,7 +30,7 @@ function fail(res, err, where) {
   if (isMissingSchema(err)) {
     return res.status(503).json({
       error: 'setup_required',
-      message: 'Run the check-list migrations in the Supabase SQL Editor (scripts/create-esg-registers.sql, then scripts/add-document-metadata.sql).',
+      message: 'Run the check-list migrations in the Supabase SQL Editor, in order: scripts/create-esg-registers.sql, scripts/add-document-metadata.sql, scripts/add-item-part.sql, scripts/add-register-revisions.sql.',
     });
   }
   console.error(`${where}:`, err);
@@ -89,11 +89,11 @@ function summarise(items) {
 router.get('/registers', async (req, res) => {
   try {
     const [regRes, itemRes] = await Promise.all([
-      supabase.from('esg_registers')
+      req.db.from('esg_registers')
         .select('*, grv_projects(name), grv_sub_sections(name)')
         .order('issued_date', { ascending: false, nullsFirst: false })
         .order('id', { ascending: false }),
-      supabase.from('esg_checklist_items').select('register_id, status, deadline, assigned_to'),
+      req.db.from('esg_checklist_items').select('register_id, status, deadline, assigned_to'),
     ]);
     if (regRes.error) throw regRes.error;
     if (itemRes.error) throw itemRes.error;
@@ -132,7 +132,7 @@ router.post('/registers', requireEditor, async (req, res) => {
       created_by:     req.user.username,
       ...registerFields(req.body),
     };
-    const { data, error } = await supabase.from('esg_registers').insert(payload).select().single();
+    const { data, error } = await req.db.from('esg_registers').insert(payload).select().single();
     if (error) throw error;
     res.status(201).json({ ...data, owners: [], ...summarise([]) });
   } catch (err) {
@@ -142,6 +142,9 @@ router.post('/registers', requireEditor, async (req, res) => {
 
 router.patch('/registers/:id', requireEditor, async (req, res) => {
   try {
+    const frozen = await refuseIfArchived(req, req.params.id);
+    if (frozen) return res.status(409).json({ error: frozen });
+
     const payload = { updated_at: new Date().toISOString(), ...registerFields(req.body) };
     if (req.body.type !== undefined) payload.type = clean(req.body.type);
     if (req.body.name !== undefined) {
@@ -153,7 +156,7 @@ router.patch('/registers/:id', requireEditor, async (req, res) => {
     if (req.body.status !== undefined && ['active', 'closed'].includes(req.body.status)) {
       payload.status = req.body.status;
     }
-    const { data, error } = await supabase.from('esg_registers')
+    const { data, error } = await req.db.from('esg_registers')
       .update(payload).eq('id', req.params.id).select().single();
     if (error) throw error;
     res.json(data);
@@ -165,11 +168,223 @@ router.patch('/registers/:id', requireEditor, async (req, res) => {
 // Deleting an ESAP deletes its items (DB cascade).
 router.delete('/registers/:id', requireEditor, async (req, res) => {
   try {
-    const { error } = await supabase.from('esg_registers').delete().eq('id', req.params.id);
+    // Deleting a revision is how you undo one, so the document it replaced
+    // goes back to being editable rather than staying frozen for ever.
+    const { data: doomed } = await req.db.from('esg_registers')
+      .select('supersedes_id').eq('id', req.params.id).single();
+
+    const { error } = await req.db.from('esg_registers').delete().eq('id', req.params.id);
     if (error) throw error;
+
+    if (doomed?.supersedes_id) {
+      await req.db.from('esg_registers')
+        .update({ archived: false, archived_at: null, status: 'active' })
+        .eq('id', doomed.supersedes_id);
+    }
     res.json({ success: true });
   } catch (err) {
     fail(res, err, 'DELETE /esg-checklist/registers');
+  }
+});
+
+// --------------------------------------------------------------- revisions --
+// An ESAP gets reissued: items are added, reworded, renumbered, dropped. A
+// revision creates the new document, brings the progress forward on the items
+// that survived, and leaves the old one readable but frozen -- which is what
+// lets anyone show a lender what changed between Rev1 and Rev2.
+
+// Working state: always carried across a reissue, whatever the new list says,
+// because it is ours and not the lender's.
+const CARRIED_FIELDS = [
+  'status', 'priority', 'completed_at', 'deadline', 'assigned_to', 'comments',
+  'ifc_ps', 'topic', 'finding', 'fc_status', 'due_date_text',
+  'evidence_reference', 'evidence_sent_date', 'lender_comment_ref',
+  'date_requested', 'date_received', 'reviewer', 'document_location', 'part',
+];
+
+// The document's own wording. A pasted list gives a reference and a title and
+// nothing else, so without this the section heading and the requirement text
+// -- the parts a lender actually reads -- would be blanked by a reissue. The
+// new issue still wins wherever it does say something.
+const INHERITED_FIELDS = ['category', 'description'];
+
+// A superseded document is read-only. Called before anything that writes to a
+// register or its items, so a stale browser tab cannot edit an archived Rev1.
+async function refuseIfArchived(req, registerId) {
+  if (!registerId) return null;
+  const { data } = await req.db.from('esg_registers')
+    .select('id, name, archived').eq('id', registerId).single();
+  if (data?.archived) {
+    return `${data.name} has been superseded by a later revision and can no longer be edited.`;
+  }
+  return null;
+}
+
+router.post('/registers/:id/revision', requireEditor, async (req, res) => {
+  try {
+    const { data: source, error: srcErr } = await req.db.from('esg_registers')
+      .select('*').eq('id', req.params.id).single();
+    if (srcErr || !source) return res.status(404).json({ error: 'ESAP not found.' });
+    // Only the latest issue can be reissued, whether or not it is locked --
+    // revising an older one would fork the history into two chains.
+    const { data: later } = await req.db.from('esg_registers')
+      .select('id').eq('supersedes_id', source.id).limit(1);
+    if (source.archived || later?.length) {
+      return res.status(400).json({ error: 'A later version of this document already exists. Revise the latest one instead.' });
+    }
+
+    const list = Array.isArray(req.body.items) ? req.body.items : [];
+    if (!list.length) return res.status(400).json({ error: 'The new revision has no items.' });
+
+    const { data: oldItems, error: oldErr } = await req.db.from('esg_checklist_items')
+      .select('*').eq('register_id', source.id);
+    if (oldErr) throw oldErr;
+    const byId = new Map((oldItems || []).map(i => [i.id, i]));
+
+    // Everything the new document says about itself; anything not given is
+    // inherited from the revision it replaces.
+    const { id, created_at, updated_at, archived, archived_at, supersedes_id, ...inherited } = source;
+    const newRegister = {
+      ...inherited,
+      ...registerFields(req.body),
+      name:          clean(req.body.name) || source.name,
+      revision:      clean(req.body.revision) || null,
+      status:        'active',
+      supersedes_id: source.id,
+      archived:      false,
+      created_by:    req.user.username,
+    };
+    if (req.body.type !== undefined) newRegister.type = clean(req.body.type) || source.type;
+
+    const { data: created, error: insErr } = await req.db.from('esg_registers')
+      .insert(newRegister).select().single();
+    if (insErr) throw insErr;
+
+    // Build the items. Carried-over working state is read from the database,
+    // never from the request, so progress cannot be invented by the caller.
+    const rows = [];
+    for (const raw of list) {
+      const p = itemPayload(raw);
+      if (!p.title) continue;
+      const from = byId.get(intOrNull(raw.carried_from_id));
+      const carried = {};
+      if (from) {
+        for (const f of CARRIED_FIELDS)   carried[f] = from[f];
+        for (const f of INHERITED_FIELDS) if (p[f] == null) carried[f] = from[f];
+      }
+      rows.push({
+        ...p,
+        ...carried,
+        register_id:     created.id,
+        project_id:      created.project_id,
+        sub_section_id:  p.sub_section_id ?? created.sub_section_id,
+        carried_from_id: from ? from.id : null,
+        revision_change: from ? (raw.action === 'changed' ? 'changed' : 'carried') : 'new',
+        created_by:      req.user.username,
+      });
+    }
+    if (!rows.length) {
+      await req.db.from('esg_registers').delete().eq('id', created.id);
+      return res.status(400).json({ error: 'Every item needs a title.' });
+    }
+
+    const { data: items, error: itemErr } = await req.db.from('esg_checklist_items')
+      .insert(rows).select();
+    if (itemErr) {
+      await req.db.from('esg_registers').delete().eq('id', created.id);
+      throw itemErr;
+    }
+
+    // Freeze the old one last, so a failure above leaves everything as it was.
+    if (req.body.archive_previous !== false) {
+      await req.db.from('esg_registers')
+        .update({ archived: true, archived_at: new Date().toISOString(), status: 'closed' })
+        .eq('id', source.id);
+    }
+
+    res.status(201).json({
+      register: { ...created, owners: [...new Set(items.map(i => i.assigned_to).filter(Boolean))], ...summarise(items) },
+      carried: items.filter(i => i.revision_change === 'carried').length,
+      changed: items.filter(i => i.revision_change === 'changed').length,
+      added:   items.filter(i => i.revision_change === 'new').length,
+      removed: (oldItems || []).length - items.filter(i => i.carried_from_id).length,
+    });
+  } catch (err) {
+    fail(res, err, 'POST /esg-checklist/registers/:id/revision');
+  }
+});
+
+// Reopen a superseded issue, or freeze one again. A revision is a judgement
+// call, not a law: an older issue sometimes has to be corrected after the fact
+// (a wrong owner, a missing evidence reference), so locking has to be
+// reversible. This is the one write that is allowed on an archived document.
+router.patch('/registers/:id/lock', requireEditor, async (req, res) => {
+  try {
+    const locked = req.body.archived !== false;
+    const { data, error } = await req.db.from('esg_registers')
+      .update({
+        archived:    locked,
+        archived_at: locked ? new Date().toISOString() : null,
+        status:      locked ? 'closed' : 'active',
+        updated_at:  new Date().toISOString(),
+      })
+      .eq('id', req.params.id).select().single();
+    if (error) throw error;
+    res.json(data);
+  } catch (err) {
+    fail(res, err, 'PATCH /esg-checklist/registers/:id/lock');
+  }
+});
+
+// The revision history of one document: every issue in order, plus what
+// changed at each step.
+router.get('/registers/:id/revisions', async (req, res) => {
+  try {
+    const { data: all, error } = await req.db.from('esg_registers')
+      .select('id, name, type, revision, issued_date, archived, archived_at, supersedes_id, created_at, created_by');
+    if (error) throw error;
+
+    const byId = new Map(all.map(r => [r.id, r]));
+    const start = byId.get(parseInt(req.params.id));
+    if (!start) return res.status(404).json({ error: 'ESAP not found.' });
+
+    // Walk back to the first issue, then forward to the newest.
+    const chain = [start];
+    let cur = start;
+    while (cur.supersedes_id && byId.has(cur.supersedes_id)) {
+      cur = byId.get(cur.supersedes_id);
+      if (chain.includes(cur)) break;                      // cannot loop, but be safe
+      chain.unshift(cur);
+    }
+    cur = start;
+    for (;;) {
+      const next = all.find(r => r.supersedes_id === cur.id);
+      if (!next || chain.includes(next)) break;
+      chain.push(next);
+      cur = next;
+    }
+
+    const { data: items, error: itemErr } = await req.db.from('esg_checklist_items')
+      .select('id, register_id, reference, title, status, assigned_to, deadline, carried_from_id, revision_change')
+      .in('register_id', chain.map(r => r.id));
+    if (itemErr) throw itemErr;
+    const own = id => (items || []).filter(i => i.register_id === id);
+
+    res.json(chain.map((r, idx) => {
+      const mine = own(r.id);
+      const previous = idx > 0 ? own(chain[idx - 1].id) : [];
+      const keptIds = new Set(mine.map(i => i.carried_from_id).filter(Boolean));
+      return {
+        ...r,
+        ...summarise(mine),
+        added:   mine.filter(i => i.revision_change === 'new').map(i => ({ reference: i.reference, title: i.title })),
+        changed: mine.filter(i => i.revision_change === 'changed').map(i => ({ reference: i.reference, title: i.title })),
+        carried: mine.filter(i => i.revision_change === 'carried').length,
+        removed: previous.filter(i => !keptIds.has(i.id)).map(i => ({ reference: i.reference, title: i.title })),
+      };
+    }));
+  } catch (err) {
+    fail(res, err, 'GET /esg-checklist/registers/:id/revisions');
   }
 });
 
@@ -177,7 +392,7 @@ router.delete('/registers/:id', requireEditor, async (req, res) => {
 // Used as the register types (ESAP, ESDD RFI, ...).
 router.get('/categories', async (req, res) => {
   try {
-    const { data, error } = await supabase.from('esg_categories')
+    const { data, error } = await req.db.from('esg_categories')
       .select('*').order('sort_order').order('name');
     if (error) throw error;
     res.json(data || []);
@@ -190,7 +405,7 @@ router.post('/categories', requireAdmin, async (req, res) => {
   try {
     const name = clean(req.body.name);
     if (!name) return res.status(400).json({ error: 'Category name is required.' });
-    const { data, error } = await supabase.from('esg_categories')
+    const { data, error } = await req.db.from('esg_categories')
       .insert({ name, sort_order: intOrNull(req.body.sort_order) ?? 5 }).select().single();
     if (error) {
       if (String(error.message).toLowerCase().includes('duplicate')) {
@@ -206,7 +421,7 @@ router.post('/categories', requireAdmin, async (req, res) => {
 
 router.delete('/categories/:id', requireAdmin, async (req, res) => {
   try {
-    const { error } = await supabase.from('esg_categories').delete().eq('id', req.params.id);
+    const { error } = await req.db.from('esg_categories').delete().eq('id', req.params.id);
     if (error) throw error;
     res.json({ success: true });
   } catch (err) {
@@ -219,7 +434,7 @@ router.delete('/categories/:id', requireAdmin, async (req, res) => {
 // lender is spelled the same way on every ESAP, RFI and SMR.
 router.get('/parties', async (req, res) => {
   try {
-    const { data, error } = await supabase.from('esg_parties')
+    const { data, error } = await req.db.from('esg_parties')
       .select('*').order('kind').order('name');
     if (error) throw error;
     res.json(data || []);
@@ -234,7 +449,7 @@ router.post('/parties', requireEditor, async (req, res) => {
     const kind = ['lender', 'iesc'].includes(req.body.kind) ? req.body.kind : null;
     if (!name) return res.status(400).json({ error: 'Name is required.' });
     if (!kind) return res.status(400).json({ error: 'Choose lender or IESC.' });
-    const { data, error } = await supabase.from('esg_parties')
+    const { data, error } = await req.db.from('esg_parties')
       .insert({ kind, name, notes: clean(req.body.notes) }).select().single();
     if (error) {
       if (String(error.message).toLowerCase().includes('duplicate')) {
@@ -250,7 +465,7 @@ router.post('/parties', requireEditor, async (req, res) => {
 
 router.delete('/parties/:id', requireAdmin, async (req, res) => {
   try {
-    const { error } = await supabase.from('esg_parties').delete().eq('id', req.params.id);
+    const { error } = await req.db.from('esg_parties').delete().eq('id', req.params.id);
     if (error) throw error;
     res.json({ success: true });
   } catch (err) {
@@ -263,7 +478,7 @@ router.get('/items', async (req, res) => {
   try {
     const { register_id, project_id, sub_section_id, status, assigned_to, search, due, unfiled, ifc_ps } = req.query;
 
-    let q = supabase.from('esg_checklist_items')
+    let q = req.db.from('esg_checklist_items')
       .select('*, grv_projects(name), grv_sub_sections(name), esg_registers(name, type)')
       .order('deadline', { ascending: true, nullsFirst: false })
       .order('id', { ascending: true });
@@ -336,7 +551,7 @@ router.post('/items', requireEditor, async (req, res) => {
     if (!payload.project_id) return res.status(400).json({ error: 'Please choose a project.' });
     payload.created_by = req.user.username;
 
-    const { data, error } = await supabase.from('esg_checklist_items').insert(payload).select().single();
+    const { data, error } = await req.db.from('esg_checklist_items').insert(payload).select().single();
     if (error) throw error;
     res.status(201).json(data);
   } catch (err) {
@@ -351,9 +566,11 @@ router.post('/registers/:id/items', requireEditor, async (req, res) => {
     const list = Array.isArray(req.body.items) ? req.body.items : [];
     if (!list.length) return res.status(400).json({ error: 'No items to add.' });
 
-    const { data: reg, error: regErr } = await supabase.from('esg_registers')
+    const { data: reg, error: regErr } = await req.db.from('esg_registers')
       .select('id, project_id, sub_section_id').eq('id', req.params.id).single();
     if (regErr || !reg) return res.status(404).json({ error: 'ESAP not found.' });
+    const frozen = await refuseIfArchived(req, reg.id);
+    if (frozen) return res.status(409).json({ error: frozen });
 
     const rows = list.map(raw => {
       const p = itemPayload(raw);
@@ -369,7 +586,7 @@ router.post('/registers/:id/items', requireEditor, async (req, res) => {
 
     if (!rows.length) return res.status(400).json({ error: 'Every item needs a title.' });
 
-    const { data, error } = await supabase.from('esg_checklist_items').insert(rows).select();
+    const { data, error } = await req.db.from('esg_checklist_items').insert(rows).select();
     if (error) throw error;
     res.status(201).json({ added: data.length, items: data });
   } catch (err) {
@@ -379,6 +596,11 @@ router.post('/registers/:id/items', requireEditor, async (req, res) => {
 
 router.patch('/items/:id', requireEditor, async (req, res) => {
   try {
+    const { data: current } = await req.db.from('esg_checklist_items')
+      .select('register_id').eq('id', req.params.id).single();
+    const frozen = await refuseIfArchived(req, current?.register_id);
+    if (frozen) return res.status(409).json({ error: frozen });
+
     const payload = { updated_at: new Date().toISOString() };
     for (const f of ITEM_FIELDS) if (req.body[f] !== undefined) payload[f] = clean(req.body[f]);
     if (req.body.title !== undefined) {
@@ -398,7 +620,7 @@ router.patch('/items/:id', requireEditor, async (req, res) => {
       payload.completed_at = req.body.status === 'complete' ? new Date().toISOString() : null;
     }
 
-    const { data, error } = await supabase.from('esg_checklist_items')
+    const { data, error } = await req.db.from('esg_checklist_items')
       .update(payload).eq('id', req.params.id).select().single();
     if (error) throw error;
     res.json(data);
@@ -416,6 +638,14 @@ router.patch('/items', requireEditor, async (req, res) => {
     if (!ids.length) return res.status(400).json({ error: 'No items selected.' });
     if (ids.length > 500) return res.status(400).json({ error: 'Too many items at once (max 500).' });
 
+    // A selection can span documents, so check every one it touches.
+    const { data: touched } = await req.db.from('esg_checklist_items')
+      .select('register_id').in('id', ids);
+    for (const regId of new Set((touched || []).map(i => i.register_id).filter(Boolean))) {
+      const frozen = await refuseIfArchived(req, regId);
+      if (frozen) return res.status(409).json({ error: frozen });
+    }
+
     const payload = { updated_at: new Date().toISOString() };
     for (const f of ['deadline', 'assigned_to', 'reviewer', 'ifc_ps', 'topic']) {
       if (req.body[f] !== undefined) payload[f] = clean(req.body[f]);
@@ -430,7 +660,7 @@ router.patch('/items', requireEditor, async (req, res) => {
     }
     if (Object.keys(payload).length === 1) return res.status(400).json({ error: 'Nothing to change.' });
 
-    const { data, error } = await supabase.from('esg_checklist_items')
+    const { data, error } = await req.db.from('esg_checklist_items')
       .update(payload).in('id', ids).select('id');
     if (error) throw error;
     res.json({ updated: data.length });
@@ -441,7 +671,12 @@ router.patch('/items', requireEditor, async (req, res) => {
 
 router.delete('/items/:id', requireEditor, async (req, res) => {
   try {
-    const { error } = await supabase.from('esg_checklist_items').delete().eq('id', req.params.id);
+    const { data: current } = await req.db.from('esg_checklist_items')
+      .select('register_id').eq('id', req.params.id).single();
+    const frozen = await refuseIfArchived(req, current?.register_id);
+    if (frozen) return res.status(409).json({ error: frozen });
+
+    const { error } = await req.db.from('esg_checklist_items').delete().eq('id', req.params.id);
     if (error) throw error;
     res.json({ success: true });
   } catch (err) {
@@ -453,7 +688,7 @@ router.delete('/items/:id', requireEditor, async (req, res) => {
 // How the work is spread across people, with their open and late counts.
 router.get('/workload', async (req, res) => {
   try {
-    const { data, error } = await supabase.from('esg_checklist_items')
+    const { data, error } = await req.db.from('esg_checklist_items')
       .select('assigned_to, status, deadline');
     if (error) throw error;
     const day = today();

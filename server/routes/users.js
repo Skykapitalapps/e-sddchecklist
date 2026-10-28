@@ -99,8 +99,8 @@ const ROLES = ['admin', 'viewer', 'submitter', 'auditor', 'construction', 'esg_o
 router.get('/', async (req, res) => {
   try {
     const cols = (await hasMultiScope())
-      ? 'username, role, scope_project_id, scope_sub_section_id, scope_project_ids, scope_sub_section_ids'
-      : 'username, role, scope_project_id, scope_sub_section_id';
+      ? 'username, role, workspace_id, scope_project_id, scope_sub_section_id, scope_project_ids, scope_sub_section_ids'
+      : 'username, role, workspace_id, scope_project_id, scope_sub_section_id';
     const { data, error } = await supabase.from('users').select(cols).order('username');
     if (error) throw error;
     // Always hand the client arrays, whichever columns the DB has. resolveScope

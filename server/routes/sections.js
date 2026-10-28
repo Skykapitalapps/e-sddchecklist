@@ -8,11 +8,11 @@ router.use(denyRoles('auditor', 'esg_officer'));
 
 router.get('/', async (req, res) => {
   try {
-    const { data: sections, error: sErr } = await supabase
+    const { data: sections, error: sErr } = await req.db
       .from('sections').select('*').order('id');
     if (sErr) throw sErr;
 
-    const { data: deliverables, error: dErr } = await supabase
+    const { data: deliverables, error: dErr } = await req.db
       .from('deliverables').select('section_id, status').eq('is_doc_type', false);
     if (dErr) throw dErr;
 
@@ -36,7 +36,7 @@ router.post('/', requireAdmin, async (req, res) => {
   try {
     const { name } = req.body;
     if (!name || !name.trim()) return res.status(400).json({ error: 'Project name required' });
-    const { data, error } = await supabase
+    const { data, error } = await req.db
       .from('sections').insert({ name: name.trim() }).select().single();
     if (error) throw error;
     res.status(201).json({ ...data, total: 0, complete: 0, inProgress: 0, notStarted: 0, pct: 0 });
@@ -47,9 +47,9 @@ router.post('/', requireAdmin, async (req, res) => {
 
 router.delete('/:id', requireAdmin, async (req, res) => {
   try {
-    await supabase.from('files').delete().eq('section_id', req.params.id);
-    await supabase.from('deliverables').delete().eq('section_id', req.params.id);
-    const { error } = await supabase.from('sections').delete().eq('id', req.params.id);
+    await req.db.from('files').delete().eq('section_id', req.params.id);
+    await req.db.from('deliverables').delete().eq('section_id', req.params.id);
+    const { error } = await req.db.from('sections').delete().eq('id', req.params.id);
     if (error) throw error;
     res.json({ success: true });
   } catch (err) {
@@ -59,11 +59,11 @@ router.delete('/:id', requireAdmin, async (req, res) => {
 
 router.get('/:id/deliverables', async (req, res) => {
   try {
-    const { data: section, error: sErr } = await supabase
+    const { data: section, error: sErr } = await req.db
       .from('sections').select('*').eq('id', req.params.id).single();
     if (sErr || !section) return res.status(404).json({ error: 'Section not found' });
 
-    const { data: deliverables, error: dErr } = await supabase
+    const { data: deliverables, error: dErr } = await req.db
       .from('deliverables')
       .select('*')
       .eq('section_id', req.params.id)
@@ -72,7 +72,7 @@ router.get('/:id/deliverables', async (req, res) => {
     if (dErr) throw dErr;
 
     const ids = deliverables.map((d) => d.id);
-    const { data: fileRows } = await supabase
+    const { data: fileRows } = await req.db
       .from('files').select('deliverable_id').in('deliverable_id', ids.length ? ids : [0]);
 
     const countMap = {};
@@ -89,10 +89,10 @@ router.get('/:id/deliverables', async (req, res) => {
 
 router.get('/timeline/all', async (req, res) => {
   try {
-    const { data: sections, error: sErr } = await supabase.from('sections').select('id, name');
+    const { data: sections, error: sErr } = await req.db.from('sections').select('id, name');
     if (sErr) throw sErr;
 
-    const { data: deliverables, error: dErr } = await supabase
+    const { data: deliverables, error: dErr } = await req.db
       .from('deliverables')
       .select('id, section_id, title, status, delivery_date, comments, number')
       .eq('is_doc_type', false)
@@ -115,7 +115,7 @@ router.post('/:id/deliverables', requireAdmin, async (req, res) => {
     const { title, is_doc_type } = req.body;
     if (!title || !title.trim()) return res.status(400).json({ error: 'Title required' });
 
-    const { data: existing } = await supabase
+    const { data: existing } = await req.db
       .from('deliverables')
       .select('number')
       .eq('section_id', req.params.id)
@@ -125,7 +125,7 @@ router.post('/:id/deliverables', requireAdmin, async (req, res) => {
 
     const nextNumber = (existing && existing[0]?.number != null) ? existing[0].number + 1 : 1;
 
-    const { data, error } = await supabase.from('deliverables').insert({
+    const { data, error } = await req.db.from('deliverables').insert({
       section_id: parseInt(req.params.id),
       title: title.trim(),
       status: 'No',

@@ -491,6 +491,314 @@ function BulkAddModal({ register, onClose, onSaved }) {
   );
 }
 
+// ── Reissue an ESAP as a new revision ───────────────────────────────────────
+// The point of this screen is the middle step: before anything is written you
+// see, item by item, what the new issue adds, rewords, keeps and drops — and
+// you can correct a wrong match, which is what renumbering breaks.
+
+// Titles are compared loosely: a reissue rarely preserves punctuation or case.
+const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+function RevisionModal({ register, onClose, onSaved }) {
+  const [step, setStep] = useState('paste');
+  const [text, setText] = useState('');
+  const [meta, setMeta] = useState({
+    revision: '', issued_date: '', source: register.source || '', archive_previous: true,
+  });
+  const [oldItems, setOldItems] = useState([]);
+  const [plan, setPlan] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  // Every item of the document, not just the ones passing the page filters
+  useEffect(() => {
+    api.get(`/esg-checklist/items?register_id=${register.id}`)
+      .then(r => setOldItems(r.data))
+      .catch(() => setError('Could not read the current items.'));
+  }, [register.id]);
+
+  function reconcile() {
+    const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+    if (!lines.length) { setError('Paste the new list first.'); return; }
+
+    const byRef   = new Map(oldItems.filter(i => i.reference).map(i => [norm(i.reference), i]));
+    const byTitle = new Map(oldItems.map(i => [norm(i.title), i]));
+    const taken   = new Set();
+
+    const rows = lines.map(line => {
+      const parts = line.split('|');
+      const reference = parts.length > 1 ? parts[0].trim() : '';
+      const title     = parts.length > 1 ? parts.slice(1).join('|').trim() : line;
+
+      // Reference first — it is what the lender renumbers against — then the
+      // wording, so a retitled item still finds its predecessor.
+      let from = reference ? byRef.get(norm(reference)) : null;
+      if (from && taken.has(from.id)) from = null;
+      if (!from) {
+        const byWords = byTitle.get(norm(title));
+        if (byWords && !taken.has(byWords.id)) from = byWords;
+      }
+      if (from) taken.add(from.id);
+
+      return {
+        reference, title,
+        carried_from_id: from?.id || null,
+        action: !from ? 'new' : norm(from.title) === norm(title) ? 'carried' : 'changed',
+      };
+    });
+
+    setPlan(rows);
+    setError('');
+    setStep('review');
+  }
+
+  // Re-link a row by hand: the one case the matcher cannot get right on its own
+  function relink(idx, oldId) {
+    setPlan(p => p.map((row, i) => {
+      if (i !== idx) return row;
+      const from = oldItems.find(o => String(o.id) === String(oldId));
+      return {
+        ...row,
+        carried_from_id: from?.id || null,
+        action: !from ? 'new' : norm(from.title) === norm(row.title) ? 'carried' : 'changed',
+      };
+    }));
+  }
+
+  const kept    = new Set(plan.map(r => r.carried_from_id).filter(Boolean));
+  const removed = oldItems.filter(o => !kept.has(o.id));
+  const count   = a => plan.filter(r => r.action === a).length;
+
+  async function save() {
+    setBusy(true); setError('');
+    try {
+      const { data } = await api.post(`/esg-checklist/registers/${register.id}/revision`, {
+        ...meta, items: plan,
+      });
+      onSaved(data); onClose();
+    } catch (e) {
+      const d = e.response?.data;
+      // A missing migration is the one failure worth spelling out
+      setError(d?.error === 'setup_required' ? d.message : d?.error || 'Could not create the revision.');
+    }
+    setBusy(false);
+  }
+
+  const TAG = {
+    new:     ['New',     'bg-emerald-100 text-emerald-800'],
+    changed: ['Reworded', 'bg-amber-100 text-amber-800'],
+    carried: ['Unchanged', 'bg-gray-100 text-gray-600'],
+  };
+
+  return (
+    <Modal wide onClose={onClose}
+      title={`New revision of ${register.name}`}
+      subtitle={step === 'paste'
+        ? 'Paste the list exactly as the new issue has it. Nothing is written until you confirm.'
+        : 'Check what the new issue does to each item, then confirm.'}>
+      {step === 'paste' ? (
+        <>
+          <div className="px-6 py-5 space-y-4">
+            <div className="grid grid-cols-3 gap-3">
+              <Field label="Revision" hint="e.g. Rev2">
+                <input type="text" value={meta.revision} className={inputCls} placeholder="Rev2"
+                  onChange={e => setMeta(m => ({ ...m, revision: e.target.value }))} />
+              </Field>
+              <Field label="Issued on">
+                <input type="date" value={meta.issued_date} className={inputCls}
+                  onChange={e => setMeta(m => ({ ...m, issued_date: e.target.value }))} />
+              </Field>
+              <Field label="Issued by" hint="IESC or lender">
+                <input type="text" value={meta.source} className={inputCls}
+                  onChange={e => setMeta(m => ({ ...m, source: e.target.value }))} />
+              </Field>
+            </div>
+            <Field label="Items in the new issue"
+              hint='One per line. Keep the reference before a "|" so renumbering can be traced.'>
+              <textarea rows={11} value={text} onChange={e => { setText(e.target.value); setError(''); }}
+                className={inputCls + ' resize-y font-mono text-xs'}
+                placeholder={'ESAP-01 | Prepare the Waste Management Plan\nESAP-02 | Appoint a community liaison officer'} />
+            </Field>
+            <div className="flex flex-wrap items-center gap-3">
+              {/* Most reissues change a handful of lines, so editing the current
+                  list in place beats retyping it. */}
+              <button type="button" disabled={!oldItems.length}
+                onClick={() => { setText(oldItems.map(i => [i.reference, i.title].filter(Boolean).join(' | ')).join('\n')); setError(''); }}
+                className="px-3 py-1.5 text-xs font-bold text-[#1a3c5e] border border-[#1a3c5e]/30 rounded-lg hover:bg-blue-50 disabled:opacity-40">
+                Start from the current list ({oldItems.length})
+              </button>
+              <label className="flex items-center gap-1.5 text-xs text-gray-600 cursor-pointer">
+                <input type="checkbox" checked={!meta.archive_previous} className="accent-[#1a3c5e]"
+                  onChange={e => setMeta(m => ({ ...m, archive_previous: !e.target.checked }))} />
+                Keep {register.revision || 'the current version'} editable too
+              </label>
+            </div>
+            <p className="text-xs text-gray-500">
+              {register.name} currently has <span className="font-semibold">{oldItems.length}</span> item
+              {oldItems.length !== 1 ? 's' : ''}. Their progress will be brought forward wherever the item survives.
+            </p>
+            {error && <p className="text-xs text-red-600">{error}</p>}
+          </div>
+          <div className="px-6 pb-5 flex gap-3 justify-end">
+            <button onClick={onClose} className="px-4 py-2 text-sm font-semibold text-gray-600 border border-gray-200 rounded-xl hover:bg-gray-50">Cancel</button>
+            <button onClick={reconcile} disabled={!text.trim()}
+              className="px-4 py-2 text-sm font-bold bg-[#1a3c5e] text-white rounded-xl hover:bg-[#122d47] disabled:opacity-50">
+              Compare with the current issue
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="px-6 py-4 space-y-4">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {[['Added', count('new'), 'text-emerald-700'],
+                ['Reworded', count('changed'), 'text-amber-700'],
+                ['Unchanged', count('carried'), 'text-gray-600'],
+                ['Dropped', removed.length, 'text-red-600']].map(([label, n, cls]) => (
+                <div key={label} className="rounded-xl border border-gray-200 px-3 py-2.5 min-w-0">
+                  <p className={`text-2xl font-black ${cls}`}>{n}</p>
+                  <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wide truncate">{label}</p>
+                </div>
+              ))}
+            </div>
+
+            <div className="border border-gray-200 rounded-xl overflow-hidden max-h-[38vh] overflow-y-auto">
+              <table className="w-full text-xs">
+                <thead className="bg-gray-50 sticky top-0">
+                  <tr className="text-left text-gray-500">
+                    <th className="px-3 py-2 font-bold w-20">Ref</th>
+                    <th className="px-3 py-2 font-bold">Item in the new issue</th>
+                    <th className="px-3 py-2 font-bold w-24">Change</th>
+                    <th className="px-3 py-2 font-bold w-64">Continues</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {plan.map((r, i) => (
+                    <tr key={i} className="align-top">
+                      <td className="px-3 py-2 font-mono text-gray-500">{r.reference || '—'}</td>
+                      <td className="px-3 py-2 text-gray-800">{r.title}</td>
+                      <td className="px-3 py-2">
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${TAG[r.action][1]}`}>{TAG[r.action][0]}</span>
+                      </td>
+                      <td className="px-3 py-2">
+                        <select value={r.carried_from_id || ''} onChange={e => relink(i, e.target.value)}
+                          className="w-full px-2 py-1 text-[11px] border border-gray-200 rounded-md bg-white">
+                          <option value="">— nothing, this is new —</option>
+                          {oldItems.map(o => (
+                            <option key={o.id} value={o.id}>
+                              {[o.reference, o.title].filter(Boolean).join(' — ').slice(0, 70)}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {removed.length > 0 && (
+              <div className="rounded-xl border border-red-200 bg-red-50/60 px-4 py-3">
+                <p className="text-xs font-bold text-red-700 mb-1">
+                  {removed.length} item{removed.length !== 1 ? 's' : ''} in {register.revision || 'the current issue'} not
+                  carried into this one
+                </p>
+                <p className="text-[11px] text-red-600/90 leading-relaxed">
+                  {removed.slice(0, 6).map(o => [o.reference, o.title].filter(Boolean).join(' — ')).join(' · ')}
+                  {removed.length > 6 ? ` · +${removed.length - 6} more` : ''}
+                </p>
+                <p className="text-[11px] text-gray-500 mt-1.5">
+                  They stay visible in the superseded issue. If one should continue, pick it in the “Continues” column above.
+                </p>
+              </div>
+            )}
+
+            <p className="text-xs text-gray-500">
+              Confirming creates {meta.revision || 'the new revision'} with these {plan.length} items
+              {meta.archive_previous
+                ? <> and locks {register.revision || 'the current version'} as read-only — you can unlock it again at any time.</>
+                : <> and leaves {register.revision || 'the current version'} editable.</>}
+            </p>
+            {error && <p className="text-xs text-red-600">{error}</p>}
+          </div>
+          <div className="px-6 pb-5 flex gap-3 justify-end">
+            <button onClick={() => setStep('paste')} className="px-4 py-2 text-sm font-semibold text-gray-600 border border-gray-200 rounded-xl hover:bg-gray-50">Back</button>
+            <button onClick={save} disabled={busy}
+              className="px-4 py-2 text-sm font-bold bg-[#1a3c5e] text-white rounded-xl hover:bg-[#122d47] disabled:opacity-50">
+              {busy ? 'Creating…' : `Create ${meta.revision || 'the revision'}`}
+            </button>
+          </div>
+        </>
+      )}
+    </Modal>
+  );
+}
+
+// ── What changed between issues ─────────────────────────────────────────────
+function HistoryModal({ register, onClose, onOpen }) {
+  const [chain, setChain] = useState(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    api.get(`/esg-checklist/registers/${register.id}/revisions`)
+      .then(r => setChain(r.data))
+      .catch(e => setError(e.response?.data?.error === 'setup_required'
+        ? e.response.data.message
+        : 'Could not read the revision history.'));
+  }, [register.id]);
+
+  const names = list => list.map(i => [i.reference, i.title].filter(Boolean).join(' — ')).join(' · ');
+
+  return (
+    <Modal wide onClose={onClose} title={`Revision history — ${register.name}`}
+      subtitle="Every issue of this document, oldest first, and what each one changed.">
+      <div className="px-6 py-5 space-y-3">
+        {error && <p className="text-xs text-red-600">{error}</p>}
+        {!chain && !error && <p className="text-sm text-gray-400">Loading…</p>}
+        {chain?.length === 1 && (
+          <p className="text-xs text-gray-500">
+            This is the first issue — nothing has superseded it yet.
+          </p>
+        )}
+        {chain?.map((r, idx) => (
+          <div key={r.id} className={`rounded-xl border px-4 py-3 ${r.id === register.id ? 'border-[#1a3c5e]/40 bg-[#1a3c5e]/5' : 'border-gray-200'}`}>
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-sm font-bold text-[#1a3c5e]">{r.revision || `Issue ${idx + 1}`}</span>
+                {r.archived
+                  ? <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-gray-200 text-gray-600">Superseded</span>
+                  : <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">Current</span>}
+                <span className="text-xs text-gray-500">{r.issued_date ? fmtDate(r.issued_date) : 'no issue date'}</span>
+              </div>
+              <div className="flex items-center gap-3">
+                <span className="text-xs text-gray-500">{r.complete}/{r.total} · {r.pct}%</span>
+                {r.id !== register.id && (
+                  <button onClick={() => { onOpen(r.id); onClose(); }}
+                    className="text-xs font-bold text-[#1a3c5e] hover:underline">Open</button>
+                )}
+              </div>
+            </div>
+            {idx > 0 && (
+              <div className="mt-2 space-y-1 text-[11px] leading-relaxed">
+                <p><span className="font-bold text-emerald-700">{r.added.length} added</span>
+                  {r.added.length > 0 && <span className="text-gray-500"> — {names(r.added.slice(0, 4))}{r.added.length > 4 ? ` · +${r.added.length - 4}` : ''}</span>}</p>
+                <p><span className="font-bold text-amber-700">{r.changed.length} reworded</span>
+                  {r.changed.length > 0 && <span className="text-gray-500"> — {names(r.changed.slice(0, 4))}{r.changed.length > 4 ? ` · +${r.changed.length - 4}` : ''}</span>}</p>
+                <p><span className="font-bold text-red-600">{r.removed.length} dropped</span>
+                  {r.removed.length > 0 && <span className="text-gray-500"> — {names(r.removed.slice(0, 4))}{r.removed.length > 4 ? ` · +${r.removed.length - 4}` : ''}</span>}</p>
+                <p className="text-gray-400">{r.carried} carried over unchanged</p>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+      <div className="px-6 pb-5 flex justify-end">
+        <button onClick={onClose} className="px-4 py-2 text-sm font-semibold text-gray-600 border border-gray-200 rounded-xl hover:bg-gray-50">Close</button>
+      </div>
+    </Modal>
+  );
+}
+
 // ── Main page ───────────────────────────────────────────────────────────────
 export default function EsgChecklist({ user }) {
   const isAdmin = user?.role === 'admin';
@@ -523,6 +831,8 @@ export default function EsgChecklist({ user }) {
   const [registerModal, setRegisterModal] = useState(null);
   const [itemModal, setItemModal] = useState(null);
   const [bulkModal, setBulkModal] = useState(null);
+  const [revisionModal, setRevisionModal] = useState(null);
+  const [historyModal, setHistoryModal] = useState(null);
 
   const flash = (type, text) => { setMsg({ type, text }); setTimeout(() => setMsg(null), 4000); };
 
@@ -558,6 +868,14 @@ export default function EsgChecklist({ user }) {
 
   useEffect(() => { loadCore().finally(() => setLoading(false)); }, [loadCore]);
   useEffect(() => { loadItems(); }, [loadItems]);
+
+  // The open document holds its own progress figures, so refresh it whenever
+  // the list reloads -- otherwise the header keeps showing stale percentages.
+  useEffect(() => {
+    if (!openRegister) return;
+    const fresh = registers.find(r => r.id === openRegister.id);
+    if (fresh && fresh !== openRegister) setOpenRegister(fresh);
+  }, [registers, openRegister]);
 
   async function reload() { await loadCore(); await loadItems(); }
 
@@ -630,11 +948,56 @@ export default function EsgChecklist({ user }) {
     return counted.length ? Math.round(counted.filter(i => i.status === 'complete').length / counted.length * 100) : 0;
   };
 
+  // Every issue of the same document, oldest first. Rev1, Rev2 and Rev3 are
+  // one document with a history, not three documents, so the list shows the
+  // family once and the issues become tabs inside it.
+  const chainOf = r => {
+    if (!r) return [];
+    const byId = new Map(registers.map(x => [x.id, x]));
+    let root = byId.get(r.id) || r;
+    const seen = new Set();
+    while (root.supersedes_id && byId.has(root.supersedes_id) && !seen.has(root.id)) {
+      seen.add(root.id);
+      root = byId.get(root.supersedes_id);
+    }
+    const chain = [root];
+    for (;;) {
+      const next = registers.find(x => x.supersedes_id === chain[chain.length - 1].id);
+      if (!next || chain.includes(next)) break;
+      chain.push(next);
+    }
+    return chain;
+  };
+  // The head of a chain stands for the whole document in the list
+  const isHead = r => !registers.some(x => x.supersedes_id === r.id);
+
   // Documents filtered by project / section / type
   const visibleRegisters = registers.filter(r =>
+    isHead(r) &&
     (!docFilters.project_id || r.project_id === Number(docFilters.project_id)) &&
     (!docFilters.subIds.length || docFilters.subIds.map(String).includes(String(r.sub_section_id))) &&
     (!docFilters.type || r.type === docFilters.type));
+  // "Rev2 replaced this one" — read off the chain the registers already carry
+  const supersededBy = r => registers.find(x => x.supersedes_id === r.id);
+  const frozenRegisters = new Set(registers.filter(r => r.archived).map(r => r.id));
+  const openChain = chainOf(openRegister);
+
+  function openVersion(v) {
+    setOpenRegister(registers.find(r => r.id === v.id) || v);
+    setActivePart(null); setDocSearch(''); setDocStatus(''); clearSel();
+  }
+
+  // Lock or unlock an older issue, so a correction after the fact stays possible
+  async function toggleLock(r) {
+    try {
+      await api.patch(`/esg-checklist/registers/${r.id}/lock`, { archived: !r.archived });
+      flash('success', r.archived ? 'Unlocked — you can edit this version again.' : 'Locked as read-only.');
+      await reload();
+    } catch (e) {
+      const d = e.response?.data;
+      flash('error', d?.error === 'setup_required' ? d.message : d?.error || 'Could not change the lock.');
+    }
+  }
   const docSubGroups = projects
     .filter(p => !docFilters.project_id || p.id === Number(docFilters.project_id))
     .map(p => ({ label: p.name, options: (p.grv_sub_sections || []).map(s => ({ value: s.id, label: s.name })) }));
@@ -714,7 +1077,12 @@ export default function EsgChecklist({ user }) {
       groups.sort((a, b) => num(a[0]) - num(b[0]));
     }
     const colCount = (showRegister ? 8 : 6) + (canEdit ? 1 : 0);
-    const allOn = rows.length > 0 && rows.every(i => selected.has(i.id));
+    // Items of a superseded issue are shown but not editable, here as well as
+    // on the server -- this table is also used across documents, so the check
+    // is per row rather than per screen.
+    const rw = i => canEdit && !frozenRegisters.has(i.register_id);
+    const editable = rows.filter(rw);
+    const allOn = editable.length > 0 && editable.every(i => selected.has(i.id));
 
     return (
       <div className="overflow-x-auto">
@@ -730,7 +1098,7 @@ export default function EsgChecklist({ user }) {
                     title={allOn ? 'Clear selection' : 'Select everything shown'}
                     onChange={() => setSelected(s => {
                       const n = new Set(s);
-                      rows.forEach(i => allOn ? n.delete(i.id) : n.add(i.id));
+                      editable.forEach(i => allOn ? n.delete(i.id) : n.add(i.id));
                       return n;
                     })} />
                 </th>
@@ -763,13 +1131,23 @@ export default function EsgChecklist({ user }) {
                 {canEdit && (
                   <td className="px-3 py-3 align-top">
                     <input type="checkbox" checked={selected.has(i.id)} onChange={() => toggleSel(i.id)}
-                      className="accent-[#1a3c5e] mt-1" />
+                      disabled={!rw(i)} title={rw(i) ? '' : 'Superseded issue — read-only'}
+                      className="accent-[#1a3c5e] mt-1 disabled:opacity-30" />
                   </td>
                 )}
                 <td className="px-4 py-3 font-mono text-sm font-bold text-[#1a3c5e] whitespace-nowrap align-top">{i.reference || '—'}</td>
                 <td className="px-4 py-3 max-w-[620px]">
                   {/* The full action and the full requirement behind it — never clipped */}
-                  <p className="text-[15px] leading-relaxed font-semibold text-gray-800">{i.title}</p>
+                  <p className="text-[15px] leading-relaxed font-semibold text-gray-800">
+                    {i.title}
+                    {/* What the revision that produced this issue did to the item */}
+                    {i.revision_change === 'new' && (
+                      <span className="ml-2 px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 align-middle">New this revision</span>
+                    )}
+                    {i.revision_change === 'changed' && (
+                      <span className="ml-2 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 align-middle">Reworded</span>
+                    )}
+                  </p>
                   <p className="text-xs text-gray-500 mt-1">
                     {[i.ifc_ps, i.topic, i.lender_comment_ref && `ref ${i.lender_comment_ref}`,
                       !showRegister && i.sub_section_name !== ownSubSection && i.sub_section_name]
@@ -813,14 +1191,14 @@ export default function EsgChecklist({ user }) {
                   </td>
                 )}
                 <td className="px-4 py-3 whitespace-nowrap align-top">
-                  {canEdit ? (
+                  {rw(i) ? (
                     <input type="text" list="esg-people" defaultValue={i.assigned_to || ''} placeholder="Unassigned"
                       onBlur={e => e.target.value !== (i.assigned_to || '') && patchItem(i.id, { assigned_to: e.target.value })}
                       className={cellCls + ' w-44'} />
                   ) : <span className="text-xs text-gray-600">{i.assigned_to || '—'}</span>}
                 </td>
                 <td className="px-4 py-3 whitespace-nowrap align-top">
-                  {canEdit ? (
+                  {rw(i) ? (
                     <input type="date" defaultValue={i.deadline || ''}
                       onChange={e => patchItem(i.id, { deadline: e.target.value })}
                       className={`${cellCls} ${i.is_overdue ? 'text-red-600 font-bold border-red-300' : ''}`} />
@@ -830,7 +1208,7 @@ export default function EsgChecklist({ user }) {
                   {i.is_overdue && <span className="ml-1.5 text-[10px] font-bold text-red-600">LATE</span>}
                 </td>
                 <td className="px-4 py-3 whitespace-nowrap align-top">
-                  {canEdit ? (
+                  {rw(i) ? (
                     <select value={i.status} onChange={e => patchItem(i.id, { status: e.target.value })}
                       className={`px-2 py-1 rounded-full text-xs font-semibold border-0 cursor-pointer ${STATUS_META[i.status]?.bg} ${STATUS_META[i.status]?.text}`}>
                       {STATUS_ORDER.map(s => <option key={s} value={s}>{STATUS_META[s].label}</option>)}
@@ -838,12 +1216,13 @@ export default function EsgChecklist({ user }) {
                   ) : <Badge meta={STATUS_META[i.status]} />}
                 </td>
                 <td className="px-4 py-3 whitespace-nowrap align-top">
-                  {canEdit && (
+                  {rw(i) && (
                     <div className="flex gap-1.5">
                       <button onClick={() => setItemModal(i)} className="px-2 py-1 text-xs bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200">Edit</button>
                       <button onClick={() => removeItem(i)} className="px-2 py-1 text-xs bg-red-50 text-red-600 rounded-lg hover:bg-red-100">Del</button>
                     </div>
                   )}
+                  {canEdit && !rw(i) && <span className="text-[10px] text-gray-400 whitespace-nowrap">read-only</span>}
                 </td>
               </tr>
                 ))}
@@ -929,22 +1308,89 @@ export default function EsgChecklist({ user }) {
                     {openRegister.issued_date ? ` · ${fmtDate(openRegister.issued_date)}` : ''}
                   </p>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 flex-wrap">
                   <span className="text-lg font-black text-white">{openRegister.pct}%</span>
-                  {canEdit && (
+                  <button onClick={() => setHistoryModal(openRegister)}
+                    className="px-3 py-1.5 text-xs font-bold bg-white/15 text-white rounded-lg hover:bg-white/25">History</button>
+                  {canEdit && !openRegister.archived && (
                     <>
                       <button onClick={() => setBulkModal(openRegister)}
                         className="px-3 py-1.5 text-xs font-bold bg-white/15 text-white rounded-lg hover:bg-white/25">Paste items</button>
                       <button onClick={() => setItemModal({ register_id: openRegister.id, project_id: openRegister.project_id, sub_section_id: openRegister.sub_section_id })}
                         className="px-3 py-1.5 text-xs font-bold bg-[#FFD700] text-[#1a3c5e] rounded-lg hover:bg-[#e6c200]">+ Item</button>
+                      {/* Only the latest issue can be reissued — otherwise the history forks */}
+                      {!supersededBy(openRegister) && (
+                        <button onClick={() => setRevisionModal(openRegister)}
+                          className="px-3 py-1.5 text-xs font-bold bg-white text-[#1a3c5e] rounded-lg hover:bg-blue-50">New revision</button>
+                      )}
                       <button onClick={() => setRegisterModal(openRegister)}
                         className="px-3 py-1.5 text-xs font-bold bg-white/15 text-white rounded-lg hover:bg-white/25">Edit</button>
-                      <button onClick={() => removeRegister(openRegister)}
-                        className="px-3 py-1.5 text-xs font-bold bg-red-500/80 text-white rounded-lg hover:bg-red-500">Delete</button>
                     </>
+                  )}
+                  {canEdit && (
+                    <button onClick={() => removeRegister(openRegister)}
+                      className="px-3 py-1.5 text-xs font-bold bg-red-500/80 text-white rounded-lg hover:bg-red-500">Delete</button>
                   )}
                 </div>
               </div>
+
+              {/* One document, several issues — Rev1, Rev2, Rev3 as tabs */}
+              {openChain.length > 1 && (
+                <div className="px-5 py-2.5 bg-slate-50 border-b border-gray-200 flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mr-1">Versions</span>
+                  {openChain.map((v, i) => {
+                    const on = v.id === openRegister.id;
+                    return (
+                      <button key={v.id} onClick={() => openVersion(v)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                          on ? 'bg-[#1a3c5e] text-white shadow-sm'
+                             : 'bg-white text-gray-600 border border-gray-200 hover:border-[#1a3c5e]/40 hover:text-[#1a3c5e]'}`}>
+                        {v.revision || `Issue ${i + 1}`}
+                        <span className={`ml-1.5 font-semibold ${on ? 'text-blue-200' : 'text-gray-400'}`}>
+                          {v.pct}% · {v.total}
+                        </span>
+                        {!v.archived && (
+                          <span className={`ml-1.5 px-1 py-0.5 rounded text-[9px] ${on ? 'bg-white/20' : 'bg-emerald-100 text-emerald-700'}`}>
+                            current
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {openRegister.archived && (
+                <div className="px-5 py-3 bg-amber-50 border-b border-amber-200 flex flex-wrap items-center gap-3">
+                  <span className="text-xs font-bold text-amber-800">
+                    Earlier version{supersededBy(openRegister) ? `, replaced by ${supersededBy(openRegister).revision || supersededBy(openRegister).name}` : ''} — read-only.
+                  </span>
+                  <span className="text-xs text-amber-700">
+                    It stays here as the record of what was agreed at the time.
+                  </span>
+                  {canEdit && (
+                    <button onClick={() => toggleLock(openRegister)}
+                      className="ml-auto px-3 py-1.5 text-xs font-bold bg-white text-[#1a3c5e] border border-[#1a3c5e]/30 rounded-lg hover:bg-blue-50">
+                      Unlock to correct it
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* Unlocked older version: editable again, and one click to re-freeze */}
+              {!openRegister.archived && supersededBy(openRegister) && (
+                <div className="px-5 py-3 bg-emerald-50 border-b border-emerald-200 flex flex-wrap items-center gap-3">
+                  <span className="text-xs font-bold text-emerald-800">
+                    Unlocked — you are editing an earlier version, replaced by {supersededBy(openRegister).revision || supersededBy(openRegister).name}.
+                  </span>
+                  {canEdit && (
+                    <button onClick={() => toggleLock(openRegister)}
+                      className="ml-auto px-3 py-1.5 text-xs font-bold bg-white text-emerald-800 border border-emerald-300 rounded-lg hover:bg-emerald-100">
+                      Lock it again
+                    </button>
+                  )}
+                </div>
+              )}
               <div className="px-5 py-3 border-b border-gray-100">
                 <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
                   <div className={`h-full rounded-full ${barColor(openRegister.pct)}`} style={{ width: `${openRegister.pct}%` }} />
@@ -1026,7 +1472,9 @@ export default function EsgChecklist({ user }) {
                   className="px-3 py-2 text-xs font-semibold text-red-600 border border-red-200 rounded-lg hover:bg-red-50">Clear</button>
               )}
               <span className="ml-auto text-xs text-gray-400">
-                {visibleRegisters.length} of {registers.length} document{registers.length !== 1 ? 's' : ''}
+                {visibleRegisters.length} document{visibleRegisters.length !== 1 ? 's' : ''}
+                {registers.length > visibleRegisters.length &&
+                  ` · ${registers.length - visibleRegisters.length} earlier version${registers.length - visibleRegisters.length !== 1 ? 's' : ''} inside them`}
               </span>
             </div>
 
@@ -1058,6 +1506,11 @@ export default function EsgChecklist({ user }) {
                             {r.report_number && <span className="font-mono text-[11px] text-gray-500">{r.report_number}</span>}
                             {r.revision && <span className="text-[11px] text-gray-400">{r.revision}</span>}
                             {r.phase && <span className="text-[11px] text-gray-400">· {r.phase}</span>}
+                            {chainOf(r).length > 1 && (
+                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-[#1a3c5e]/10 text-[#1a3c5e]">
+                                {chainOf(r).length} versions
+                              </span>
+                            )}
                           </div>
                           <p className="text-[17px] font-bold text-[#1a3c5e] leading-snug group-hover:underline decoration-[#1a3c5e]/30">
                             {r.name}
@@ -1342,6 +1795,24 @@ export default function EsgChecklist({ user }) {
       )}
       {bulkModal && (
         <BulkAddModal register={bulkModal} onClose={() => setBulkModal(null)} onSaved={reload} />
+      )}
+      {revisionModal && (
+        <RevisionModal register={revisionModal} onClose={() => setRevisionModal(null)}
+          onSaved={async res => {
+            flash('success',
+              `${res.register.revision || 'New revision'} created — ${res.added} added, ${res.changed} reworded, ${res.carried} carried over, ${res.removed} dropped.`);
+            await reload();
+            // Land on the new issue, not the one that was just frozen
+            setOpenRegister(res.register);
+            setActivePart(null); clearSel();
+          }} />
+      )}
+      {historyModal && (
+        <HistoryModal register={historyModal} onClose={() => setHistoryModal(null)}
+          onOpen={id => {
+            const r = registers.find(x => x.id === id);
+            if (r) { setOpenRegister(r); setActivePart(null); clearSel(); }
+          }} />
       )}
     </div>
   );

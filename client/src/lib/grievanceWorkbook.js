@@ -12,6 +12,19 @@
 const fmt = d => (d ? new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '');
 const title = s => String(s || '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 
+// Same rule as the dashboard: still open, and either flagged or untouched for
+// 14 days. A closed grievance never needs follow-up.
+const FOLLOW_UP_DAYS = 14;
+const daysSinceActivity = g => {
+  const last = Math.max(
+    g.created_at ? new Date(g.created_at).getTime() : 0,
+    g.updated_at ? new Date(g.updated_at).getTime() : 0,
+  );
+  return last ? Math.floor((Date.now() - last) / 86400000) : 0;
+};
+const needsFollowUp = g =>
+  g.status === 'open' && (g.follow_up_required || daysSinceActivity(g) >= FOLLOW_UP_DAYS);
+
 const ESCALATION = {
   level_1_site_team: 'L1 — Site Team',
   level_2_project_manager: 'L2 — Project Manager',
@@ -27,7 +40,7 @@ export async function buildGrievanceWorkbook({ grievances, projectName, sectionN
   const open      = grievances.filter(g => g.status === 'open');
   const closed    = grievances.filter(g => g.status === 'closed');
   const overdue   = open.filter(g => g.deadline && g.deadline < today);
-  const followUp  = grievances.filter(g => g.follow_up_required);
+  const followUp  = grievances.filter(needsFollowUp);
   const escalated = grievances.filter(g =>
     ['level_3_senior_management', 'level_4_external_mediator'].includes(g.escalation_level));
   const closureRate = grievances.length ? Math.round((closed.length / grievances.length) * 100) : 0;
@@ -87,9 +100,9 @@ export async function buildGrievanceWorkbook({ grievances, projectName, sectionN
     ['Open grievances', open.length, 'Awaiting resolution'],
     ['Closed grievances', closed.length, 'Successfully resolved'],
     ['Closure rate (%)', closureRate, 'Target: 80%'],
-    ['Overdue grievances', overdue.length, 'Grievances to be followed'],
-    ['Escalated grievances', escalated.length, 'Require attention'],
-    ['Grievances requiring follow-up', followUp.length, 'Action pending'],
+    ['Needs follow-up', followUp.length, `Flagged, or untouched ${FOLLOW_UP_DAYS}+ days`],
+    ['Overdue grievances', overdue.length, 'Open, past their deadline'],
+    ['Escalated grievances', escalated.length, 'At L3 or L4 — require attention'],
     [],
     ['NATURE OF GRIEVANCES'],
     ['Nature', 'Grievances', '% of total'],
@@ -119,25 +132,28 @@ export async function buildGrievanceWorkbook({ grievances, projectName, sectionN
   const LIST_W = [11, 12, 16, 16, 20, 30, 10, 10, 22, 12, 80];
 
   addSheet(`Open (${open.length})`, [
-    [...LIST_HEAD, 'Overdue', 'Proposed resolution', 'Follow-up required', 'Next follow-up'],
+    [...LIST_HEAD, 'Overdue', 'Grievance form', 'Proposed resolution', 'Follow-up required', 'Next follow-up'],
     ...open.map(g => [
       ...listRow(g),
       g.deadline && g.deadline < today ? 'YES' : '',
+      g.has_grievance_form ? 'On file' : 'MISSING',
       g.proposed_resolution || '',
       g.follow_up_required ? 'Yes' : 'No',
       g.next_follow_up_date || '',
     ]),
-  ], [...LIST_W, 9, 60, 18, 14], { filterRow: 0 });
+  ], [...LIST_W, 9, 15, 60, 18, 14], { filterRow: 0 });
 
   addSheet(`Closed (${closed.length})`, [
-    [...LIST_HEAD, 'How it was resolved', 'Closed on', 'Lesson learned'],
+    [...LIST_HEAD, 'How it was resolved', 'Closed on', 'Grievance form', 'Closing form', 'Lesson learned'],
     ...closed.map(g => [
       ...listRow(g),
       g.resolving_solution || g.proposed_resolution || '',
       g.closed_at ? String(g.closed_at).slice(0, 10) : '',
+      g.has_grievance_form ? 'On file' : 'MISSING',
+      g.has_closing_form ? 'On file' : 'MISSING',
       g.lesson_learned || '',
     ]),
-  ], [...LIST_W, 70, 12, 50], { filterRow: 0 });
+  ], [...LIST_W, 70, 12, 15, 15, 50], { filterRow: 0 });
 
   // ── Everything, for whoever wants to pivot it themselves ─────────────────
   const ALL_COLS = [

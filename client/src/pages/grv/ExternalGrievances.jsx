@@ -35,9 +35,8 @@ function Badge({ type, value }) {
 }
 
 // ── Follow-up rule ──────────────────────────────────────────────────────────
-// An OPEN grievance untouched for 14 days is LATE for follow-up. "Untouched"
-// means no edit since it was uploaded — closing, acknowledging or editing the
-// record all count as follow-up and reset the clock (updated_at).
+// "Untouched" means no edit since it was uploaded — closing, acknowledging or
+// editing the record all count as follow-up and reset the clock (updated_at).
 const FOLLOW_UP_DAYS = 14;
 function daysSinceActivity(g) {
   const last = Math.max(
@@ -46,7 +45,131 @@ function daysSinceActivity(g) {
   );
   return last ? Math.floor((Date.now() - last) / 86400000) : 0;
 }
-const isLateFollowUp = (g) => g.status === 'open' && daysSinceActivity(g) >= FOLLOW_UP_DAYS;
+// ONE rule for "needs follow-up", used by the banner, the KPI card, the list
+// filter, the row badge and the exports — so the same grievance is never
+// counted two different ways on the same screen. A grievance needs follow-up
+// when it is still open AND either someone flagged it, or nothing has happened
+// to it for 14 days. A closed grievance never needs follow-up.
+const needsFollowUp = (g) =>
+  g.status === 'open' && (g.follow_up_required || daysSinceActivity(g) >= FOLLOW_UP_DAYS);
+const isStale = (g) => g.status === 'open' && daysSinceActivity(g) >= FOLLOW_UP_DAYS;
+
+// ── Grievance forms ─────────────────────────────────────────────────────────
+// The two signed papers behind every grievance: the form filled in when the
+// complaint is received, and the one signed when it is resolved. Uploads go
+// straight to storage through a short-lived signed URL, so a 20 MB scan never
+// passes through the API.
+const FORM_KINDS = [
+  { type: 'grievance_form', label: 'Grievance form', hint: 'The form filled in and signed when the complaint was received.' },
+  { type: 'closing_form',   label: 'Closing form',   hint: 'The form signed by the complainant when the grievance was resolved.' },
+];
+const ACCEPT = '.pdf,.docx,.xlsx,.png,.jpg,.jpeg,.zip';
+const MAX_MB = 25;
+
+function GrievanceForms({ grievance, canAttach, canRemove, only, onChange, compact }) {
+  const [files, setFiles] = useState(null);
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+
+  const load = useCallback(async () => {
+    try {
+      const { data } = await api.get(`/grievances/${grievance.id}/forms`);
+      setFiles(data);
+    } catch (e) {
+      const d = e.response?.data;
+      setError(d?.error === 'setup_required' ? d.message : 'Could not read the attached forms.');
+      setFiles([]);
+    }
+  }, [grievance.id]);
+  useEffect(() => { load(); }, [load]);
+
+  async function upload(docType, file) {
+    if (!file) return;
+    if (file.size > MAX_MB * 1024 * 1024) { setError(`That file is larger than ${MAX_MB} MB.`); return; }
+    setBusy(docType); setError('');
+    try {
+      const { data: slot } = await api.post(`/grievances/${grievance.id}/forms/request-upload`,
+        { filename: file.name, doc_type: docType });
+      const put = await fetch(slot.signedUrl, {
+        method: 'PUT', body: file,
+        headers: { 'content-type': file.type || 'application/octet-stream' },
+      });
+      if (!put.ok) throw new Error('upload failed');
+      await api.post(`/grievances/${grievance.id}/forms/confirm-upload`,
+        { storedPath: slot.storedPath, filename: file.name, doc_type: docType });
+      await load();
+      onChange?.();
+    } catch (e) {
+      const d = e.response?.data;
+      setError(d?.error === 'setup_required' ? d.message : d?.error || 'Could not upload that file.');
+    }
+    setBusy('');
+  }
+
+  async function open(f) {
+    try {
+      const { data } = await api.get(`/grievances/${grievance.id}/forms/${f.id}/download`);
+      window.open(data.signedUrl, '_blank', 'noopener');
+    } catch { setError('Could not open that file.'); }
+  }
+
+  async function remove(f) {
+    if (!window.confirm(`Remove "${f.filename}"?`)) return;
+    try {
+      await api.delete(`/grievances/${grievance.id}/forms/${f.id}`);
+      await load();
+      onChange?.();
+    } catch { setError('Could not remove that file.'); }
+  }
+
+  const kinds = only ? FORM_KINDS.filter(k => k.type === only) : FORM_KINDS;
+
+  return (
+    <div className="space-y-3">
+      {kinds.map(kind => {
+        const mine = (files || []).filter(f => f.doc_type === kind.type);
+        return (
+          <div key={kind.type} className={`rounded-xl border ${mine.length ? 'border-gray-200 bg-white' : 'border-dashed border-gray-300 bg-gray-50/60'} px-4 py-3`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-[#1a3c5e]">
+                  {kind.label}
+                  {mine.length > 0
+                    ? <span className="ml-2 px-1.5 py-0.5 rounded text-[10px] font-bold bg-green-100 text-green-700">uploaded</span>
+                    : <span className="ml-2 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-700">missing</span>}
+                </p>
+                {!compact && <p className="text-[11px] text-gray-400 mt-0.5">{kind.hint}</p>}
+              </div>
+              {canAttach && (
+                <label className="px-3 py-1.5 text-xs font-bold text-white bg-[#1a3c5e] rounded-lg hover:bg-[#122d47] cursor-pointer whitespace-nowrap">
+                  {busy === kind.type ? 'Uploading…' : mine.length ? 'Add another' : 'Upload'}
+                  <input type="file" accept={ACCEPT} className="hidden" disabled={!!busy}
+                    onChange={e => { upload(kind.type, e.target.files?.[0]); e.target.value = ''; }} />
+                </label>
+              )}
+            </div>
+
+            {files === null && <p className="text-xs text-gray-400 mt-2">Loading…</p>}
+            {mine.map(f => (
+              <div key={f.id} className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                <button onClick={() => open(f)} className="font-semibold text-[#1a3c5e] hover:underline truncate max-w-[280px]">
+                  📄 {f.filename}
+                </button>
+                <span className="text-gray-400">
+                  {f.uploaded_by} · {new Date(f.uploaded_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+                </span>
+                {canRemove && (
+                  <button onClick={() => remove(f)} className="ml-auto text-red-500 hover:text-red-700 font-semibold">Remove</button>
+                )}
+              </div>
+            ))}
+          </div>
+        );
+      })}
+      {error && <p className="text-xs text-red-600">{error}</p>}
+    </div>
+  );
+}
 
 function KPICard({ label, value, sub, borderColor, valueColor, icon }) {
   return (
@@ -99,6 +222,7 @@ export default function ExternalGrievances({ user }) {
   const [closeModal, setCloseModal] = useState(null); // grievance object to close
   const [closeSolution, setCloseSolution] = useState('');
   const [closeError, setCloseError] = useState('');
+  const [closeHasForm, setCloseHasForm] = useState(false);
 
   // Filters — sub_section_ids is an array so several sub-sections can be picked at once
   const [filters, setFilters] = useState({
@@ -219,6 +343,7 @@ export default function ExternalGrievances({ user }) {
     if (g.status === 'open') {
       setCloseModal(g);
       setCloseSolution(g.proposed_resolution || '');
+      setCloseHasForm(!!g.has_closing_form);
       setCloseError('');
     } else {
       // Reopen — no modal needed
@@ -238,14 +363,25 @@ export default function ExternalGrievances({ user }) {
       setGrievances(prev => prev.map(x => x.id === g.id ? { ...x, ...patch } : x));
       if (selected?.id === g.id) setSelected(s => ({ ...s, ...patch }));
       loadAll();
-    } catch {}
+    } catch (e) {
+      setClosingId(null);
+      // Hand the reason back rather than swallowing it — closing can now be
+      // refused, and "nothing happened" is the worst possible answer.
+      return e.response?.data?.error || 'Could not save that change.';
+    }
     setClosingId(null);
+    return null;
   }
 
   async function submitCloseModal() {
     if (!closeSolution.trim()) { setCloseError('Resolving solution is required.'); return; }
+    if (!closeHasForm) { setCloseError('Upload the signed closing form before closing this grievance.'); return; }
+    const g = closeModal;
     setCloseModal(null);
-    await doToggleStatus(closeModal, 'closed', closeSolution.trim());
+    const err = await doToggleStatus(g, 'closed', closeSolution.trim());
+    // The server checks for the closing form too; if it refuses, reopen the
+    // modal with the reason rather than failing silently.
+    if (err) { setCloseModal(g); setCloseError(err); }
   }
 
   async function handleDelete(id) {
@@ -287,7 +423,7 @@ export default function ExternalGrievances({ user }) {
   const displayedBase = tab === 'open' ? grievances.filter(g => g.status === 'open')
     : tab === 'closed' ? grievances.filter(g => g.status === 'closed')
     : grievances;
-  const displayed = lateOnly ? displayedBase.filter(isLateFollowUp) : displayedBase;
+  const displayed = lateOnly ? displayedBase.filter(needsFollowUp) : displayedBase;
 
   // Nature breakdown from current grievances
   const natureCounts = {};
@@ -306,8 +442,8 @@ export default function ExternalGrievances({ user }) {
   const today = new Date().toISOString().split('T')[0];
   const overdue   = grievances.filter(g => g.status === 'open' && g.deadline && g.deadline < today).length;
   const escalated = grievances.filter(g => ['level_3_senior_management','level_4_external_mediator'].includes(g.escalation_level)).length;
-  const followUp  = grievances.filter(g => g.follow_up_required).length;
-  const lateFollowUps = grievances.filter(isLateFollowUp);
+  const followUps = grievances.filter(needsFollowUp);
+  const flaggedButClosed = grievances.filter(g => g.status === 'closed' && g.follow_up_required).length;
 
   const TABS = [
     { key: 'dashboard',  label: 'Dashboard' },
@@ -418,13 +554,13 @@ export default function ExternalGrievances({ user }) {
           </div>
         </div>
 
-        {/* ── LATE FOLLOW-UP ALERT ── */}
-        {lateFollowUps.length > 0 && (
+        {/* ── FOLLOW-UP ALERT — the same count as the KPI card ── */}
+        {followUps.length > 0 && (
           <div className="mb-5 flex flex-wrap items-center gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 shadow-sm">
             <span className="text-xl">⏰</span>
             <p className="flex-1 min-w-[220px] text-sm font-semibold text-red-800">
-              {lateFollowUps.length} grievance{lateFollowUps.length !== 1 ? 's are' : ' is'} late for follow-up —
-              no activity for {FOLLOW_UP_DAYS}+ days since upload.
+              {followUps.length} open grievance{followUps.length !== 1 ? 's need' : ' needs'} follow-up —
+              flagged for action, or no activity for {FOLLOW_UP_DAYS}+ days.
             </p>
             <button
               onClick={() => { setTab('open'); setLateOnly(true); }}
@@ -477,13 +613,19 @@ export default function ExternalGrievances({ user }) {
               <KPICard label="Closure Rate (%)"  value={`${closureRate}%`} sub="Target: 80%"            borderColor="bg-[#1a3c5e]" valueColor="text-[#1a3c5e]" />
             </div>
 
-            {/* KPI row 2 */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <KPICard label="Late Follow-Up"              value={lateFollowUps.length} sub={`No activity for ${FOLLOW_UP_DAYS}+ days`} borderColor="bg-red-500" valueColor="text-red-600" icon="⏰" />
-              <KPICard label="Overdue Grievances"          value={overdue}   sub="Grievances to be followed" borderColor="bg-yellow-400" valueColor="text-yellow-600" />
-              <KPICard label="Escalated Grievances"        value={escalated} sub="Require Attention"          borderColor="bg-yellow-400" valueColor="text-yellow-600" />
-              <KPICard label="Grievances Requiring Follow-Up" value={followUp} sub="Action Pending"           borderColor="bg-yellow-400" valueColor="text-yellow-600" />
+            {/* KPI row 2 — three distinct things, no overlap:
+                past its deadline / raised up the chain / nobody has touched it. */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <KPICard label="Needs Follow-Up"     value={followUps.length} sub={`Flagged, or untouched ${FOLLOW_UP_DAYS}+ days`} borderColor="bg-red-500"    valueColor="text-red-600"    icon="⏰" />
+              <KPICard label="Overdue Grievances"  value={overdue}          sub="Open, past their deadline"                       borderColor="bg-yellow-400" valueColor="text-yellow-600" />
+              <KPICard label="Escalated Grievances" value={escalated}       sub="At L3 or L4 — require attention"                 borderColor="bg-yellow-400" valueColor="text-yellow-600" />
             </div>
+            {flaggedButClosed > 0 && (
+              <p className="text-xs text-gray-400 -mt-1">
+                {flaggedButClosed} closed grievance{flaggedButClosed !== 1 ? 's' : ''} still carry the
+                “follow-up required” flag from when they were open. Closed cases are not counted above.
+              </p>
+            )}
 
             {/* Breakdown */}
             <div>
@@ -598,7 +740,7 @@ export default function ExternalGrievances({ user }) {
               {lateOnly && (
                 <button onClick={() => setLateOnly(false)}
                   className="px-3 py-2 text-xs font-bold text-red-700 bg-red-50 border border-red-200 rounded-xl hover:bg-red-100 transition-colors whitespace-nowrap">
-                  ⏰ Late follow-up only ✕
+                  ⏰ Needs follow-up only ✕
                 </button>
               )}
             </div>
@@ -612,14 +754,14 @@ export default function ExternalGrievances({ user }) {
                 <table className="min-w-full text-sm">
                   <thead>
                     <tr className="bg-gray-50/80 border-b border-gray-100 text-left">
-                      {['Ref','Date','Project','Community','Nature','Risk','Status','Actions'].map(h => (
+                      {['Ref','Date','Project','Community','Nature','Risk','Forms','Status','Actions'].map(h => (
                         <th key={h} className="px-4 py-3 text-xs font-bold text-gray-400 uppercase tracking-wider whitespace-nowrap">{h}</th>
                       ))}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-50">
-                    {loading && <tr><td colSpan={8} className="px-4 py-10 text-center text-gray-400 text-sm">Loading...</td></tr>}
-                    {!loading && displayed.length === 0 && <tr><td colSpan={8} className="px-4 py-10 text-center text-gray-400 text-sm">No grievances found.</td></tr>}
+                    {loading && <tr><td colSpan={9} className="px-4 py-10 text-center text-gray-400 text-sm">Loading...</td></tr>}
+                    {!loading && displayed.length === 0 && <tr><td colSpan={9} className="px-4 py-10 text-center text-gray-400 text-sm">No grievances found.</td></tr>}
                     {displayed.map(g => (
                       <tr key={g.id} className="hover:bg-amber-50/20 transition-colors group">
                         <td className="px-4 py-3 font-mono text-xs font-bold text-[#1a3c5e] whitespace-nowrap">{g.reference_no}</td>
@@ -628,12 +770,29 @@ export default function ExternalGrievances({ user }) {
                         <td className="px-4 py-3 text-xs text-gray-500 whitespace-nowrap">{g.community_name || '—'}</td>
                         <td className="px-4 py-3 text-xs text-gray-500 max-w-[160px] truncate">{g.nature_of_grievance?.replace(/_/g,' ') || '—'}</td>
                         <td className="px-4 py-3 whitespace-nowrap"><Badge type="risk" value={g.risk_significance} /></td>
+                        {/* Which signed forms are on file. A closed grievance
+                            without its closing form is the gap a lender finds. */}
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          <span title={g.has_grievance_form ? 'Grievance form on file' : 'Grievance form missing'}
+                            className={`text-xs font-bold ${g.has_grievance_form ? 'text-green-600' : 'text-gray-300'}`}>
+                            {g.has_grievance_form ? '📄' : '○'}
+                          </span>
+                          <span title={g.has_closing_form ? 'Closing form on file'
+                            : g.status === 'closed' ? 'Closed without a closing form' : 'Closing form not uploaded yet'}
+                            className={`ml-1.5 text-xs font-bold ${
+                              g.has_closing_form ? 'text-green-600'
+                                : g.status === 'closed' ? 'text-red-500' : 'text-gray-300'}`}>
+                            {g.has_closing_form ? '📄' : g.status === 'closed' ? '⚠' : '○'}
+                          </span>
+                        </td>
                         <td className="px-4 py-3 whitespace-nowrap">
                           <Badge type="status" value={g.status} />
-                          {isLateFollowUp(g) && (
-                            <span title={`No activity for ${daysSinceActivity(g)} days — follow-up is late`}
+                          {needsFollowUp(g) && (
+                            <span title={isStale(g)
+                              ? `No activity for ${daysSinceActivity(g)} days`
+                              : 'Flagged as requiring follow-up'}
                               className="ml-1.5 inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-700">
-                              ⏰ {daysSinceActivity(g)} d
+                              ⏰ {isStale(g) ? `${daysSinceActivity(g)} d` : 'flagged'}
                             </span>
                           )}
                         </td>
@@ -846,8 +1005,18 @@ export default function ExternalGrievances({ user }) {
                   className="w-full px-3 py-2.5 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1a3c5e] resize-y"
                 />
                 <p className="text-xs text-gray-400 mt-1">The proposed resolution is pre-filled — expand it into the full final solution.</p>
-                {closeError && <p className="text-xs text-red-600 mt-1">{closeError}</p>}
               </div>
+              <div>
+                <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-2">
+                  Signed closing form <span className="text-red-500">*</span>
+                </label>
+                <GrievanceForms grievance={closeModal} canAttach={!isAuditor} canRemove={canClose} only="closing_form" compact
+                  onChange={() => { setCloseHasForm(true); setCloseError(''); loadAll(); }} />
+                <p className="text-xs text-gray-400 mt-1">
+                  A grievance cannot be closed without it — it is the evidence a lender asks for.
+                </p>
+              </div>
+              {closeError && <p className="text-xs text-red-600">{closeError}</p>}
             </div>
             <div className="px-6 pb-5 flex gap-3 justify-end">
               <button onClick={() => setCloseModal(null)}
@@ -893,8 +1062,12 @@ export default function ExternalGrievances({ user }) {
             <div className="px-5 py-4 space-y-2.5">
               {[
                 ['Status',           <Badge type="status" value={selected.status} />],
-                ['Follow-up Alert',  isLateFollowUp(selected)
-                  ? <span className="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-700">⏰ Late — no activity for {daysSinceActivity(selected)} days</span>
+                ['Follow-up', needsFollowUp(selected)
+                  ? <span className="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-700">
+                      ⏰ Needed — {isStale(selected)
+                        ? `no activity for ${daysSinceActivity(selected)} days`
+                        : 'flagged as requiring follow-up'}
+                    </span>
                   : null],
                 ['Risk',             <Badge type="risk"   value={selected.risk_significance} />],
                 ['Date of Receipt',  selected.date_of_receipt],
@@ -920,6 +1093,11 @@ export default function ExternalGrievances({ user }) {
                   <span className="col-span-3 text-sm text-gray-800 whitespace-pre-wrap break-words">{value}</span>
                 </div>
               ))}
+
+              <div className="pt-4">
+                <p className="text-xs font-bold text-gray-400 uppercase tracking-wide mb-2">Forms</p>
+                <GrievanceForms grievance={selected} canAttach={!isAuditor} canRemove={canClose} onChange={loadAll} />
+              </div>
             </div>
           </div>
         </div>

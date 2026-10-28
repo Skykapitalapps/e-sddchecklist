@@ -1,0 +1,151 @@
+// ---------------------------------------------------------------------------
+// Workspaces: one deployment, many clients.
+//
+// Every row of tenant data carries a workspace_id. This module is the single
+// place that decides which workspace a request may touch, and the single way
+// queries get filtered -- the same shape as scope.js, which confines a lender
+// to its sections. The two stack: workspace first, then auditor scope.
+//
+// Getting this wrong leaks one client's grievances to another, so the rules
+// here are deliberately blunt:
+//   * a normal user is pinned to the workspace on their account; nothing they
+//     send can change it
+//   * only the platform owner may act in another workspace, and only by asking
+//     for it explicitly
+// ---------------------------------------------------------------------------
+const supabase = require('./db');
+
+// The platform operator, who can see across clients. Same constant the user
+// management route uses.
+const OWNER = process.env.OWNER_USERNAME || 'rudy.choufani@skykapital.com';
+const isOwner = req => req.user?.username === OWNER;
+
+// Cache of username -> workspace_id, so a token minted before workspaces
+// existed does not cost a lookup on every request.
+const cache = new Map();
+const CACHE_MS = 60_000;
+
+let defaultWorkspaceId = null;
+async function firstWorkspaceId() {
+  if (defaultWorkspaceId) return defaultWorkspaceId;
+  const { data } = await supabase.from('workspaces').select('id').order('id').limit(1);
+  defaultWorkspaceId = data?.[0]?.id ?? null;
+  return defaultWorkspaceId;
+}
+
+// The workspace this request belongs to. Resolved once and hung on req.
+async function resolveWorkspace(req) {
+  if (req._workspaceId !== undefined) return req._workspaceId;
+
+  let id = Number(req.user?.workspace_id) || null;
+
+  if (!id && req.user?.username) {
+    const hit = cache.get(req.user.username);
+    if (hit && hit.at > Date.now() - CACHE_MS) {
+      id = hit.id;
+    } else {
+      const { data } = await supabase.from('users')
+        .select('workspace_id').eq('username', req.user.username).single();
+      id = Number(data?.workspace_id) || null;
+      cache.set(req.user.username, { id, at: Date.now() });
+    }
+  }
+
+  // Older accounts and tokens predate workspaces; they belong to the first one.
+  if (!id) id = await firstWorkspaceId();
+
+  // The owner pilots other clients from the admin panel. Only the owner, and
+  // only when asked for by header -- never inferred from a body or a query.
+  if (isOwner(req)) {
+    const asked = Number(req.get('x-workspace-id'));
+    if (Number.isInteger(asked) && asked > 0) id = asked;
+  }
+
+  req._workspaceId = id;
+  return id;
+}
+
+// Express middleware: resolve the workspace before any route reads it.
+async function withWorkspace(req, res, next) {
+  try {
+    await resolveWorkspace(req);
+    next();
+  } catch (err) {
+    console.error('workspace resolution failed:', err);
+    res.status(500).json({ error: 'An internal error occurred' });
+  }
+}
+
+// Narrow a PostgREST query to the caller's workspace. Rows that predate the
+// migration have a null workspace_id and belong to the first workspace, so
+// they are let through there and nowhere else.
+function applyWorkspace(query, req) {
+  const id = req._workspaceId;
+  if (!id) return query;
+  return id === defaultWorkspaceId
+    ? query.or(`workspace_id.eq.${id},workspace_id.is.null`)
+    : query.eq('workspace_id', id);
+}
+
+// Stamp a row being written so it cannot land in the wrong client.
+//
+// When there is no workspace -- before the migration has been run -- the
+// column does not exist yet, and adding it to the payload makes every insert
+// fail. Leave the row exactly as the route built it until workspaces are real.
+function stamp(payload, req) {
+  const id = req._workspaceId;
+  return id ? { ...payload, workspace_id: id } : payload;
+}
+
+// Is this row one the caller is allowed to touch? Used on direct id access,
+// where a filter is not enough.
+function inWorkspace(row, req) {
+  const id = req._workspaceId;
+  if (!id) return true;
+  const rowWs = row?.workspace_id ?? null;
+  return rowWs === id || (rowWs === null && id === defaultWorkspaceId);
+}
+
+// Tables that hold one client's data. Anything not listed here is shared
+// across the platform (workspaces, sector templates, the seed marker) and is
+// left alone.
+const TENANT_TABLES = new Set([
+  'grv_projects', 'grv_sub_sections', 'grievances', 'construction_progress',
+  'esg_registers', 'esg_checklist_items', 'esg_categories', 'esg_parties',
+  'esg_calendar', 'files', 'map_features', 'feature_comments',
+  'sections', 'deliverables', 'campaigns', 'messages',
+  'env_parameters', 'env_samples',
+]);
+
+// A Supabase client bound to one workspace.
+//
+// The point is that filtering is the DEFAULT rather than something each of a
+// hundred call sites has to remember. Reads and writes on a tenant table are
+// narrowed to the caller's workspace, and inserts are stamped with it. A route
+// that wants to reach across clients has to say so explicitly by using the
+// raw client, which is easy to spot in review.
+function scopedDb(req) {
+  return {
+    from(table) {
+      const q = supabase.from(table);
+      if (!TENANT_TABLES.has(table)) return q;
+
+      const narrow = builder => applyWorkspace(builder, req);
+      return {
+        select: (...a) => narrow(q.select(...a)),
+        update: (payload, ...a) => narrow(q.update(payload, ...a)),
+        delete: (...a) => narrow(q.delete(...a)),
+        insert: (payload, ...a) => q.insert(
+          Array.isArray(payload) ? payload.map(p => stamp(p, req)) : stamp(payload, req), ...a),
+        upsert: (payload, ...a) => q.upsert(
+          Array.isArray(payload) ? payload.map(p => stamp(p, req)) : stamp(payload, req), ...a),
+      };
+    },
+  };
+}
+
+module.exports = {
+  OWNER, isOwner, withWorkspace, resolveWorkspace,
+  applyWorkspace, stamp, inWorkspace, firstWorkspaceId,
+  scopedDb, TENANT_TABLES,
+};

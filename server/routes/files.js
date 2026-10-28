@@ -4,8 +4,7 @@ const supabase = require('../db');
 const { requireAuth, requireAdmin, denyRoles } = require('../auth');
 const router = express.Router();
 
-const BUCKET = 'data-room';
-const ALLOWED_EXT = ['.pdf', '.docx', '.xlsx', '.png', '.jpg', '.jpeg', '.kmz', '.zip'];
+const { BUCKET, ALLOWED_EXT } = require('../storage');
 
 router.use(requireAuth);
 router.use(denyRoles('auditor', 'esg_officer'));
@@ -14,7 +13,7 @@ router.use(denyRoles('auditor', 'esg_officer'));
 router.get('/', async (req, res) => {
   try {
     const { project_id } = req.query;
-    let query = supabase
+    let query = req.db
       .from('files')
       .select('*, grv_projects(name), esg_checklist_items(title)')
       .order('uploaded_at', { ascending: false });
@@ -68,7 +67,7 @@ router.post('/confirm-upload', requireAdmin, async (req, res) => {
       return res.status(400).json({ error: 'storedPath, filename, and project_id required' });
     }
 
-    const { data, error } = await supabase.from('files').insert({
+    const { data, error } = await req.db.from('files').insert({
       esg_project_id: parseInt(project_id),
       esg_item_id: item_id ? parseInt(item_id) : null,
       filename,
@@ -86,7 +85,7 @@ router.post('/confirm-upload', requireAdmin, async (req, res) => {
 // Get a signed download URL (auth required — redirects browser to Supabase)
 router.get('/:id/download', async (req, res) => {
   try {
-    const { data: file, error } = await supabase
+    const { data: file, error } = await req.db
       .from('files').select('*').eq('id', req.params.id).single();
     if (error || !file) return res.status(404).json({ error: 'File not found' });
 
@@ -102,12 +101,12 @@ router.get('/:id/download', async (req, res) => {
 
 router.delete('/:id', requireAdmin, async (req, res) => {
   try {
-    const { data: file, error } = await supabase
+    const { data: file, error } = await req.db
       .from('files').select('*').eq('id', req.params.id).single();
     if (error || !file) return res.status(404).json({ error: 'File not found' });
 
     await supabase.storage.from(BUCKET).remove([file.stored_path]);
-    await supabase.from('files').delete().eq('id', req.params.id);
+    await req.db.from('files').delete().eq('id', req.params.id);
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });

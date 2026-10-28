@@ -26,6 +26,19 @@ const NATURE_COLORS = [
 const fmt = d => (d ? new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—');
 const title = s => String(s || '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 
+// Same rule as the dashboard: still open, and either flagged or untouched for
+// 14 days. A closed grievance never needs follow-up.
+const FOLLOW_UP_DAYS = 14;
+const daysSinceActivity = g => {
+  const last = Math.max(
+    g.created_at ? new Date(g.created_at).getTime() : 0,
+    g.updated_at ? new Date(g.updated_at).getTime() : 0,
+  );
+  return last ? Math.floor((Date.now() - last) / 86400000) : 0;
+};
+const needsFollowUp = g =>
+  g.status === 'open' && (g.follow_up_required || daysSinceActivity(g) >= FOLLOW_UP_DAYS);
+
 const ESCALATION = {
   level_1_site_team: 'L1 Site Team',
   level_2_project_manager: 'L2 Project Manager',
@@ -45,7 +58,7 @@ export async function buildGrievanceReport({ grievances, projectName, sectionNam
   const open      = grievances.filter(g => g.status === 'open');
   const closed    = grievances.filter(g => g.status === 'closed');
   const overdue   = open.filter(g => g.deadline && g.deadline < today);
-  const followUp  = grievances.filter(g => g.follow_up_required);
+  const followUp  = grievances.filter(needsFollowUp);
   const escalated = grievances.filter(g =>
     ['level_3_senior_management', 'level_4_external_mediator'].includes(g.escalation_level));
   const closureRate = grievances.length ? Math.round((closed.length / grievances.length) * 100) : 0;
@@ -90,9 +103,9 @@ export async function buildGrievanceReport({ grievances, projectName, sectionNam
   row1.forEach((c, i) => kpi(M + i * (w1 + GAP), 92, w1, 68, ...c));
 
   const row2 = [
-    ['Overdue Grievances', overdue.length, 'Grievances to be followed', AMBER, AMBER],
-    ['Escalated Grievances', escalated.length, 'Require Attention', AMBER, AMBER],
-    ['Grievances Requiring Follow-Up', followUp.length, 'Action Pending', AMBER, AMBER],
+    ['Needs Follow-Up', followUp.length, `Flagged, or untouched ${FOLLOW_UP_DAYS}+ days`, RED, RED],
+    ['Overdue Grievances', overdue.length, 'Open, past their deadline', AMBER, AMBER],
+    ['Escalated Grievances', escalated.length, 'At L3 or L4 — require attention', AMBER, AMBER],
   ];
   const w2 = (W - 2 * M - 2 * GAP) / 3;
   row2.forEach((c, i) => kpi(M + i * (w2 + GAP), 170, w2, 68, ...c));

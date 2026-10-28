@@ -6,13 +6,23 @@ function requireAuth(req, res, next) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
   const token = header.slice(7);
+  let payload;
   try {
-    const payload = jwt.verify(token, process.env.JWT_SECRET);
-    req.user = payload;
-    next();
+    payload = jwt.verify(token, process.env.JWT_SECRET);
   } catch {
     return res.status(401).json({ error: 'Invalid or expired token' });
   }
+  req.user = payload;
+  // Resolve the workspace at the one place every authenticated request passes
+  // through, so a route can never read tenant data without knowing which
+  // client it is acting for. Required lazily to avoid a circular require.
+  const { withWorkspace, scopedDb } = require('./workspace');
+  return withWorkspace(req, res, () => {
+    // req.db is the client every route should use: identical to the raw one,
+    // except it cannot see or write another client's rows.
+    req.db = scopedDb(req);
+    next();
+  });
 }
 
 function requireAdmin(req, res, next) {

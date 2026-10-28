@@ -12,7 +12,7 @@ router.get('/', async (req, res) => {
   try {
     const { project_id, sub_section_id, from, to } = req.query;
 
-    let q = supabase.from('esg_activities')
+    let q = req.db.from('esg_activities')
       .select('*, grv_projects(name), grv_sub_sections(name)')
       .order('activity_date', { ascending: false });
 
@@ -66,7 +66,7 @@ router.post('/', requireAdmin, async (req, res) => {
       conducted_by:   (conducted_by || '').trim() || null,
       created_by:     req.user.username,
     };
-    const { data, error } = await supabase.from('esg_activities').insert(payload).select().single();
+    const { data, error } = await req.db.from('esg_activities').insert(payload).select().single();
     if (error) throw error;
     res.status(201).json(data);
   } catch (err) {
@@ -81,7 +81,7 @@ router.patch('/:id', requireAdmin, async (req, res) => {
     const allowed = ['activity_date', 'project_id', 'sub_section_id', 'community_name', 'title', 'description', 'participants', 'conducted_by'];
     const payload = { updated_at: new Date().toISOString() };
     for (const k of allowed) if (req.body[k] !== undefined) payload[k] = req.body[k];
-    const { data, error } = await supabase
+    const { data, error } = await req.db
       .from('esg_activities').update(payload).eq('id', req.params.id).select().single();
     if (error) throw error;
     res.json(data);
@@ -94,7 +94,7 @@ router.patch('/:id', requireAdmin, async (req, res) => {
 // DELETE — admin only
 router.delete('/:id', requireAdmin, async (req, res) => {
   try {
-    const { error } = await supabase.from('esg_activities').delete().eq('id', req.params.id);
+    const { error } = await req.db.from('esg_activities').delete().eq('id', req.params.id);
     if (error) throw error;
     res.json({ success: true });
   } catch (err) {

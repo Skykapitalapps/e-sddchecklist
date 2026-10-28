@@ -18,7 +18,7 @@ router.use(requireAuth);
 router.get('/', requireAdminOrConstruction, async (req, res) => {
   try {
     const { project, section, reporting_period } = req.query;
-    let q = supabase.from('construction_progress').select('*')
+    let q = req.db.from('construction_progress').select('*')
       .order('reporting_period', { ascending: false })
       .order('section').order('sub_section').order('component');
     if (project)          q = q.ilike('project', `%${project}%`);
@@ -36,7 +36,7 @@ router.get('/', requireAdminOrConstruction, async (req, res) => {
 // GET distinct periods
 router.get('/periods', requireAdminOrConstruction, async (req, res) => {
   try {
-    const { data, error } = await supabase
+    const { data, error } = await req.db
       .from('construction_progress')
       .select('reporting_period')
       .order('reporting_period', { ascending: false });
@@ -51,7 +51,7 @@ router.get('/periods', requireAdminOrConstruction, async (req, res) => {
 // GET structure: projects, sections, sub_sections, components
 router.get('/structure', requireAdminOrConstruction, async (req, res) => {
   try {
-    const { data, error } = await supabase.from('construction_progress').select('project,section,sub_section,component,key_activities');
+    const { data, error } = await req.db.from('construction_progress').select('project,section,sub_section,component,key_activities');
     if (error) throw error;
     const projects     = [...new Set(data.map(r => r.project))].filter(Boolean).sort();
     const sections     = [...new Set(data.map(r => r.section))].filter(Boolean).sort();
@@ -83,19 +83,24 @@ router.post('/bulk', requireAdmin, async (req, res) => {
       if (isNaN(pct) || pct < 0 || pct > 100) continue;
 
       // Try update first, then insert
-      const { data: existing } = await supabase.from('construction_progress')
+      const { data: existing } = await req.db.from('construction_progress')
         .select('id').eq('reporting_period', reporting_period)
         .eq('project', project).eq('sub_section', e.sub_section).eq('component', e.component).single();
 
       if (existing) {
-        await supabase.from('construction_progress').update({
+        await req.db.from('construction_progress').update({
           pct_progress: pct,
           status: pct >= 100 ? 'Completed' : pct > 0 ? 'In Progress' : 'Not Started',
           remarks: e.remarks || null,
+          // Also repair the structure on an existing row, otherwise a row saved
+          // once with the wrong section keeps it for ever and drops out of the
+          // section filter.
+          ...(e.section        ? { section: e.section } : {}),
+          ...(e.key_activities ? { key_activities: e.key_activities } : {}),
           updated_at: new Date().toISOString(),
         }).eq('id', existing.id);
       } else {
-        await supabase.from('construction_progress').insert({
+        await req.db.from('construction_progress').insert({
           reporting_period,
           project,
           section: e.section,
@@ -124,7 +129,7 @@ router.post('/sub-sections', requireAdmin, async (req, res) => {
       return res.status(400).json({ error: 'project, section, sub_section required' });
 
     // Get existing components to create skeleton rows
-    const { data: existing } = await supabase.from('construction_progress')
+    const { data: existing } = await req.db.from('construction_progress')
       .select('component,key_activities').eq('project', project).limit(100);
     const components = [...new Map((existing || []).map(r => [r.component, r.key_activities])).entries()];
 
@@ -133,7 +138,7 @@ router.post('/sub-sections', requireAdmin, async (req, res) => {
       project, section, sub_section, component, key_activities: key_activities || '',
       pct_progress: 0, status: 'Not Started', prepared_by: req.user.username,
     }));
-    if (rows.length) await supabase.from('construction_progress').insert(rows);
+    if (rows.length) await req.db.from('construction_progress').insert(rows);
     res.json({ success: true, created: rows.length });
   } catch (err) {
     res.status(500).json({ error: 'An internal error occurred' });
@@ -147,7 +152,7 @@ router.patch('/:id', requireAdmin, async (req, res) => {
     if (pct_progress !== undefined) payload.pct_progress = pct_progress;
     if (status !== undefined) payload.status = status;
     if (remarks !== undefined) payload.remarks = remarks;
-    const { data, error } = await supabase
+    const { data, error } = await req.db
       .from('construction_progress').update(payload).eq('id', req.params.id).select().single();
     if (error) throw error;
     res.json(data);

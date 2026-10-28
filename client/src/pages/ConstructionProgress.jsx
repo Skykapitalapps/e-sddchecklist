@@ -217,13 +217,16 @@ export default function ConstructionProgress() {
     } catch { setSettingMsg('Error adding sub-section.'); }
   }
 
+  // The section a sub-section sits under. Existing rows are the authority,
+  // because the Sokoto sections are named differently from LCCH's; the number
+  // in the name is only the fallback for a sub-section being entered for the
+  // first time. Matching on bare codes ("1A") used to miss the real names
+  // ("Section 1a") and quietly wrote the sub-section into the section column.
   function subToSection(sub) {
-    if (['1A','1B','1C'].includes(sub)) return 'SECTION 1';
-    if (sub === '2') return 'SECTION 2';
-    if (['3A','3B'].includes(sub)) return 'SECTION 3';
-    if (['4A','4B'].includes(sub)) return 'SECTION 4';
-    const n = parseInt(sub); if (!isNaN(n) && n >= 5 && n <= 9) return `SECTION ${n}`;
-    return sub;
+    const known = allData.find(r => r.sub_section === sub && r.section && r.section !== r.sub_section);
+    if (known) return known.section;
+    const n = (String(sub).match(/(\d+)/) || [])[1];
+    return n ? `SECTION ${n}` : sub;
   }
 
   const TABS = [

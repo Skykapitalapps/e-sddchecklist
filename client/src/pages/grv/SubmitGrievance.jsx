@@ -65,6 +65,8 @@ export default function SubmitGrievance() {
   const [saving, setSaving] = useState(false);
   const [success, setSuccess] = useState(null);
   const [error, setError] = useState('');
+  // The signed intake form, if the person has it to hand. Never required.
+  const [formFile, setFormFile] = useState(null);
 
   useEffect(() => {
     api.get('/grv-projects').then(r => setProjects(r.data)).catch(() => {});
@@ -93,13 +95,41 @@ export default function SubmitGrievance() {
       payload.project_id     = payload.project_id     ? parseInt(payload.project_id)     : null;
       payload.sub_section_id = payload.sub_section_id ? parseInt(payload.sub_section_id) : null;
       const res = await api.post('/grievances', payload);
-      setSuccess(res.data.reference_no);
+
+      // The grievance is recorded first, then the form is attached to it. If
+      // the attachment fails the complaint is still safely registered, so say
+      // so plainly rather than losing it.
+      let warning = '';
+      if (formFile) {
+        try {
+          await attachForm(res.data.id, formFile);
+        } catch {
+          warning = 'The grievance was registered, but the signed form could not be attached. Add it from the grievance record.';
+        }
+      }
+
+      setSuccess({ ref: res.data.reference_no, warning });
       setForm(EMPTY);
+      setFormFile(null);
     } catch (err) {
       setError(err.response?.data?.error || 'Submission failed');
     } finally {
       setSaving(false);
     }
+  }
+
+  // Same two steps the grievance record uses: a signed slot, then the upload
+  // goes straight to storage without passing through the API.
+  async function attachForm(grievanceId, file) {
+    const { data: slot } = await api.post(`/grievances/${grievanceId}/forms/request-upload`,
+      { filename: file.name, doc_type: 'grievance_form' });
+    const put = await fetch(slot.signedUrl, {
+      method: 'PUT', body: file,
+      headers: { 'content-type': file.type || 'application/octet-stream' },
+    });
+    if (!put.ok) throw new Error('upload failed');
+    await api.post(`/grievances/${grievanceId}/forms/confirm-upload`,
+      { storedPath: slot.storedPath, filename: file.name, doc_type: 'grievance_form' });
   }
 
   return (
@@ -127,7 +157,8 @@ export default function SubmitGrievance() {
             </div>
             <div>
               <p className="text-sm font-semibold text-green-800">Grievance submitted successfully</p>
-              <p className="text-sm text-green-700 mt-0.5">Reference number: <strong>{success}</strong></p>
+              <p className="text-sm text-green-700 mt-0.5">Reference number: <strong>{success.ref}</strong></p>
+              {success.warning && <p className="text-sm text-amber-700 mt-1">{success.warning}</p>}
               <button onClick={() => setSuccess(null)} className="text-xs text-green-600 underline mt-1">Submit another</button>
             </div>
           </div>
@@ -268,6 +299,38 @@ export default function SubmitGrievance() {
                 </Field>
               </div>
             </div>
+          </div>
+
+          {/* Section — the signed intake form. Optional on purpose: the
+              complaint gets recorded now and the paper can follow, which is
+              what happens when it is taken down in the field. */}
+          <div className="bg-white rounded-2xl p-5 shadow-sm border border-amber-100">
+            <h2 className="text-sm font-bold text-[#1a3c5e] uppercase tracking-wider mb-4 pb-2 border-b border-gray-100">
+              Signed grievance form <span className="text-gray-400 font-semibold normal-case tracking-normal">— optional</span>
+            </h2>
+            {formFile ? (
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="text-sm text-gray-800 truncate max-w-[320px]">📄 {formFile.name}</span>
+                <span className="text-xs text-gray-400">{(formFile.size / 1024 / 1024).toFixed(1)} MB</span>
+                <button type="button" onClick={() => setFormFile(null)}
+                  className="ml-auto text-xs font-semibold text-red-600 hover:text-red-700">Remove</button>
+              </div>
+            ) : (
+              <label className="inline-flex items-center px-4 py-2 text-sm font-semibold text-[#1a3c5e] border border-[#1a3c5e]/30 rounded-xl hover:bg-blue-50 cursor-pointer">
+                Attach the signed form
+                <input type="file" className="hidden" accept=".pdf,.docx,.xlsx,.png,.jpg,.jpeg,.zip"
+                  onChange={e => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!f) return;
+                    if (f.size > 25 * 1024 * 1024) { setError('That file is larger than 25 MB.'); return; }
+                    setError(''); setFormFile(f);
+                  }} />
+              </label>
+            )}
+            <p className="text-xs text-gray-400 mt-2">
+              A scan or photo of the form signed by the complainant. You can also add it later from the grievance record.
+            </p>
           </div>
 
           {error && (

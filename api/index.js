@@ -24,14 +24,20 @@ app.use(express.json({ limit: '2mb' }));
 
 // Security headers manually (helmet not reliably available in Vercel serverless)
 const TILE_HOSTS = 'https://server.arcgisonline.com https://wayback.maptiles.arcgis.com https://elevation-tiles-prod.s3.amazonaws.com https://demotiles.maplibre.org https://s3-us-west-2.amazonaws.com';
+// Uploads go from the browser straight to Supabase Storage through a signed
+// URL, so that origin has to be reachable -- without it the browser blocks the
+// PUT and the upload fails with no useful message.
+const STORAGE_ORIGIN = (() => {
+  try { return new URL(process.env.SUPABASE_URL).origin; } catch { return ''; }
+})();
 const CSP = [
   "default-src 'self'",
   // Tailwind Play CDN + MapLibre need inline/eval; scripts limited to our CDNs
   "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.tailwindcss.com https://cdnjs.cloudflare.com https://unpkg.com",
   "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
-  `img-src 'self' data: blob: ${TILE_HOSTS}`,
-  `connect-src 'self' ${TILE_HOSTS}`,
+  `img-src 'self' data: blob: ${STORAGE_ORIGIN} ${TILE_HOSTS}`,
+  `connect-src 'self' ${STORAGE_ORIGIN} ${TILE_HOSTS}`,
   "worker-src 'self' blob:",            // MapLibre web worker
   "object-src 'none'",
   "base-uri 'self'",
@@ -51,7 +57,10 @@ app.use((req, res, next) => {
 });
 
 // API routes
+// (the workspace is resolved inside requireAuth, so every authenticated
+//  request already knows which client it is acting for)
 app.use('/api/auth',        require('../server/routes/auth'));
+app.use('/api/admin',       require('../server/routes/admin'));
 app.use('/api/sections',    require('../server/routes/sections'));
 app.use('/api/deliverables',require('../server/routes/deliverables'));
 app.use('/api/files',       require('../server/routes/files'));
@@ -62,6 +71,7 @@ app.use('/api/grv-projects', require('../server/routes/projects'));
 app.use('/api/construction', require('../server/routes/construction'));
 app.use('/api/users',        require('../server/routes/users'));
 app.use('/api/esg-activities', require('../server/routes/esg-activities'));
+app.use('/api/env-monitoring', require('../server/routes/env-monitoring'));
 app.use('/api/esg-checklist', require('../server/routes/esg-checklist'));
 app.use('/api/map',          require('../server/routes/map'));
 app.use('/api/chat',         require('../server/routes/chat'));

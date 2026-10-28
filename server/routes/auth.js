@@ -52,16 +52,43 @@ router.post('/login', loginRateLimit, async (req, res) => {
   // Auditor (lender) accounts are locked to the projects / sections granted to them
   const scope = scopeClaims(user);
 
+  // The workspace travels in the token, so every later request knows which
+  // client it belongs to without a lookup. Accounts that predate workspaces
+  // have none; workspace.js files those under the first one.
+  const workspace_id = user.workspace_id ?? null;
+
   const token = jwt.sign(
-    { username: user.username, role: user.role, ...scope },
+    { username: user.username, role: user.role, workspace_id, ...scope },
     JWT_SECRET,
     { expiresIn: '8h' }
   );
+
+  // Branding and the enabled modules come back with the login, so the shell
+  // can paint itself as the client rather than flashing someone else's name.
+  let workspace = null;
+  try {
+    const { data } = await supabase.from('workspaces')
+      .select('id, name, slug, sector, client_name, primary_color, logo_url, modules, is_active')
+      .eq('id', workspace_id ?? -1).single();
+    workspace = data || null;
+    if (!workspace) {
+      const { data: first } = await supabase.from('workspaces')
+        .select('id, name, slug, sector, client_name, primary_color, logo_url, modules, is_active')
+        .order('id').limit(1);
+      workspace = first?.[0] || null;
+    }
+  } catch { /* before the migration there are no workspaces; the app runs as it did */ }
+
+  if (workspace && workspace.is_active === false) {
+    return res.status(403).json({ error: 'This workspace has been deactivated. Contact the platform administrator.' });
+  }
 
   res.json({
     token,
     username: user.username,
     role: user.role,
+    workspace_id,
+    workspace,
     ...scope,
   });
 });

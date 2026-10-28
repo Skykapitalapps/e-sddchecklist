@@ -9,7 +9,7 @@ router.use(denyAuditor);
 // GET recent messages (oldest → newest)
 router.get('/', async (req, res) => {
   try {
-    const { data, error } = await supabase
+    const { data, error } = await req.db
       .from('messages').select('*').order('created_at', { ascending: true }).limit(300);
     if (error) throw error;
     res.json(data);
@@ -25,7 +25,7 @@ router.post('/', async (req, res) => {
     const body = (req.body.body || '').trim();
     if (!body) return res.status(400).json({ error: 'Message is required.' });
     if (body.length > 2000) return res.status(400).json({ error: 'Message too long.' });
-    const { data, error } = await supabase
+    const { data, error } = await req.db
       .from('messages').insert({ username: req.user.username, body }).select().single();
     if (error) throw error;
     res.status(201).json(data);
