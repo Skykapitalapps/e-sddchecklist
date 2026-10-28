@@ -45,6 +45,12 @@ function toNum(v) {
   return Number.isFinite(n) ? n : null;
 }
 
+// Matching key for project/sub-section names: case, hyphens and extra spaces
+// don't count ("Sokoto-Badagry" must match the registry's "Sokoto Badagry").
+function nameKey(v) {
+  return String(v).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
 async function run() {
   const file = process.argv[2];
   const force = process.argv.includes('--force');
@@ -58,15 +64,15 @@ async function run() {
   if (pErr) throw pErr;
   const projMap = new Map(); // lower name -> { id, subs: Map(lower name -> id) }
   for (const p of projects || []) {
-    projMap.set(p.name.trim().toLowerCase(), {
+    projMap.set(nameKey(p.name), {
       id: p.id,
-      subs: new Map((p.grv_sub_sections || []).map(s => [s.name.trim().toLowerCase(), s.id])),
+      subs: new Map((p.grv_sub_sections || []).map(s => [nameKey(s.name), s.id])),
     });
   }
 
   async function projectId(name) {
     if (!name) return null;
-    const key = String(name).trim().toLowerCase();
+    const key = nameKey(name);
     if (projMap.has(key)) return projMap.get(key).id;
     const { data, error } = await supabase.from('grv_projects')
       .insert({ name: String(name).trim() }).select().single();
@@ -79,8 +85,8 @@ async function run() {
   async function subSectionId(projName, name) {
     if (!projName || !name) return null;
     const pid = await projectId(projName);
-    const proj = projMap.get(String(projName).trim().toLowerCase());
-    const key = String(name).trim().toLowerCase();
+    const proj = projMap.get(nameKey(projName));
+    const key = nameKey(name);
     if (proj.subs.has(key)) return proj.subs.get(key);
     const { data, error } = await supabase.from('grv_sub_sections')
       .insert({ project_id: pid, name: String(name).trim() }).select().single();
