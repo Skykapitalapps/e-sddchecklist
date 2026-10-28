@@ -2,13 +2,11 @@ import { useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import Login from './pages/Login';
 import EsgChecklist from './pages/EsgChecklist';
-import Timeline from './pages/Timeline';
 import ConstructionProgress from './pages/ConstructionProgress';
 import ExternalGrievances from './pages/grv/ExternalGrievances';
 import SubmitGrievance from './pages/grv/SubmitGrievance';
 import GrvSettings from './pages/grv/GrvSettings';
 import ResolvingSolutions from './pages/grv/ResolvingSolutions';
-import EsgCalendar from './pages/EsgCalendar';
 import EnvMonitoring from './pages/EnvMonitoring';
 import Settings from './pages/Settings';
 import UserAccess from './pages/UserAccess';
@@ -93,12 +91,10 @@ export default function App() {
               </>
             ) : (
               <>
-                {/* Home goes to Monitoring; the check-list page stays reachable at
-                    /esg-checklist (menu entry removed at the user's request) */}
+                {/* Home goes to Monitoring. The check-list page is kept only for
+                    the ESG Officer accounts; admins can still open it by URL. */}
                 <Route path="/"                element={<Navigate to="/monitoring" />} />
                 <Route path="/esg-checklist"   element={<EsgChecklist user={user} />} />
-                <Route path="/timeline"              element={<Timeline />} />
-                <Route path="/esg-calendar"          element={<EsgCalendar user={user} />} />
                 <Route path="/monitoring"            element={<EnvMonitoring user={user} />} />
                 <Route path="/construction"         element={<ConstructionProgress />} />
                 <Route path="/map"                  element={<MapPage user={user} />} />
