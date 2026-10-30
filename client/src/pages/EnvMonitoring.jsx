@@ -1,4 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
+import {
+  LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, ReferenceLine,
+} from 'recharts';
 import api from '../api';
 
 const DOMAINS = [
@@ -29,6 +32,7 @@ export default function EnvMonitoring({ user }) {
   const isAdmin = user?.role === 'admin';
 
   const [domain, setDomain] = useState('air_quality');
+  const [view, setView] = useState('trends'); // trends | table
   const [params, setParams] = useState([]);
   const [samples, setSamples] = useState([]);
   const [projects, setProjects] = useState([]);
@@ -208,16 +212,28 @@ export default function EnvMonitoring({ user }) {
           </div>
         </div>
 
-        {/* ── DOMAIN TABS ── */}
-        <div className="flex gap-1 mb-5 bg-white/80 rounded-xl p-1 border border-amber-100 w-fit shadow-sm">
-          {DOMAINS.map(d => (
-            <button key={d.key} onClick={() => setDomain(d.key)}
-              className={`px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors ${
-                domain === d.key ? 'bg-[#1a3c5e] text-white shadow-sm' : 'text-gray-500 hover:text-[#1a3c5e]'
-              }`}>
-              {d.label}
-            </button>
-          ))}
+        {/* ── DOMAIN TABS + VIEW TOGGLE ── */}
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+          <div className="flex gap-1 bg-white/80 rounded-xl p-1 border border-amber-100 w-fit shadow-sm">
+            {DOMAINS.map(d => (
+              <button key={d.key} onClick={() => setDomain(d.key)}
+                className={`px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors ${
+                  domain === d.key ? 'bg-[#1a3c5e] text-white shadow-sm' : 'text-gray-500 hover:text-[#1a3c5e]'
+                }`}>
+                {d.label}
+              </button>
+            ))}
+          </div>
+          <div className="flex gap-1 bg-white/80 rounded-xl p-1 border border-amber-100 w-fit shadow-sm">
+            {[{ key: 'trends', label: 'Evolution' }, { key: 'table', label: 'Table' }].map(v => (
+              <button key={v.key} onClick={() => setView(v.key)}
+                className={`px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors ${
+                  view === v.key ? 'bg-[#1a3c5e] text-white shadow-sm' : 'text-gray-500 hover:text-[#1a3c5e]'
+                }`}>
+                {v.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* ── EXCEEDANCE BANNER ── */}
@@ -231,7 +247,76 @@ export default function EnvMonitoring({ user }) {
           </div>
         )}
 
+        {/* ── EVOLUTION (TRENDS) ── */}
+        {view === 'trends' && !loading && (() => {
+          // Charts ignore the period filter (the whole point is seeing all periods)
+          // but respect the station filter: one station's curve, or the average.
+          const trendSamples = samples.filter(s => !filters.station || s.station === filters.station);
+          const allPeriods = [...new Set(trendSamples.map(s => s.period))].sort((a, b) => periodRank(a) - periodRank(b));
+          const trendFor = p => allPeriods.map(per => {
+            const vals = trendSamples.filter(s => s.period === per)
+              .map(s => s.values[p.id]).filter(v => typeof v === 'number');
+            return {
+              period: per.replace(/ESIA\s*/i, ''),
+              value: vals.length ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 100) / 100 : null,
+            };
+          });
+          return (
+            <div>
+              {allPeriods.length <= 1 && (
+                <div className="mb-4 px-4 py-3 rounded-xl bg-blue-50 border border-blue-200 text-sm text-blue-800">
+                  Only <b>{allPeriods[0] || 'the baseline'}</b> is recorded for this tab so far.
+                  Each new quarterly campaign you enter adds a point to every curve — that is how the evolution builds up over time.
+                </div>
+              )}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {params.map(p => {
+                  const data = trendFor(p);
+                  const hasAny = data.some(d => d.value != null);
+                  const latest = [...data].reverse().find(d => d.value != null);
+                  const over = latest && isExceedance(latest.value, p.limit_value);
+                  return (
+                    <div key={p.id} className="bg-white rounded-2xl border border-amber-100 shadow-sm p-4">
+                      <div className="flex items-center justify-between mb-0.5">
+                        <p className="text-sm font-bold text-gray-800">{p.name}</p>
+                        <div className="flex items-center gap-2">
+                          {over && <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-red-100 text-red-700">above limit</span>}
+                          {p.limit_value != null && <span className="text-xs font-semibold text-amber-600">limit {p.limit_value}</span>}
+                        </div>
+                      </div>
+                      <p className="text-[11px] text-gray-400 mb-2">
+                        {filters.station || 'Average of all stations in view'}
+                      </p>
+                      {!hasAny ? (
+                        <div className="h-[160px] flex items-center justify-center text-xs text-gray-300">No data yet</div>
+                      ) : (
+                        <ResponsiveContainer width="100%" height={160}>
+                          <LineChart data={data} margin={{ left: 0, right: 16, top: 8, bottom: 0 }}>
+                            <XAxis dataKey="period" tick={{ fontSize: 10 }} />
+                            <YAxis tick={{ fontSize: 10 }} width={44}
+                              domain={[0, dataMax => {
+                                const top = Math.max(dataMax || 0, p.limit_value ?? 0);
+                                return top > 0 ? Math.ceil(top * 1.15 * 100) / 100 : 1;
+                              }]} />
+                            <Tooltip formatter={v => [v, p.unit || p.name]} />
+                            {p.limit_value != null && (
+                              <ReferenceLine y={p.limit_value} stroke="#dc2626" strokeDasharray="5 4" strokeWidth={1.5} />
+                            )}
+                            <Line type="monotone" dataKey="value" stroke="#1a3c5e" strokeWidth={2}
+                              connectNulls dot={{ r: 3.5, fill: '#1a3c5e' }} />
+                          </LineChart>
+                        </ResponsiveContainer>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
+
         {/* ── READINGS TABLE ── */}
+        {view === 'table' && (
         <div className="bg-white rounded-2xl border border-amber-100 shadow-sm overflow-hidden">
           <div className="px-5 py-3 border-b border-gray-100 flex items-center justify-between">
             <span className="text-sm font-semibold text-gray-700">
@@ -315,6 +400,7 @@ export default function EnvMonitoring({ user }) {
             </table>
           </div>
         </div>
+        )}
       </div>
 
       {/* ── ADD / EDIT READING MODAL ── */}
