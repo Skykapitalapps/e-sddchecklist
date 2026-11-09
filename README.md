@@ -110,3 +110,32 @@ es-tracker/
 - Database: `server/data/app.db` (SQLite, auto-created on first run)
 - Uploaded files: `server/uploads/` (auto-created on first run)
 - Both are gitignored and persist across restarts
+
+## Deploying
+
+Pushing to `main` deploys to production automatically — the project is
+connected to `Skykapitalapps/e-sddchecklist` on Vercel.
+
+**The commit author has to be a Vercel team member.** Vercel resolves the
+commit author's email to a Vercel account and refuses the deployment if that
+account has no rights on the Skykapital team:
+
+```
+Blocked — "the commit author doesn't have permission to create deployments
+           for this project"  (TEAM_ACCESS_REQUIRED)
+```
+
+Deployments sat blocked for ten days because commits were authored as
+`rudychoufani98@gmail.com`, a different Vercel account. So, in this clone:
+
+```bash
+git config user.email "rudy.choufani@skykapital.com"
+git config user.name  "Rudy Choufani"
+```
+
+When a deployment is rejected, the reason is on the deployment itself — read
+`readyStateReason` rather than guessing:
+
+```bash
+npx vercel inspect <deployment-url> --token=<token>
+```
