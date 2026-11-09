@@ -37,7 +37,7 @@ export default function ResolvingSolutions({ user }) {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
 
         {/* Header */}
-        <div className="bg-white rounded-2xl shadow-sm border border-amber-100 p-5 mb-5">
+        <div className="bg-white rounded-xl shadow-sm border border-[#ebdcc0] p-5 mb-5">
           <div className="flex flex-wrap items-center gap-4">
             <div className="flex items-center gap-3 mr-4">
               <svg width="44" height="44" viewBox="0 0 56 56" className="flex-shrink-0 rounded-lg" xmlns="http://www.w3.org/2000/svg">
@@ -47,7 +47,7 @@ export default function ResolvingSolutions({ user }) {
                 <text x="28" y="46" textAnchor="middle" fill="#CC0000" fontFamily="Arial Black, sans-serif" fontWeight="900" fontSize="34">H</text>
               </svg>
               <div>
-                <h1 className="text-xl font-black text-[#1a3c5e]">Resolving Solutions</h1>
+                <h1 className="text-xl font-black text-[#152238]">Resolving Solutions</h1>
                 <p className="text-xs text-gray-400">Closed grievances and their documented resolutions</p>
               </div>
             </div>
@@ -55,9 +55,9 @@ export default function ResolvingSolutions({ user }) {
             <div className="flex flex-wrap gap-2 flex-1">
               <input type="text" placeholder="Search reference, community, solution..." value={search}
                 onChange={e => setSearch(e.target.value)}
-                className="px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1a3c5e] bg-white min-w-[220px]" />
+                className="px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#152238] bg-white min-w-[220px]" />
               <select value={filterProject} onChange={e => setFilterProject(e.target.value)}
-                className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#1a3c5e]">
+                className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#152238]">
                 <option value="">All Projects</option>
                 {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
@@ -71,21 +71,21 @@ export default function ResolvingSolutions({ user }) {
 
         {/* KPIs */}
         <div className="grid grid-cols-3 gap-4 mb-5">
-          <div className="bg-white rounded-xl shadow-sm overflow-hidden border border-amber-100">
-            <div className="h-1 bg-[#1a3c5e]" />
+          <div className="bg-white rounded-xl shadow-sm overflow-hidden border border-[#ebdcc0]">
+            <div className="h-1 bg-[#152238]" />
             <div className="p-5">
               <p className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-1">Total Closed</p>
-              <p className="text-4xl font-black text-[#1a3c5e]">{grievances.length}</p>
+              <p className="text-4xl font-black text-[#152238]">{grievances.length}</p>
             </div>
           </div>
-          <div className="bg-white rounded-xl shadow-sm overflow-hidden border border-amber-100">
+          <div className="bg-white rounded-xl shadow-sm overflow-hidden border border-[#ebdcc0]">
             <div className="h-1 bg-green-500" />
             <div className="p-5">
               <p className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-1">With Solution Documented</p>
               <p className="text-4xl font-black text-green-600">{withSolution}</p>
             </div>
           </div>
-          <div className="bg-white rounded-xl shadow-sm overflow-hidden border border-amber-100">
+          <div className="bg-white rounded-xl shadow-sm overflow-hidden border border-[#ebdcc0]">
             <div className="h-1 bg-amber-400" />
             <div className="p-5">
               <p className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-1">Solution Pending</p>
@@ -95,7 +95,7 @@ export default function ResolvingSolutions({ user }) {
         </div>
 
         {/* Table */}
-        <div className="bg-white rounded-2xl border border-amber-100 shadow-sm overflow-hidden">
+        <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-sm overflow-hidden">
           <div className="px-5 py-3 border-b border-gray-100 flex items-center justify-between">
             <span className="text-sm font-semibold text-gray-700">{displayed.length} record{displayed.length !== 1 ? 's' : ''}</span>
           </div>
@@ -115,7 +115,7 @@ export default function ResolvingSolutions({ user }) {
                 )}
                 {displayed.map(g => (
                   <tr key={g.id} className="hover:bg-amber-50/20 transition-colors">
-                    <td className="px-4 py-3 font-mono text-xs font-bold text-[#1a3c5e] whitespace-nowrap">{g.reference_no}</td>
+                    <td className="px-4 py-3 font-mono text-xs font-bold text-[#152238] whitespace-nowrap">{g.reference_no}</td>
                     <td className="px-4 py-3 text-xs text-gray-500 whitespace-nowrap">
                       {g.closed_at ? new Date(g.closed_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : g.updated_at ? new Date(g.updated_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}
                     </td>
@@ -145,10 +145,10 @@ export default function ResolvingSolutions({ user }) {
       {/* Detail panel */}
       {selected && (
         <div className="fixed inset-0 bg-black/40 z-50 flex items-end sm:items-center justify-center p-4" onClick={() => setSelected(null)}>
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
             <div className="sticky top-0 bg-white px-5 pt-4 pb-3 border-b border-gray-100 flex items-center justify-between">
               <div>
-                <p className="font-mono text-sm font-bold text-[#1a3c5e]">{selected.reference_no}</p>
+                <p className="font-mono text-sm font-bold text-[#152238]">{selected.reference_no}</p>
                 <p className="text-xs text-gray-400">{selected.project_name}{selected.sub_section_name ? ` — ${selected.sub_section_name}` : ''}</p>
               </div>
               <button onClick={() => setSelected(null)} className="text-gray-400 hover:text-gray-600 p-1">

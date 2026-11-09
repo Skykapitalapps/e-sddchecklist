@@ -91,7 +91,7 @@ export default function FieldCapture({ user }) {
         <div className="flex items-center gap-3 mb-5">
           <span className="w-10 h-10 rounded-xl flex items-center justify-center text-white text-lg font-black" style={{ background: cat.color }}>📍</span>
           <div>
-            <h1 className="text-xl font-black text-[#1a3c5e] leading-tight">Capture Extraction</h1>
+            <h1 className="text-xl font-black text-[#152238] leading-tight">Capture Extraction</h1>
             <p className="text-xs font-semibold" style={{ color: cat.color }}>{cat.category} Consultant</p>
           </div>
         </div>
@@ -103,11 +103,11 @@ export default function FieldCapture({ user }) {
         )}
 
         {/* Capture card */}
-        <div className="bg-white rounded-2xl border border-amber-100 shadow-sm p-5 space-y-4">
+        <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-sm p-5 space-y-4">
           <div>
             <label className="block text-xs font-bold text-slate-500 mb-1">Project</label>
             <select value={project} onChange={e => setProject(e.target.value)}
-              className="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#1a3c5e]">
+              className="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#152238]">
               {projects.length === 0 && <option value="">Loading…</option>}
               {projects.map(p => <option key={p} value={p}>{p}</option>)}
             </select>
@@ -132,17 +132,17 @@ export default function FieldCapture({ user }) {
             <label className="block text-xs font-bold text-slate-500 mb-1">Name / what is it</label>
             <input value={name} onChange={e => setName(e.target.value)}
               placeholder="e.g. Sacred grove near km 14"
-              className="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1a3c5e]" />
+              className="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#152238]" />
           </div>
           <div>
             <label className="block text-xs font-bold text-slate-500 mb-1">Notes (optional)</label>
             <textarea value={notes} onChange={e => setNotes(e.target.value)} rows={3}
               placeholder="Observation details…"
-              className="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1a3c5e]" />
+              className="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#152238]" />
           </div>
 
           <button onClick={submit} disabled={saving || !coords}
-            className="w-full px-4 py-3 bg-[#1a3c5e] text-white font-bold rounded-xl hover:bg-[#122d47] disabled:opacity-50 transition-colors">
+            className="w-full px-4 py-3 bg-[#152238] text-white font-bold rounded-xl hover:bg-[#1d2e49] disabled:opacity-50 transition-colors">
             {saving ? 'Submitting…' : 'Submit extraction'}
           </button>
         </div>
@@ -155,7 +155,7 @@ export default function FieldCapture({ user }) {
           ) : (
             <div className="space-y-2">
               {mine.slice(0, 20).map(f => (
-                <div key={f.id} className="bg-white rounded-xl border border-amber-100 px-4 py-2.5">
+                <div key={f.id} className="bg-white rounded-xl border border-[#ebdcc0] px-4 py-2.5">
                   <div className="flex items-center gap-3">
                     <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ background: f.color || cat.color }} />
                     <div className="flex-1 min-w-0">
@@ -163,7 +163,7 @@ export default function FieldCapture({ user }) {
                       <p className="text-[11px] text-slate-400">{f.project} · {f.coordinates[1].toFixed(5)}, {f.coordinates[0].toFixed(5)} · {fmtDateTime(f.created_at)}</p>
                     </div>
                     <button onClick={() => setExpanded(expanded === f.id ? null : f.id)}
-                      className="px-2.5 py-1 text-xs font-semibold text-[#1a3c5e] bg-blue-50 hover:bg-blue-100 rounded-lg flex-shrink-0">
+                      className="px-2.5 py-1 text-xs font-semibold text-[#152238] bg-blue-50 hover:bg-blue-100 rounded-lg flex-shrink-0">
                       💬 {expanded === f.id ? 'Hide' : 'Details'}
                     </button>
                   </div>

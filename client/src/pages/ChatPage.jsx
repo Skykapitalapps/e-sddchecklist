@@ -18,7 +18,7 @@ function dayLabel(iso) {
 function initials(name) { return (name || '?').replace(/@.*/, '').slice(0, 2).toUpperCase(); }
 // Deterministic avatar colour per username
 function avatarColor(name) {
-  const colors = ['#1a3c5e', '#2a9d8f', '#e63946', '#8338ec', '#f4a261', '#3a86ff', '#06d6a0', '#d62828'];
+  const colors = ['#152238', '#2a9d8f', '#e63946', '#8338ec', '#f4a261', '#3a86ff', '#06d6a0', '#d62828'];
   let h = 0; for (let i = 0; i < (name || '').length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
   return colors[h % colors.length];
 }
@@ -76,7 +76,7 @@ export default function ChatPage({ user }) {
         {/* Header */}
         <div className="flex items-center justify-between mb-3 flex-shrink-0">
           <div>
-            <h1 className="text-2xl font-black text-[#1a3c5e]">Team Chat</h1>
+            <h1 className="text-2xl font-black text-[#152238]">Team Chat</h1>
             <p className="text-sm text-slate-500">Shared conversation — everyone on the platform</p>
           </div>
           <span className="text-xs text-slate-400">{messages.length} message{messages.length !== 1 ? 's' : ''}</span>
@@ -84,7 +84,7 @@ export default function ChatPage({ user }) {
 
         {/* Messages */}
         <div ref={bodyRef} onScroll={onScroll}
-          className="flex-1 min-h-0 overflow-y-auto bg-white rounded-2xl border border-amber-100 shadow-sm px-4 py-4 space-y-1">
+          className="flex-1 min-h-0 overflow-y-auto bg-white rounded-xl border border-[#ebdcc0] shadow-sm px-4 py-4 space-y-1">
           {!loaded ? (
             <div className="h-full flex items-center justify-center text-slate-400 text-sm">Loading…</div>
           ) : unavailable ? (
@@ -113,7 +113,7 @@ export default function ChatPage({ user }) {
                   )}
                   <div className={`max-w-[75%] ${mine ? 'items-end' : 'items-start'} flex flex-col`}>
                     {!mine && <span className="text-[10px] font-semibold text-slate-500 mb-0.5 px-1">{m.username.replace(/@.*/, '')}</span>}
-                    <div className={`px-3.5 py-2 rounded-2xl text-sm ${mine ? 'bg-[#1a3c5e] text-white rounded-br-sm' : 'bg-slate-50 border border-slate-100 text-slate-800 rounded-bl-sm'}`}>
+                    <div className={`px-3.5 py-2 rounded-xl text-sm ${mine ? 'bg-[#152238] text-white rounded-br-sm' : 'bg-slate-50 border border-slate-100 text-slate-800 rounded-bl-sm'}`}>
                       <span className="whitespace-pre-wrap break-words">{m.body}</span>
                     </div>
                     <span className="text-[9px] text-slate-400 mt-0.5 px-1">{fmtMsgTime(m.created_at)}</span>
@@ -130,9 +130,9 @@ export default function ChatPage({ user }) {
             <textarea value={text} onChange={e => setText(e.target.value)} rows={1}
               onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
               placeholder="Type a message…  (Enter to send, Shift+Enter for a new line)"
-              className="flex-1 resize-none px-4 py-3 border border-slate-200 rounded-2xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#1a3c5e] max-h-32" />
+              className="flex-1 resize-none px-4 py-3 border border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#152238] max-h-32" />
             <button onClick={send} disabled={sending || !text.trim()}
-              className="px-5 py-3 bg-[#1a3c5e] text-white text-sm font-bold rounded-2xl hover:bg-[#122d47] disabled:opacity-40 transition-colors">
+              className="px-5 py-3 bg-[#152238] text-white text-sm font-bold rounded-xl hover:bg-[#1d2e49] disabled:opacity-40 transition-colors">
               Send
             </button>
           </div>

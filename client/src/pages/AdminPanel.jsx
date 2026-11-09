@@ -74,7 +74,7 @@ const SECTOR_PRESETS = {
 
 const emptyWorkspace = {
   name: '', slug: '', sector: '', client_name: '',
-  primary_color: '#1a3c5e', logo_url: '',
+  primary_color: '#152238', logo_url: '',
   modules: Object.keys(MODULE_LABELS),
 };
 
@@ -118,7 +118,7 @@ export default function AdminPanel({ user }) {
   function startEdit(w) {
     setForm({
       name: w.name || '', slug: w.slug || '', sector: w.sector || '',
-      client_name: w.client_name || '', primary_color: w.primary_color || '#1a3c5e',
+      client_name: w.client_name || '', primary_color: w.primary_color || '#152238',
       logo_url: w.logo_url || '', modules: w.modules || [],
     });
     setEditing(w); setCreating(false);
@@ -182,7 +182,7 @@ export default function AdminPanel({ user }) {
     return (
       <Page>
         <PageHeader title="Admin panel" subtitle="Clients, modules and sector templates" />
-        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-5">
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-5">
           <p className="text-sm font-bold text-amber-800">One setup step left</p>
           <p className="text-sm text-amber-700 mt-1">
             Run <code className="font-mono bg-amber-100 px-1 rounded">scripts/add-workspaces.sql</code> in
@@ -228,7 +228,7 @@ export default function AdminPanel({ user }) {
         <div className="space-y-4 mt-4">
           <div className="flex justify-end">
             <button onClick={startCreate}
-              className="px-4 py-2 text-sm font-bold bg-[#1a3c5e] text-white rounded-xl hover:bg-[#122d47]">
+              className="px-4 py-2 text-sm font-bold bg-[#152238] text-white rounded-xl hover:bg-[#1d2e49]">
               + New client workspace
             </button>
           </div>
@@ -243,12 +243,12 @@ export default function AdminPanel({ user }) {
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap mb-1">
                         <span className="w-3 h-3 rounded-full flex-shrink-0"
-                          style={{ background: w.primary_color || '#1a3c5e' }} />
+                          style={{ background: w.primary_color || '#152238' }} />
                         <span className="font-mono text-[11px] text-gray-400">{w.slug}</span>
-                        {w.sector && <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-[#1a3c5e]/10 text-[#1a3c5e]">{w.sector}</span>}
+                        {w.sector && <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-[#152238]/10 text-[#152238]">{w.sector}</span>}
                         {w.is_active === false && <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-gray-200 text-gray-600">inactive</span>}
                       </div>
-                      <p className="text-[17px] font-bold text-[#1a3c5e] leading-snug">{w.name}</p>
+                      <p className="text-[17px] font-bold text-[#152238] leading-snug">{w.name}</p>
                       {w.client_name && <p className="text-sm text-gray-500 mt-0.5">{w.client_name}</p>}
                     </div>
                     <div className="text-right text-xs text-gray-500 flex-shrink-0 space-y-0.5">
@@ -272,7 +272,7 @@ export default function AdminPanel({ user }) {
 
                   <div className="mt-4 flex flex-wrap gap-2">
                     <button onClick={() => startEdit(w)}
-                      className="px-3 py-1.5 text-xs font-bold bg-[#1a3c5e] text-white rounded-lg hover:bg-[#122d47]">Configure</button>
+                      className="px-3 py-1.5 text-xs font-bold bg-[#152238] text-white rounded-lg hover:bg-[#1d2e49]">Configure</button>
                     <button onClick={() => toggleActive(w)}
                       className="px-3 py-1.5 text-xs font-bold text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50">
                       {w.is_active === false ? 'Reactivate' : 'Deactivate'}
@@ -302,7 +302,7 @@ export default function AdminPanel({ user }) {
               <div className="p-5">
                 <div className="flex items-center justify-between gap-3 flex-wrap">
                   <div>
-                    <p className="text-base font-bold text-[#1a3c5e]">{t.name}</p>
+                    <p className="text-base font-bold text-[#152238]">{t.name}</p>
                     <p className="text-xs text-gray-400 mt-0.5">
                       <span className="font-mono">{t.sector}</span>
                       {t.description ? ` · ${t.description}` : ''}
@@ -350,7 +350,7 @@ export default function AdminPanel({ user }) {
                     <tr key={u.username} className="hover:bg-amber-50/20">
                       <td className="px-4 py-2.5 text-sm text-gray-800">{u.username}</td>
                       <td className="px-4 py-2.5 text-xs text-gray-500">{u.role}</td>
-                      <td className="px-4 py-2.5 text-xs font-semibold text-[#1a3c5e]">{wsName(u.workspace_id)}</td>
+                      <td className="px-4 py-2.5 text-xs font-semibold text-[#152238]">{wsName(u.workspace_id)}</td>
                       <td className="px-4 py-2.5">
                         {u.username === user?.username ? (
                           <span className="text-xs text-gray-400">your own account</span>
@@ -376,10 +376,10 @@ export default function AdminPanel({ user }) {
       {(creating || editing) && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
           onClick={() => { setCreating(false); setEditing(null); }}>
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto"
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto"
             onClick={e => e.stopPropagation()}>
             <div className="px-6 pt-5 pb-4 border-b border-gray-100">
-              <p className="text-base font-black text-[#1a3c5e]">
+              <p className="text-base font-black text-[#152238]">
                 {editing ? `Configure ${editing.name}` : 'New client workspace'}
               </p>
               <p className="text-xs text-gray-400 mt-0.5">
@@ -426,7 +426,7 @@ export default function AdminPanel({ user }) {
                 <div className="grid grid-cols-2 gap-1.5">
                   {Object.entries(MODULE_LABELS).map(([k, label]) => (
                     <label key={k} className="flex items-center gap-2 px-3 py-1.5 text-sm text-gray-700 rounded-lg hover:bg-amber-50 cursor-pointer">
-                      <input type="checkbox" className="accent-[#1a3c5e]"
+                      <input type="checkbox" className="accent-[#152238]"
                         checked={(form.modules || []).includes(k)}
                         onChange={e => setForm(f => ({
                           ...f,
@@ -462,7 +462,7 @@ export default function AdminPanel({ user }) {
               <button onClick={() => { setCreating(false); setEditing(null); }}
                 className="px-4 py-2 text-sm font-semibold text-gray-600 border border-gray-200 rounded-xl hover:bg-gray-50">Cancel</button>
               <button onClick={saveWorkspace} disabled={saving}
-                className="px-4 py-2 text-sm font-bold bg-[#1a3c5e] text-white rounded-xl hover:bg-[#122d47] disabled:opacity-50">
+                className="px-4 py-2 text-sm font-bold bg-[#152238] text-white rounded-xl hover:bg-[#1d2e49] disabled:opacity-50">
                 {saving ? 'Saving…' : editing ? 'Save changes' : 'Create workspace'}
               </button>
             </div>

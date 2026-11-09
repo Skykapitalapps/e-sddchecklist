@@ -17,7 +17,7 @@ const COMPONENTS = [
   { name: 'Solar Panels',                             key: 'Solar panel installation, mounting structures and grid connection' },
 ];
 
-const COLORS = ['#1a3c5e','#e63946','#2a9d8f','#e9c46a','#f4a261','#264653','#8338ec','#3a86ff','#fb5607','#06d6a0'];
+const COLORS = ['#152238','#e63946','#2a9d8f','#e9c46a','#f4a261','#264653','#8338ec','#3a86ff','#fb5607','#06d6a0'];
 
 function pctBg(v) {
   if (v === null || v === undefined || v === '') return 'bg-slate-50 text-slate-300';
@@ -226,10 +226,10 @@ export default function ConstructionProgress() {
         {tab === 'dashboard' && (
           <div className="space-y-5">
             {/* Filter bar */}
-            <div className="bg-white rounded-2xl border border-amber-100 shadow-sm px-5 py-3.5 flex flex-wrap gap-3 items-center">
+            <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-sm px-5 py-3.5 flex flex-wrap gap-3 items-center">
               <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Filters</span>
               <select value={selProject} onChange={e => { setSelProject(e.target.value); setSelSubs([]); }}
-                className="px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1a3c5e] bg-white font-medium text-slate-700">
+                className="px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#152238] bg-white font-medium text-slate-700">
                 <option value="">All Projects</option>
                 {projectNames.map(p => <option key={p} value={p}>{p}</option>)}
               </select>
@@ -237,7 +237,7 @@ export default function ConstructionProgress() {
                 selected={selSubs} onChange={setSelSubs}
                 emptyText="No sub-sections for this project." />
               <select value={selPeriod} onChange={e => setSelPeriod(e.target.value)}
-                className="px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1a3c5e] bg-white font-medium text-slate-700">
+                className="px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#152238] bg-white font-medium text-slate-700">
                 <option value="">All Periods (latest)</option>
                 {periods.map(p => <option key={p} value={p}>{fmtPeriod(p)}</option>)}
               </select>
@@ -277,9 +277,9 @@ export default function ConstructionProgress() {
               }
 
               return (
-                <div key={project} className="bg-white rounded-2xl border border-amber-100 shadow-sm overflow-hidden">
+                <div key={project} className="bg-white rounded-xl border border-[#ebdcc0] shadow-sm overflow-hidden">
                   {/* Project header strip */}
-                  <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-gradient-to-r from-[#1a3c5e] to-[#28527a]">
+                  <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-gradient-to-r from-[#152238] to-[#28527a]">
                     <div className="flex items-center gap-3">
                       <span className="text-white font-black text-base tracking-wide">{project}</span>
                       <span className="text-xs text-blue-100/80 font-medium">{projSections.length} sections · {projSubSections.length} sub-sections</span>
@@ -364,7 +364,7 @@ export default function ConstructionProgress() {
             })}
 
             {!loading && dashData.length === 0 && (
-              <div className="text-center py-16 text-slate-400 bg-white rounded-2xl border border-amber-100">
+              <div className="text-center py-16 text-slate-400 bg-white rounded-xl border border-[#ebdcc0]">
                 No data for the selected filters. Use <strong>Enter Progress</strong> to add monthly data.
               </div>
             )}
@@ -429,7 +429,7 @@ export default function ConstructionProgress() {
                 });
                 return entry;
               });
-              const PROJ_COLORS = ['#1a3c5e','#2a9d8f','#e63946','#8338ec'];
+              const PROJ_COLORS = ['#152238','#2a9d8f','#e63946','#8338ec'];
               const headerColor = PROJ_COLORS[pi % PROJ_COLORS.length];
 
               return (
@@ -442,7 +442,7 @@ export default function ConstructionProgress() {
                   </div>
 
                   {/* Bar chart */}
-                  <div className="bg-white rounded-2xl border border-amber-100 shadow-sm p-5">
+                  <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-sm p-5">
                     <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-4">Overall Average Progress by Month</p>
                     <ResponsiveContainer width="100%" height={160}>
                       <BarChart data={projSummary} barSize={36}>
@@ -457,7 +457,7 @@ export default function ConstructionProgress() {
                   {/* How each section of this project has moved, month by
                       month. This is the question the monthly report answers:
                       which stretch of the road is advancing and which is not. */}
-                  <div className="bg-white rounded-2xl border border-amber-100 shadow-sm p-5">
+                  <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-sm p-5">
                     <div className="flex items-baseline justify-between gap-3 mb-4 flex-wrap">
                       <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Progress Trend per Section</p>
                       <p className="text-[11px] text-slate-400">
@@ -511,7 +511,7 @@ export default function ConstructionProgress() {
                   </div>
 
                   {/* Line chart per component */}
-                  <div className="bg-white rounded-2xl border border-amber-100 shadow-sm p-5">
+                  <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-sm p-5">
                     <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Progress Trend per Component</p>
                     <p className="text-[11px] text-slate-400 mb-4">
                       Average over the whole project scope: sections that have not started a component yet count as 0%, so a curve rises as work advances instead of dipping when a new section joins.
@@ -531,7 +531,7 @@ export default function ConstructionProgress() {
                   </div>
 
                   {/* Monthly snapshot table */}
-                  <div className="bg-white rounded-2xl border border-amber-100 shadow-sm overflow-hidden">
+                  <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-sm overflow-hidden">
                     <div className="px-5 py-3.5 border-b border-slate-100">
                       <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Monthly Snapshot — Average by Section</p>
                     </div>
@@ -572,19 +572,19 @@ export default function ConstructionProgress() {
         {/* ══════ ENTER PROGRESS ══════ */}
         {tab === 'enter' && (
           <div className="space-y-5">
-            <div className="bg-white rounded-2xl border border-amber-100 shadow-sm p-5">
+            <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-sm p-5">
               <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-4">Monthly Data Entry</p>
               <div className="flex flex-wrap gap-4 items-end">
                 <div>
                   <label className="block text-xs font-bold text-slate-500 mb-1">Reporting Period *</label>
                   <input type="month" value={epPeriod ? epPeriod.slice(0,7) : ''}
                     onChange={e => setEpPeriod(e.target.value ? e.target.value + '-01' : '')}
-                    className="px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1a3c5e]" />
+                    className="px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#152238]" />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-500 mb-1">Project</label>
                   <select value={epProject} onChange={e => setEpProject(e.target.value)}
-                    className="px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1a3c5e] bg-white">
+                    className="px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#152238] bg-white">
                     {projectNames.map(p => <option key={p} value={p}>{p}</option>)}
                   </select>
                 </div>
@@ -593,7 +593,7 @@ export default function ConstructionProgress() {
             </div>
 
             {epPeriod && (
-              <div className="bg-white rounded-2xl border border-amber-100 shadow-sm overflow-hidden">
+              <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-sm overflow-hidden">
                 <div className="overflow-x-auto">
                   <table className="min-w-full text-sm border-collapse">
                     <thead>
@@ -619,7 +619,7 @@ export default function ConstructionProgress() {
                                   value={pct === null || pct === undefined ? '' : pct}
                                   onChange={e => setEpGrid(g => ({...g, [k]: {...(g[k]||{}), pct: e.target.value === '' ? '' : Number(e.target.value)}}))}
                                   placeholder="—"
-                                  className={`w-14 text-center text-xs font-bold py-1.5 rounded-lg border focus:outline-none focus:ring-1 focus:ring-[#1a3c5e] ${pct !== '' && pct !== null && pct !== undefined ? pctBg(pct) + ' border-transparent' : 'border-slate-200 text-slate-400'}`}
+                                  className={`w-14 text-center text-xs font-bold py-1.5 rounded-lg border focus:outline-none focus:ring-1 focus:ring-[#152238] ${pct !== '' && pct !== null && pct !== undefined ? pctBg(pct) + ' border-transparent' : 'border-slate-200 text-slate-400'}`}
                                 />
                               </td>
                             );
@@ -631,7 +631,7 @@ export default function ConstructionProgress() {
                 </div>
                 <div className="px-5 py-4 border-t border-slate-100 flex items-center gap-4">
                   <button onClick={saveProgress} disabled={epSaving}
-                    className="px-6 py-2.5 bg-[#1a3c5e] text-white font-bold rounded-xl hover:bg-[#122d47] disabled:opacity-50 transition-colors">
+                    className="px-6 py-2.5 bg-[#152238] text-white font-bold rounded-xl hover:bg-[#1d2e49] disabled:opacity-50 transition-colors">
                     {epSaving ? 'Saving…' : '✓ Save Progress Report'}
                   </button>
                   {epMsg && <span className={`text-sm font-semibold ${epMsg.startsWith('✓') ? 'text-green-600' : 'text-red-600'}`}>{epMsg}</span>}
@@ -640,7 +640,7 @@ export default function ConstructionProgress() {
             )}
 
             {!epPeriod && (
-              <div className="text-center py-16 text-slate-400 bg-white rounded-2xl border border-amber-100">
+              <div className="text-center py-16 text-slate-400 bg-white rounded-xl border border-[#ebdcc0]">
                 Select a reporting period above to start entering data.
               </div>
             )}
@@ -650,7 +650,7 @@ export default function ConstructionProgress() {
         {/* ══════ SETTINGS ══════ */}
         {tab === 'settings' && (
           <div className="space-y-5">
-            <div className="bg-gradient-to-br from-[#1a3c5e] to-[#28527a] rounded-2xl p-5 text-white shadow-sm">
+            <div className="bg-gradient-to-br from-[#152238] to-[#28527a] rounded-xl p-5 text-white shadow-sm">
               <p className="text-[11px] font-bold uppercase tracking-widest opacity-70 mb-3">Ideas to make this more efficient</p>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 {[
@@ -669,38 +669,38 @@ export default function ConstructionProgress() {
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl border border-amber-100 shadow-sm p-5">
+            <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-sm p-5">
               <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-4">Add New Sub-Section</p>
               <div className="flex flex-wrap gap-3 items-end">
                 <div>
                   <label className="block text-xs font-bold text-slate-500 mb-1">Project</label>
                   <input value={newProject} onChange={e => setNewProject(e.target.value)} placeholder="LCCH"
-                    className="px-3 py-2 border border-slate-200 rounded-lg text-sm w-32 focus:outline-none focus:ring-2 focus:ring-[#1a3c5e]" />
+                    className="px-3 py-2 border border-slate-200 rounded-lg text-sm w-32 focus:outline-none focus:ring-2 focus:ring-[#152238]" />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-500 mb-1">Section</label>
                   <input value={newSection} onChange={e => setNewSection(e.target.value)} placeholder="SECTION 10"
-                    className="px-3 py-2 border border-slate-200 rounded-lg text-sm w-36 focus:outline-none focus:ring-2 focus:ring-[#1a3c5e]" />
+                    className="px-3 py-2 border border-slate-200 rounded-lg text-sm w-36 focus:outline-none focus:ring-2 focus:ring-[#152238]" />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-500 mb-1">Sub-Section</label>
                   <input value={newSubSection} onChange={e => setNewSubSection(e.target.value)} placeholder="10A"
-                    className="px-3 py-2 border border-slate-200 rounded-lg text-sm w-28 focus:outline-none focus:ring-2 focus:ring-[#1a3c5e]" />
+                    className="px-3 py-2 border border-slate-200 rounded-lg text-sm w-28 focus:outline-none focus:ring-2 focus:ring-[#152238]" />
                 </div>
                 <button onClick={addSubSection}
-                  className="px-4 py-2 bg-[#1a3c5e] text-white text-sm font-bold rounded-lg hover:bg-[#122d47] transition-colors">
+                  className="px-4 py-2 bg-[#152238] text-white text-sm font-bold rounded-lg hover:bg-[#1d2e49] transition-colors">
                   + Add
                 </button>
               </div>
               {settingMsg && <p className={`mt-3 text-sm font-semibold ${settingMsg.startsWith('✓') ? 'text-green-600' : 'text-red-600'}`}>{settingMsg}</p>}
             </div>
 
-            <div className="bg-white rounded-2xl border border-amber-100 shadow-sm p-5">
+            <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-sm p-5">
               <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-4">Current Structure</p>
               <div className="space-y-4">
                 {projectNames.map((proj, pi) => {
                   const subs = registrySubs(proj);
-                  const PROJ_COLORS = ['bg-[#1a3c5e]','bg-[#2a9d8f]','bg-[#e63946]','bg-[#8338ec]'];
+                  const PROJ_COLORS = ['bg-[#152238]','bg-[#2a9d8f]','bg-[#e63946]','bg-[#8338ec]'];
                   const color = PROJ_COLORS[pi % PROJ_COLORS.length];
                   return (
                     <div key={proj} className="border border-slate-100 rounded-xl overflow-hidden">

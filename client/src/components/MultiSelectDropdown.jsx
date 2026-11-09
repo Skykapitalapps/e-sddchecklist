@@ -43,7 +43,7 @@ export default function MultiSelectDropdown({
   return (
     <div className={`relative ${className}`}>
       <button type="button" onClick={() => setOpen(o => !o)}
-        className={`px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#1a3c5e] ${width} text-left flex items-center justify-between gap-2`}>
+        className={`px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#152238] ${width} text-left flex items-center justify-between gap-2`}>
         <span className={picked.length ? 'text-gray-800 font-medium' : 'text-gray-500'}>{summary}</span>
         <span className="text-gray-400 text-xs">▾</span>
       </button>
@@ -56,7 +56,7 @@ export default function MultiSelectDropdown({
               <div key={g.label ?? gi} className={gi > 0 ? 'mt-1 pt-1 border-t border-gray-100' : ''}>
                 {g.label && (
                   <div className="flex items-center justify-between px-3 pt-1.5 pb-1">
-                    <span className="text-[11px] font-bold text-[#1a3c5e] uppercase tracking-wider">{g.label}</span>
+                    <span className="text-[11px] font-bold text-[#152238] uppercase tracking-wider">{g.label}</span>
                     <button type="button"
                       onClick={() => {
                         const vals = g.options.map(o => o.value);
@@ -65,7 +65,7 @@ export default function MultiSelectDropdown({
                           ? selected.filter(v => !vals.map(asKey).includes(asKey(v)))
                           : [...selected, ...vals.filter(v => !isOn(v))]);
                       }}
-                      className="text-[10px] font-semibold text-gray-400 hover:text-[#1a3c5e]">
+                      className="text-[10px] font-semibold text-gray-400 hover:text-[#152238]">
                       {g.options.every(o => isOn(o.value)) ? 'none' : 'all'}
                     </button>
                   </div>
@@ -74,7 +74,7 @@ export default function MultiSelectDropdown({
                   <label key={asKey(o.value)}
                     className="flex items-center gap-2 px-3 py-1.5 text-sm text-gray-700 rounded-md hover:bg-amber-50 cursor-pointer">
                     <input type="checkbox" checked={isOn(o.value)} onChange={() => toggle(o.value)}
-                      className="accent-[#1a3c5e]" />
+                      className="accent-[#152238]" />
                     {o.label}
                   </label>
                 ))}

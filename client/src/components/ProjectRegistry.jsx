@@ -68,7 +68,7 @@ export default function ProjectRegistry({ user }) {
   }
 
   return (
-    <div className="bg-white rounded-2xl shadow-sm border border-amber-100 p-6">
+    <div className="bg-white rounded-xl shadow-sm border border-[#ebdcc0] p-6">
       <p className="text-xs font-bold text-gray-400 uppercase tracking-wider">Projects &amp; Sub-sections</p>
       <p className="text-sm text-gray-500 mt-1 mb-5">
         One list for the whole platform — the ESG check-list, grievances, construction progress
@@ -88,9 +88,9 @@ export default function ProjectRegistry({ user }) {
           <input value={newProject} onChange={e => setNewProject(e.target.value)}
             onKeyDown={e => e.key === 'Enter' && addProject()}
             placeholder="New project name (e.g. LCCH)"
-            className="px-3 py-2 text-sm border border-gray-200 rounded-lg flex-1 max-w-sm focus:outline-none focus:ring-2 focus:ring-[#1a3c5e]" />
+            className="px-3 py-2 text-sm border border-gray-200 rounded-lg flex-1 max-w-sm focus:outline-none focus:ring-2 focus:ring-[#152238]" />
           <button onClick={addProject} disabled={busy || !newProject.trim()}
-            className="px-4 py-2 text-sm font-bold bg-[#1a3c5e] text-white rounded-lg hover:bg-[#122d47] disabled:opacity-50">
+            className="px-4 py-2 text-sm font-bold bg-[#152238] text-white rounded-lg hover:bg-[#1d2e49] disabled:opacity-50">
             + Add project
           </button>
         </div>
@@ -102,7 +102,7 @@ export default function ProjectRegistry({ user }) {
       <div className="space-y-3">
         {projects.map(p => (
           <div key={p.id} className="border border-gray-100 rounded-xl overflow-hidden">
-            <div className="px-4 py-2.5 bg-[#1a3c5e] flex items-center justify-between">
+            <div className="px-4 py-2.5 bg-[#152238] flex items-center justify-between">
               <span className="text-white text-sm font-bold">{p.name}</span>
               <div className="flex items-center gap-2">
                 <span className="text-white/60 text-xs">
@@ -130,7 +130,7 @@ export default function ProjectRegistry({ user }) {
                     {isAdmin && (
                       <>
                         <button onClick={() => renameSub(s)} title="Rename"
-                          className="text-slate-400 hover:text-[#1a3c5e]">✎</button>
+                          className="text-slate-400 hover:text-[#152238]">✎</button>
                         <button onClick={() => removeSub(s)} title="Remove"
                           className="text-slate-400 hover:text-red-600">×</button>
                       </>
@@ -143,9 +143,9 @@ export default function ProjectRegistry({ user }) {
                   <input value={newSub[p.id] || ''} onChange={e => setNewSub(s => ({ ...s, [p.id]: e.target.value }))}
                     onKeyDown={e => e.key === 'Enter' && addSub(p.id)}
                     placeholder="New sub-section (e.g. Section 3a)"
-                    className="px-3 py-1.5 text-xs border border-gray-200 rounded-lg flex-1 max-w-xs focus:outline-none focus:ring-2 focus:ring-[#1a3c5e]" />
+                    className="px-3 py-1.5 text-xs border border-gray-200 rounded-lg flex-1 max-w-xs focus:outline-none focus:ring-2 focus:ring-[#152238]" />
                   <button onClick={() => addSub(p.id)} disabled={busy || !(newSub[p.id] || '').trim()}
-                    className="px-3 py-1.5 text-xs font-semibold text-[#1a3c5e] border border-[#1a3c5e]/30 rounded-lg hover:bg-[#1a3c5e]/5 disabled:opacity-50">
+                    className="px-3 py-1.5 text-xs font-semibold text-[#152238] border border-[#152238]/30 rounded-lg hover:bg-[#152238]/5 disabled:opacity-50">
                     + Sub-section
                   </button>
                 </div>

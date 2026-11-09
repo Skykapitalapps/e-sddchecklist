@@ -313,7 +313,7 @@ export default function MapPage({ user }) {
         new maplibregl.Popup({ offset: 8, closeButton: true })
           .setLngLat(e.lngLat)
           .setHTML(`<div style="font-family:system-ui;font-size:12px;min-width:160px">
-              <div style="font-weight:700;color:#1a3c5e;margin-bottom:3px">${esc(p.name)}</div>
+              <div style="font-weight:700;color:#152238;margin-bottom:3px">${esc(p.name)}</div>
               <div style="font-size:11px">${pctTxt}</div>
             </div>`)
           .addTo(map);
@@ -337,7 +337,7 @@ export default function MapPage({ user }) {
         new maplibregl.Popup({ offset: 8, closeButton: true })
           .setLngLat(e.lngLat)
           .setHTML(`<div style="font-family:system-ui;font-size:12px;min-width:150px">
-              <div style="font-weight:700;color:#1a3c5e">${esc(p.name)}</div>
+              <div style="font-weight:700;color:#152238">${esc(p.name)}</div>
               <div style="font-size:11px;color:${esc(p.color)};font-weight:600">${esc(p.category)}</div>
               ${p.notes ? `<div style="font-size:11px;color:#555;margin-top:3px">${esc(p.notes)}</div>` : ''}
             </div>`)
@@ -356,7 +356,7 @@ export default function MapPage({ user }) {
       map.addLayer({
         id: 'draft-points', type: 'circle', source: 'draft',
         filter: ['==', ['geometry-type'], 'Point'],
-        paint: { 'circle-radius': 5, 'circle-color': '#ffffff', 'circle-stroke-color': '#1a3c5e', 'circle-stroke-width': 2 },
+        paint: { 'circle-radius': 5, 'circle-color': '#ffffff', 'circle-stroke-color': '#152238', 'circle-stroke-width': 2 },
       });
       setMapReady(true);
     });
@@ -438,14 +438,14 @@ export default function MapPage({ user }) {
       el.style.cssText = 'display:flex;flex-direction:column;align-items:center;cursor:pointer;';
       // Facilities = square marker, extraction sites = teardrop pin (so they read differently)
       const shape = f.type === 'facility'
-        ? `<div style="width:16px;height:16px;border-radius:3px;background:${esc(color)};border:2px solid #1a3c5e;box-shadow:0 2px 4px rgba(0,0,0,.4)"></div>`
-        : `<div style="width:18px;height:18px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:${esc(color)};border:2px solid #1a3c5e;box-shadow:0 2px 4px rgba(0,0,0,.4)"></div>`;
+        ? `<div style="width:16px;height:16px;border-radius:3px;background:${esc(color)};border:2px solid #152238;box-shadow:0 2px 4px rgba(0,0,0,.4)"></div>`
+        : `<div style="width:18px;height:18px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:${esc(color)};border:2px solid #152238;box-shadow:0 2px 4px rgba(0,0,0,.4)"></div>`;
       el.innerHTML = `
         ${shape}
         <span style="margin-top:3px;font-size:10px;font-weight:700;color:#fff;background:rgba(26,60,94,.85);padding:1px 5px;border-radius:4px;white-space:nowrap">${esc(f.name)}</span>`;
       const popup = new maplibregl.Popup({ offset: 24, closeButton: true }).setHTML(
         `<div style="font-family:system-ui;font-size:12px;min-width:140px">
-           <div style="font-weight:700;color:#1a3c5e;margin-bottom:2px">${esc(f.name)}</div>
+           <div style="font-weight:700;color:#152238;margin-bottom:2px">${esc(f.name)}</div>
            ${f.category ? `<div style="color:#e63946;font-weight:600;font-size:11px">${esc(f.category)}</div>` : ''}
            ${f.notes ? `<div style="color:#555;margin-top:4px">${esc(f.notes)}</div>` : ''}
            <div style="color:#999;margin-top:4px;font-size:10px">${f.coordinates[1].toFixed(5)}, ${f.coordinates[0].toFixed(5)}</div>
@@ -743,17 +743,17 @@ export default function MapPage({ user }) {
   return (
     <div className="h-[calc(100vh-64px)] flex flex-col bg-[#fff9ec]">
       {/* ── Tab bar ── */}
-      <div className="flex items-center gap-1 px-4 py-2 bg-white border-b border-amber-100 flex-shrink-0">
+      <div className="flex items-center gap-1 px-4 py-2 bg-white border-b border-[#ebdcc0] flex-shrink-0">
         <button onClick={() => setView('map')}
-          className={`px-4 py-1.5 text-sm font-bold rounded-lg ${view === 'map' ? 'bg-[#1a3c5e] text-white' : 'text-slate-500 hover:bg-slate-50'}`}>
+          className={`px-4 py-1.5 text-sm font-bold rounded-lg ${view === 'map' ? 'bg-[#152238] text-white' : 'text-slate-500 hover:bg-slate-50'}`}>
           🗺️ Map
         </button>
         <button onClick={() => setView('table')}
-          className={`px-4 py-1.5 text-sm font-bold rounded-lg ${view === 'table' ? 'bg-[#1a3c5e] text-white' : 'text-slate-500 hover:bg-slate-50'}`}>
+          className={`px-4 py-1.5 text-sm font-bold rounded-lg ${view === 'table' ? 'bg-[#152238] text-white' : 'text-slate-500 hover:bg-slate-50'}`}>
           📋 Extraction Sites{extractionRows.length ? ` (${extractionRows.length})` : ''}
         </button>
         <button onClick={() => setView('facilities')}
-          className={`px-4 py-1.5 text-sm font-bold rounded-lg ${view === 'facilities' ? 'bg-[#1a3c5e] text-white' : 'text-slate-500 hover:bg-slate-50'}`}>
+          className={`px-4 py-1.5 text-sm font-bold rounded-lg ${view === 'facilities' ? 'bg-[#152238] text-white' : 'text-slate-500 hover:bg-slate-50'}`}>
           🏗️ Facilities{facilityRows.length ? ` (${facilityRows.length})` : ''}
         </button>
       </div>
@@ -761,7 +761,7 @@ export default function MapPage({ user }) {
       {/* ── Facilities table view ── */}
       <div className={`flex-1 overflow-auto p-6 ${view === 'facilities' ? 'block' : 'hidden'}`}>
         <div className="max-w-5xl mx-auto">
-          <h2 className="text-xl font-black text-[#1a3c5e] mb-1">Facilities</h2>
+          <h2 className="text-xl font-black text-[#152238] mb-1">Facilities</h2>
           <p className="text-sm text-slate-500 mb-3">{facilityRows.length} facilit{facilityRows.length !== 1 ? 'ies' : 'y'} · 📍 locate · ✕ delete</p>
           <div className="flex flex-wrap gap-3 mb-4 text-xs text-slate-600">
             {FACILITY_TYPES.map(t => (
@@ -769,11 +769,11 @@ export default function MapPage({ user }) {
             ))}
           </div>
           {facilityRows.length === 0 ? (
-            <div className="bg-white border border-amber-100 rounded-2xl p-10 text-center text-slate-400">
+            <div className="bg-white border border-[#ebdcc0] rounded-xl p-10 text-center text-slate-400">
               No facilities yet. On the Map tab use <b>🏗️ Facility pin</b> or <b>▱ Facility area</b>.
             </div>
           ) : (
-            <div className="bg-white border border-amber-100 rounded-2xl overflow-hidden shadow-sm">
+            <div className="bg-white border border-[#ebdcc0] rounded-xl overflow-hidden shadow-sm">
               <table className="min-w-full text-sm">
                 <thead>
                   <tr className="bg-slate-50 border-b border-slate-200 text-left">
@@ -795,7 +795,7 @@ export default function MapPage({ user }) {
                       <td className="px-4 py-3 text-slate-400 text-xs whitespace-nowrap">{fmtDate(f.created_at)}</td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <button onClick={() => { setView('map'); setTimeout(() => flyTo(f), 100); }}
-                          className="px-2 py-1 text-xs font-semibold text-[#1a3c5e] hover:bg-blue-50 rounded mr-1" title="Locate on map">📍</button>
+                          className="px-2 py-1 text-xs font-semibold text-[#152238] hover:bg-blue-50 rounded mr-1" title="Locate on map">📍</button>
                         {canEdit && (
                           <button onClick={() => deleteFeature(f)}
                             className="px-2 py-1 text-xs font-semibold text-red-500 hover:bg-red-50 rounded" title="Delete">✕</button>
@@ -813,7 +813,7 @@ export default function MapPage({ user }) {
       {/* ── Extraction table view ── */}
       <div className={`flex-1 overflow-auto p-6 ${view === 'table' ? 'block' : 'hidden'}`}>
         <div className="max-w-5xl mx-auto">
-          <h2 className="text-xl font-black text-[#1a3c5e] mb-1">Extraction Sites</h2>
+          <h2 className="text-xl font-black text-[#152238] mb-1">Extraction Sites</h2>
           <p className="text-sm text-slate-500 mb-3">{extractionRows.length} site{extractionRows.length !== 1 ? 's' : ''} · click 📍 to locate on the map, ✕ to delete</p>
           <div className="flex flex-wrap gap-3 mb-4 text-xs text-slate-600">
             {CATEGORIES.map(c => (
@@ -823,11 +823,11 @@ export default function MapPage({ user }) {
             ))}
           </div>
           {extractionRows.length === 0 ? (
-            <div className="bg-white border border-amber-100 rounded-2xl p-10 text-center text-slate-400">
+            <div className="bg-white border border-[#ebdcc0] rounded-xl p-10 text-center text-slate-400">
               No extraction sites yet. Switch to the Map tab, click <b>📍 Extraction</b>, and place one.
             </div>
           ) : (
-            <div className="bg-white border border-amber-100 rounded-2xl overflow-hidden shadow-sm">
+            <div className="bg-white border border-[#ebdcc0] rounded-xl overflow-hidden shadow-sm">
               <table className="min-w-full text-sm">
                 <thead>
                   <tr className="bg-slate-50 border-b border-slate-200 text-left">
@@ -853,11 +853,11 @@ export default function MapPage({ user }) {
                       <td className="px-4 py-3 text-slate-400 text-xs whitespace-nowrap">{fmtDate(f.created_at)}</td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <button onClick={() => setCommentTarget(f)}
-                          className="px-2.5 py-1 text-xs font-semibold text-[#1a3c5e] bg-blue-50 hover:bg-blue-100 rounded-lg">💬 Comments</button>
+                          className="px-2.5 py-1 text-xs font-semibold text-[#152238] bg-blue-50 hover:bg-blue-100 rounded-lg">💬 Comments</button>
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <button onClick={() => { setView('map'); setTimeout(() => flyTo(f), 100); }}
-                          className="px-2 py-1 text-xs font-semibold text-[#1a3c5e] hover:bg-blue-50 rounded mr-1" title="Locate on map">📍</button>
+                          className="px-2 py-1 text-xs font-semibold text-[#152238] hover:bg-blue-50 rounded mr-1" title="Locate on map">📍</button>
                         {canEdit && (
                           <button onClick={() => deleteFeature(f)}
                             className="px-2 py-1 text-xs font-semibold text-red-500 hover:bg-red-50 rounded" title="Delete">✕</button>
@@ -875,7 +875,7 @@ export default function MapPage({ user }) {
       {/* ── Comments modal ── */}
       {commentTarget && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setCommentTarget(null)}>
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-5" onClick={e => e.stopPropagation()}>
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-md p-5" onClick={e => e.stopPropagation()}>
             <div className="flex items-start justify-between mb-1">
               <div>
                 <h3 className="text-base font-bold text-slate-900">{commentTarget.name}</h3>
@@ -892,9 +892,9 @@ export default function MapPage({ user }) {
       {/* ── Map view (kept mounted; hidden when on table so MapLibre persists) ── */}
       <div className={`flex-1 min-h-0 ${view === 'map' ? 'flex' : 'hidden'}`}>
       {/* ── Sidebar ── */}
-      <div className="w-80 flex-shrink-0 bg-white border-r border-amber-100 flex flex-col overflow-hidden">
+      <div className="w-80 flex-shrink-0 bg-white border-r border-[#ebdcc0] flex flex-col overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-100">
-          <h1 className="text-lg font-black text-[#1a3c5e]">3D Site Map</h1>
+          <h1 className="text-lg font-black text-[#152238]">3D Site Map</h1>
           <p className="text-xs text-slate-400 mt-0.5">Roads & extraction sites · tilt with right-drag</p>
         </div>
 
@@ -903,7 +903,7 @@ export default function MapPage({ user }) {
           <div>
             <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Active project</label>
             <select value={selProject} onChange={e => setSelProject(e.target.value)}
-              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#1a3c5e]">
+              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#152238]">
               {projects.map(p => <option key={p} value={p}>{p}</option>)}
             </select>
             <div className="flex items-center gap-1.5 mt-1.5">
@@ -915,15 +915,15 @@ export default function MapPage({ user }) {
                 <input autoFocus value={newProjName} onChange={e => setNewProjName(e.target.value)}
                   onKeyDown={e => { if (e.key === 'Enter') addProject(); if (e.key === 'Escape') { setAddingProject(false); setNewProjName(''); } }}
                   placeholder="e.g. Trans-Sahara"
-                  className="flex-1 px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-[#1a3c5e]" />
+                  className="flex-1 px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-[#152238]" />
                 <button onClick={addProject} disabled={!newProjName.trim()}
-                  className="px-2.5 py-1.5 text-xs font-bold bg-[#1a3c5e] text-white rounded-lg disabled:opacity-40">Add</button>
+                  className="px-2.5 py-1.5 text-xs font-bold bg-[#152238] text-white rounded-lg disabled:opacity-40">Add</button>
                 <button onClick={() => { setAddingProject(false); setNewProjName(''); }}
                   className="px-2 py-1.5 text-xs font-semibold border border-slate-200 rounded-lg">✕</button>
               </div>
             ) : (
               <button onClick={() => setAddingProject(true)}
-                className="mt-2 text-xs font-semibold text-[#1a3c5e] hover:underline">+ New project</button>
+                className="mt-2 text-xs font-semibold text-[#152238] hover:underline">+ New project</button>
             ))}
           </div>
 
@@ -935,7 +935,7 @@ export default function MapPage({ user }) {
                 <div className="space-y-2">
                   <div className="grid grid-cols-2 gap-2">
                     <button onClick={() => startMode('road')}
-                      className="px-3 py-2 text-xs font-bold bg-[#1a3c5e] text-white rounded-lg hover:bg-[#122d47] transition-colors">
+                      className="px-3 py-2 text-xs font-bold bg-[#152238] text-white rounded-lg hover:bg-[#1d2e49] transition-colors">
                       ✏️ Draw Road
                     </button>
                     <button onClick={() => startMode('extraction')}
@@ -990,7 +990,7 @@ export default function MapPage({ user }) {
                       className="flex-1 px-2 py-1.5 text-xs font-semibold border border-slate-200 rounded-lg disabled:opacity-40">↶ Undo</button>
                     <button onClick={cancelDraft} className="flex-1 px-2 py-1.5 text-xs font-semibold border border-slate-200 rounded-lg">Cancel</button>
                     <button onClick={saveRoad} disabled={saving || draftRoad.length < 2}
-                      className="flex-1 px-2 py-1.5 text-xs font-bold bg-[#1a3c5e] text-white rounded-lg disabled:opacity-40">Save</button>
+                      className="flex-1 px-2 py-1.5 text-xs font-bold bg-[#152238] text-white rounded-lg disabled:opacity-40">Save</button>
                   </div>
                 </div>
               )}
@@ -1137,11 +1137,11 @@ export default function MapPage({ user }) {
               <p className="text-[10px] text-slate-500 mb-1">Colour roads by</p>
               <div className="flex gap-1">
                 <button onClick={() => setColorMode('section')}
-                  className={`flex-1 px-2 py-1 text-[10px] font-bold rounded-lg border ${colorMode === 'section' ? 'bg-[#1a3c5e] text-white border-[#1a3c5e]' : 'bg-white text-slate-500 border-slate-200'}`}>
+                  className={`flex-1 px-2 py-1 text-[10px] font-bold rounded-lg border ${colorMode === 'section' ? 'bg-[#152238] text-white border-[#152238]' : 'bg-white text-slate-500 border-slate-200'}`}>
                   Section
                 </button>
                 <button onClick={() => setColorMode('progress')}
-                  className={`flex-1 px-2 py-1 text-[10px] font-bold rounded-lg border ${colorMode === 'progress' ? 'bg-[#1a3c5e] text-white border-[#1a3c5e]' : 'bg-white text-slate-500 border-slate-200'}`}>
+                  className={`flex-1 px-2 py-1 text-[10px] font-bold rounded-lg border ${colorMode === 'progress' ? 'bg-[#152238] text-white border-[#152238]' : 'bg-white text-slate-500 border-slate-200'}`}>
                   Construction %
                 </button>
               </div>
@@ -1219,7 +1219,7 @@ export default function MapPage({ user }) {
       <div className="flex-1 relative">
         <div ref={containerRef} className="absolute inset-0" />
         {mode !== 'view' && (
-          <div className="absolute top-3 left-1/2 -translate-x-1/2 bg-[#1a3c5e] text-white text-xs font-bold px-4 py-2 rounded-full shadow-lg z-10">
+          <div className="absolute top-3 left-1/2 -translate-x-1/2 bg-[#152238] text-white text-xs font-bold px-4 py-2 rounded-full shadow-lg z-10">
             {mode === 'road' ? '✏️ Drawing road — click to add points'
               : mode === 'farea' ? `▱ Outlining ${facilityType} — click to add corners`
               : mode === 'facility' ? `🏗️ Click to place ${facilityType}`

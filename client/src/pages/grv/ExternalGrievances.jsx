@@ -125,7 +125,7 @@ function GrievanceForms({ grievance, canAttach, canRemove, only, onChange, compa
           <div key={kind.type} className={`rounded-xl border ${mine.length ? 'border-gray-200 bg-white' : 'border-dashed border-gray-300 bg-gray-50/60'} px-4 py-3`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0">
-                <p className="text-sm font-bold text-[#1a3c5e]">
+                <p className="text-sm font-bold text-[#152238]">
                   {kind.label}
                   {mine.length > 0
                     ? <span className="ml-2 px-1.5 py-0.5 rounded text-[10px] font-bold bg-green-100 text-green-700">uploaded</span>
@@ -134,7 +134,7 @@ function GrievanceForms({ grievance, canAttach, canRemove, only, onChange, compa
                 {!compact && <p className="text-[11px] text-gray-400 mt-0.5">{kind.hint}</p>}
               </div>
               {canAttach && (
-                <label className="px-3 py-1.5 text-xs font-bold text-white bg-[#1a3c5e] rounded-lg hover:bg-[#122d47] cursor-pointer whitespace-nowrap">
+                <label className="px-3 py-1.5 text-xs font-bold text-white bg-[#152238] rounded-lg hover:bg-[#1d2e49] cursor-pointer whitespace-nowrap">
                   {busy === kind.type ? 'Uploading…' : mine.length ? 'Add another' : 'Upload'}
                   <input type="file" accept={ACCEPT} className="hidden" disabled={!!busy}
                     onChange={e => { upload(kind.type, e.target.files?.[0]); e.target.value = ''; }} />
@@ -145,7 +145,7 @@ function GrievanceForms({ grievance, canAttach, canRemove, only, onChange, compa
             {files === null && <p className="text-xs text-gray-400 mt-2">Loading…</p>}
             {mine.map(f => (
               <div key={f.id} className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                <button onClick={() => open(f)} className="font-semibold text-[#1a3c5e] hover:underline truncate max-w-[280px]">
+                <button onClick={() => open(f)} className="font-semibold text-[#152238] hover:underline truncate max-w-[280px]">
                   📄 {f.filename}
                 </button>
                 <span className="text-gray-400">
@@ -616,7 +616,7 @@ export default function ExternalGrievances({ user }) {
                 <text x="28" y="46" textAnchor="middle" fill="#CC0000" fontFamily="Arial Black, sans-serif" fontWeight="900" fontSize="34">H</text>
               </svg>
               <div>
-                <h1 className="text-xl font-black text-[#1a3c5e]">Grievance Tracker</h1>
+                <h1 className="text-xl font-black text-[#152238]">Grievance Tracker</h1>
                 <p className="text-xs text-gray-400">{isAuditor ? `Audit view — ${auditScopeName || 'loading…'}` : 'All Projects — 2025 & 2026'}</p>
               </div>
             </div>
@@ -625,7 +625,7 @@ export default function ExternalGrievances({ user }) {
             <div className="flex flex-wrap gap-2 flex-1">
               {showScopeFilters && (
                 <select value={filters.project_id} onChange={e => setFilters(f=>({...f, project_id: e.target.value, sub_section_ids: []}))}
-                  className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#1a3c5e] min-w-[140px]">
+                  className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#152238] min-w-[140px]">
                   <option value="">Project — All</option>
                   {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
@@ -637,24 +637,24 @@ export default function ExternalGrievances({ user }) {
                   emptyText={`No sub-sections${filters.project_id ? ' for this project' : ''}.`} />
               )}
               {isAuditor && auditScopeName && (
-                <span className="px-3 py-2 text-sm font-bold text-[#1a3c5e] bg-amber-50 border border-amber-200 rounded-lg">
+                <span className="px-3 py-2 text-sm font-bold text-[#152238] bg-amber-50 border border-amber-200 rounded-lg">
                   🔒 {auditScopeName}
                 </span>
               )}
               <select value={filters.escalation_level} onChange={e => setFilters(f=>({...f, escalation_level: e.target.value}))}
-                className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#1a3c5e] min-w-[160px]">
+                className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#152238] min-w-[160px]">
                 <option value="">Escalation — All</option>
                 {escalationLevels.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}
               </select>
               <select value={filters.nature_of_grievance} onChange={e => setFilters(f=>({...f, nature_of_grievance: e.target.value}))}
-                className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#1a3c5e] min-w-[160px]">
+                className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#152238] min-w-[160px]">
                 <option value="">Nature — All</option>
                 {natureOptions.map(n => <option key={n} value={n}>{n.replace(/_/g,' ')}</option>)}
               </select>
               <input type="date" value={filters.from} onChange={e => setFilters(f=>({...f, from: e.target.value}))}
-                className="px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1a3c5e]" />
+                className="px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#152238]" />
               <input type="date" value={filters.to} onChange={e => setFilters(f=>({...f, to: e.target.value}))}
-                className="px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1a3c5e]" />
+                className="px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#152238]" />
               {hasActiveFilters && (
                 <button onClick={() => setFilters({project_id:'',sub_section_ids:[],escalation_level:'',from:'',to:'',risk_significance:'',nature_of_grievance:''})}
                   className="px-3 py-2 text-xs font-semibold text-red-600 border border-red-200 rounded-lg hover:bg-red-50 transition-colors">
@@ -669,11 +669,11 @@ export default function ExternalGrievances({ user }) {
                 Export CSV
               </button>
               <button onClick={openReport}
-                className="px-3 py-2 text-xs font-bold text-white bg-[#1a3c5e] rounded-lg hover:bg-[#122d47] transition-colors">
+                className="px-3 py-2 text-xs font-bold text-white bg-[#152238] rounded-lg hover:bg-[#1d2e49] transition-colors">
                 Report — PDF / Excel
               </button>
               {!isAuditor && (
-                <button onClick={() => navigate('/grv/submit')} className="px-3 py-2 text-xs font-semibold bg-[#1a3c5e] text-white rounded-lg hover:bg-[#122d47] transition-colors">
+                <button onClick={() => navigate('/grv/submit')} className="px-3 py-2 text-xs font-semibold bg-[#152238] text-white rounded-lg hover:bg-[#1d2e49] transition-colors">
                   + New
                 </button>
               )}
@@ -885,7 +885,7 @@ export default function ExternalGrievances({ user }) {
         {/* ══════ ESG ACTIVITIES ══════ */}
         {tab === 'activities' && (
           <div>
-            <div className="bg-white rounded-2xl border border-amber-100 shadow-sm overflow-hidden">
+            <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-sm overflow-hidden">
               <div className="px-5 py-3 border-b border-gray-100 flex items-center justify-between">
                 <div>
                   <span className="text-sm font-semibold text-gray-700">{activities.length} activit{activities.length !== 1 ? 'ies' : 'y'}</span>
@@ -893,7 +893,7 @@ export default function ExternalGrievances({ user }) {
                 </div>
                 {isAdmin && (
                   <button onClick={() => { setActForm(emptyActivity); setActError(''); setActivityModal(true); }}
-                    className="px-3 py-2 text-xs font-semibold bg-[#1a3c5e] text-white rounded-lg hover:bg-[#122d47] transition-colors">
+                    className="px-3 py-2 text-xs font-semibold bg-[#152238] text-white rounded-lg hover:bg-[#1d2e49] transition-colors">
                     + Record Activity
                   </button>
                 )}
@@ -951,7 +951,7 @@ export default function ExternalGrievances({ user }) {
             <div className="mb-3 flex gap-2 items-center">
               <input type="text" placeholder="Search reference, community, description..." value={search}
                 onChange={e => setSearch(e.target.value)}
-                className="flex-1 px-4 py-2.5 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1a3c5e] bg-white shadow-sm" />
+                className="flex-1 px-4 py-2.5 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#152238] bg-white shadow-sm" />
               {lateOnly && (
                 <button onClick={() => setLateOnly(false)}
                   className="px-3 py-2 text-xs font-bold text-red-700 bg-red-50 border border-red-200 rounded-xl hover:bg-red-100 transition-colors whitespace-nowrap">
@@ -960,7 +960,7 @@ export default function ExternalGrievances({ user }) {
               )}
             </div>
 
-            <div className="bg-white rounded-2xl border border-amber-100 shadow-sm overflow-hidden">
+            <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-sm overflow-hidden">
               <div className="px-5 py-3 border-b border-gray-100 flex items-center justify-between">
                 <span className="text-sm font-semibold text-gray-700">{displayed.length} record{displayed.length !== 1 ? 's' : ''}</span>
                 {tab === 'open' && <span className="text-xs text-gray-400">Click "Close" on any row to resolve a grievance</span>}
@@ -979,7 +979,7 @@ export default function ExternalGrievances({ user }) {
                     {!loading && displayed.length === 0 && <tr><td colSpan={9} className="px-4 py-10 text-center text-gray-400 text-sm">No grievances found.</td></tr>}
                     {displayed.map(g => (
                       <tr key={g.id} className="hover:bg-amber-50/20 transition-colors group">
-                        <td className="px-4 py-3 font-mono text-xs font-bold text-[#1a3c5e] whitespace-nowrap">{g.reference_no}</td>
+                        <td className="px-4 py-3 font-mono text-xs font-bold text-[#152238] whitespace-nowrap">{g.reference_no}</td>
                         <td className="px-4 py-3 text-xs text-gray-500 whitespace-nowrap">{g.date_of_receipt || '—'}</td>
                         <td className="px-4 py-3 text-xs font-medium text-gray-700 whitespace-nowrap">{g.project_name || '—'}</td>
                         <td className="px-4 py-3 text-xs text-gray-500 whitespace-nowrap">{g.community_name || '—'}</td>
@@ -1050,9 +1050,9 @@ export default function ExternalGrievances({ user }) {
       {/* ── PDF REPORT ── */}
       {reportOpen && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setReportOpen(false)}>
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg" onClick={e => e.stopPropagation()}>
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg" onClick={e => e.stopPropagation()}>
             <div className="px-6 pt-5 pb-4 border-b border-gray-100">
-              <p className="text-base font-black text-[#1a3c5e]">Grievance report</p>
+              <p className="text-base font-black text-[#152238]">Grievance report</p>
               <p className="text-xs text-gray-400 mt-0.5">
                 The dashboard figures plus the full open and closed lists — as a PDF to send out,
                 or as an Excel workbook to filter and pivot.
@@ -1098,7 +1098,7 @@ export default function ExternalGrievances({ user }) {
                 {reportBusy === 'excel' ? 'Building…' : 'Download Excel'}
               </button>
               <button onClick={() => makeReport('pdf')} disabled={!!reportBusy}
-                className="px-4 py-2 text-sm font-bold bg-[#1a3c5e] text-white rounded-xl hover:bg-[#122d47] disabled:opacity-50">
+                className="px-4 py-2 text-sm font-bold bg-[#152238] text-white rounded-xl hover:bg-[#1d2e49] disabled:opacity-50">
                 {reportBusy === 'pdf' ? 'Building…' : 'Download PDF'}
               </button>
             </div>
@@ -1109,9 +1109,9 @@ export default function ExternalGrievances({ user }) {
       {/* ── RECORD ACTIVITY MODAL ── */}
       {activityModal && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setActivityModal(false)}>
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
             <div className="px-6 pt-5 pb-4 border-b border-gray-100">
-              <p className="text-base font-black text-[#1a3c5e]">Record an ESG Activity</p>
+              <p className="text-base font-black text-[#152238]">Record an ESG Activity</p>
               <p className="text-xs text-gray-400 mt-0.5">Something done for the community (meeting, training, donation, consultation...)</p>
             </div>
             <div className="px-6 py-5 space-y-4">
@@ -1120,13 +1120,13 @@ export default function ExternalGrievances({ user }) {
                   <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1.5">Date <span className="text-red-500">*</span></label>
                   <input type="date" value={actForm.activity_date}
                     onChange={e => { setActForm(f => ({...f, activity_date: e.target.value})); setActError(''); }}
-                    className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1a3c5e]" />
+                    className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#152238]" />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1.5">Community</label>
                   <input type="text" value={actForm.community_name} placeholder="e.g. Kpone village"
                     onChange={e => setActForm(f => ({...f, community_name: e.target.value}))}
-                    className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1a3c5e]" />
+                    className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#152238]" />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3">
@@ -1134,7 +1134,7 @@ export default function ExternalGrievances({ user }) {
                   <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1.5">Project</label>
                   <select value={actForm.project_id}
                     onChange={e => setActForm(f => ({...f, project_id: e.target.value, sub_section_id: ''}))}
-                    className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-[#1a3c5e]">
+                    className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-[#152238]">
                     <option value="">— None —</option>
                     {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                   </select>
@@ -1143,7 +1143,7 @@ export default function ExternalGrievances({ user }) {
                   <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1.5">Sub Section</label>
                   <select value={actForm.sub_section_id}
                     onChange={e => setActForm(f => ({...f, sub_section_id: e.target.value}))}
-                    className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-[#1a3c5e]">
+                    className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-[#152238]">
                     <option value="">— None —</option>
                     {projects.flatMap(p => (p.grv_sub_sections || []).map(s => ({ ...s, projectId: p.id })))
                       .filter(s => !actForm.project_id || s.projectId === parseInt(actForm.project_id))
@@ -1155,26 +1155,26 @@ export default function ExternalGrievances({ user }) {
                 <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1.5">Activity <span className="text-red-500">*</span></label>
                 <input type="text" value={actForm.title} placeholder="e.g. School supplies donation"
                   onChange={e => { setActForm(f => ({...f, title: e.target.value})); setActError(''); }}
-                  className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1a3c5e]" />
+                  className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#152238]" />
               </div>
               <div>
                 <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1.5">Description</label>
                 <textarea rows={3} value={actForm.description} placeholder="What was done, for whom, and the outcome..."
                   onChange={e => setActForm(f => ({...f, description: e.target.value}))}
-                  className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1a3c5e] resize-y" />
+                  className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#152238] resize-y" />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1.5">Participants</label>
                   <input type="number" min="0" value={actForm.participants} placeholder="e.g. 45"
                     onChange={e => setActForm(f => ({...f, participants: e.target.value}))}
-                    className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1a3c5e]" />
+                    className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#152238]" />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1.5">Conducted By</label>
                   <input type="text" value={actForm.conducted_by} placeholder="e.g. Site E&S team"
                     onChange={e => setActForm(f => ({...f, conducted_by: e.target.value}))}
-                    className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1a3c5e]" />
+                    className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#152238]" />
                 </div>
               </div>
               {actError && <p className="text-xs text-red-600">{actError}</p>}
@@ -1185,7 +1185,7 @@ export default function ExternalGrievances({ user }) {
                 Cancel
               </button>
               <button onClick={saveActivity} disabled={actSaving}
-                className="px-4 py-2 text-sm font-bold bg-[#1a3c5e] text-white rounded-xl hover:bg-[#122d47] transition-colors disabled:opacity-50">
+                className="px-4 py-2 text-sm font-bold bg-[#152238] text-white rounded-xl hover:bg-[#1d2e49] transition-colors disabled:opacity-50">
                 {actSaving ? 'Saving...' : 'Save Activity'}
               </button>
             </div>
@@ -1196,9 +1196,9 @@ export default function ExternalGrievances({ user }) {
       {/* ── CLOSE MODAL ── */}
       {closeModal && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setCloseModal(null)}>
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md" onClick={e => e.stopPropagation()}>
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-md" onClick={e => e.stopPropagation()}>
             <div className="px-6 pt-5 pb-4 border-b border-gray-100">
-              <p className="text-base font-black text-[#1a3c5e]">Close Grievance</p>
+              <p className="text-base font-black text-[#152238]">Close Grievance</p>
               <p className="text-xs text-gray-400 mt-0.5 font-mono">{closeModal.reference_no}</p>
             </div>
             <div className="px-6 py-5 space-y-4">
@@ -1217,7 +1217,7 @@ export default function ExternalGrievances({ user }) {
                   value={closeSolution}
                   onChange={e => { setCloseSolution(e.target.value); setCloseError(''); }}
                   placeholder="Describe in full the actions taken to resolve this grievance, the outcome reached, and any agreements made with the complainant..."
-                  className="w-full px-3 py-2.5 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1a3c5e] resize-y"
+                  className="w-full px-3 py-2.5 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#152238] resize-y"
                 />
                 <p className="text-xs text-gray-400 mt-1">The proposed resolution is pre-filled — expand it into the full final solution.</p>
               </div>
@@ -1250,10 +1250,10 @@ export default function ExternalGrievances({ user }) {
       {/* ── DETAIL PANEL ── */}
       {selected && (
         <div className="fixed inset-0 bg-black/40 z-50 flex items-end sm:items-center justify-center p-4" onClick={() => setSelected(null)}>
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
             <div className="sticky top-0 bg-white px-5 pt-4 pb-3 border-b border-gray-100 flex items-center justify-between">
               <div>
-                <p className="font-mono text-sm font-bold text-[#1a3c5e]">{selected.reference_no}</p>
+                <p className="font-mono text-sm font-bold text-[#152238]">{selected.reference_no}</p>
                 <p className="text-xs text-gray-400">{selected.project_name}{selected.sub_section_name ? ` — ${selected.sub_section_name}` : ''}</p>
               </div>
               <div className="flex items-center gap-2">

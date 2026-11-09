@@ -25,7 +25,7 @@ function isExceedance(value, limit) {
   return typeof value === 'number' && limit != null && value > limit;
 }
 
-const inputCls = 'w-full px-3 py-2 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1a3c5e]';
+const inputCls = 'w-full px-3 py-2 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#152238]';
 const labelCls = 'block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1.5';
 
 export default function EnvMonitoring({ user }) {
@@ -159,32 +159,32 @@ export default function EnvMonitoring({ user }) {
       <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
 
         {/* ── HEADER ── */}
-        <div className="bg-white rounded-2xl shadow-sm border border-amber-100 p-4 mb-5">
+        <div className="bg-white rounded-xl shadow-sm border border-[#ebdcc0] p-4 mb-5">
           <div className="flex flex-wrap items-center gap-4">
             <div className="mr-4">
-              <h1 className="text-xl font-black text-[#1a3c5e]">Environmental Monitoring</h1>
+              <h1 className="text-xl font-black text-[#152238]">Environmental Monitoring</h1>
               <p className="text-xs text-gray-400">Indicator readings per station — baseline, quarterly campaigns and limits</p>
             </div>
 
             {/* Filters */}
             <div className="flex flex-wrap gap-2 flex-1">
               <select value={filters.project_id} onChange={e => setFilters(f => ({ ...f, project_id: e.target.value, sub_section_id: '' }))}
-                className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#1a3c5e] min-w-[140px]">
+                className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#152238] min-w-[140px]">
                 <option value="">Project — All</option>
                 {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
               <select value={filters.sub_section_id} onChange={e => setFilters(f => ({ ...f, sub_section_id: e.target.value }))}
-                className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#1a3c5e] min-w-[140px]">
+                className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#152238] min-w-[140px]">
                 <option value="">Sub Section — All</option>
                 {allSubSections.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
               <select value={filters.period} onChange={e => setFilters(f => ({ ...f, period: e.target.value }))}
-                className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#1a3c5e] min-w-[130px]">
+                className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#152238] min-w-[130px]">
                 <option value="">Period — All</option>
                 {periods.map(p => <option key={p} value={p}>{p}</option>)}
               </select>
               <select value={filters.station} onChange={e => setFilters(f => ({ ...f, station: e.target.value }))}
-                className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#1a3c5e] min-w-[140px]">
+                className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#152238] min-w-[140px]">
                 <option value="">Station — All</option>
                 {stations.map(s => <option key={s} value={s}>{s}</option>)}
               </select>
@@ -204,7 +204,7 @@ export default function EnvMonitoring({ user }) {
                   Parameters
                 </button>
                 <button onClick={openAdd}
-                  className="px-3 py-2 text-xs font-semibold bg-[#1a3c5e] text-white rounded-lg hover:bg-[#122d47] transition-colors">
+                  className="px-3 py-2 text-xs font-semibold bg-[#152238] text-white rounded-lg hover:bg-[#1d2e49] transition-colors">
                   + Add Reading
                 </button>
               </div>
@@ -214,21 +214,21 @@ export default function EnvMonitoring({ user }) {
 
         {/* ── DOMAIN TABS + VIEW TOGGLE ── */}
         <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-          <div className="flex gap-1 bg-white/80 rounded-xl p-1 border border-amber-100 w-fit shadow-sm">
+          <div className="flex gap-1 bg-white/80 rounded-xl p-1 border border-[#ebdcc0] w-fit shadow-sm">
             {DOMAINS.map(d => (
               <button key={d.key} onClick={() => setDomain(d.key)}
                 className={`px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors ${
-                  domain === d.key ? 'bg-[#1a3c5e] text-white shadow-sm' : 'text-gray-500 hover:text-[#1a3c5e]'
+                  domain === d.key ? 'bg-[#152238] text-white shadow-sm' : 'text-gray-500 hover:text-[#152238]'
                 }`}>
                 {d.label}
               </button>
             ))}
           </div>
-          <div className="flex gap-1 bg-white/80 rounded-xl p-1 border border-amber-100 w-fit shadow-sm">
+          <div className="flex gap-1 bg-white/80 rounded-xl p-1 border border-[#ebdcc0] w-fit shadow-sm">
             {[{ key: 'trends', label: 'Evolution' }, { key: 'table', label: 'Table' }].map(v => (
               <button key={v.key} onClick={() => setView(v.key)}
                 className={`px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors ${
-                  view === v.key ? 'bg-[#1a3c5e] text-white shadow-sm' : 'text-gray-500 hover:text-[#1a3c5e]'
+                  view === v.key ? 'bg-[#152238] text-white shadow-sm' : 'text-gray-500 hover:text-[#152238]'
                 }`}>
                 {v.label}
               </button>
@@ -276,7 +276,7 @@ export default function EnvMonitoring({ user }) {
                   const latest = [...data].reverse().find(d => d.value != null);
                   const over = latest && isExceedance(latest.value, p.limit_value);
                   return (
-                    <div key={p.id} className="bg-white rounded-2xl border border-amber-100 shadow-sm p-4">
+                    <div key={p.id} className="bg-white rounded-xl border border-[#ebdcc0] shadow-sm p-4">
                       <div className="flex items-center justify-between mb-0.5">
                         <p className="text-sm font-bold text-gray-800">{p.name}</p>
                         <div className="flex items-center gap-2">
@@ -302,8 +302,8 @@ export default function EnvMonitoring({ user }) {
                             {p.limit_value != null && (
                               <ReferenceLine y={p.limit_value} stroke="#dc2626" strokeDasharray="5 4" strokeWidth={1.5} />
                             )}
-                            <Line type="monotone" dataKey="value" stroke="#1a3c5e" strokeWidth={2}
-                              connectNulls dot={{ r: 3.5, fill: '#1a3c5e' }} />
+                            <Line type="monotone" dataKey="value" stroke="#152238" strokeWidth={2}
+                              connectNulls dot={{ r: 3.5, fill: '#152238' }} />
                           </LineChart>
                         </ResponsiveContainer>
                       )}
@@ -317,7 +317,7 @@ export default function EnvMonitoring({ user }) {
 
         {/* ── READINGS TABLE ── */}
         {view === 'table' && (
-        <div className="bg-white rounded-2xl border border-amber-100 shadow-sm overflow-hidden">
+        <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-sm overflow-hidden">
           <div className="px-5 py-3 border-b border-gray-100 flex items-center justify-between">
             <span className="text-sm font-semibold text-gray-700">
               {displayed.length} reading{displayed.length !== 1 ? 's' : ''}
@@ -337,7 +337,7 @@ export default function EnvMonitoring({ user }) {
                   {isAdmin && <th className="px-4 py-3 text-xs font-bold text-gray-400 uppercase tracking-wider whitespace-nowrap">Actions</th>}
                 </tr>
                 {hasLimits && (
-                  <tr className="bg-amber-50/70 border-b border-amber-100 text-left">
+                  <tr className="bg-amber-50/70 border-b border-[#ebdcc0] text-left">
                     <th className="px-4 py-2 text-xs font-black text-amber-700 whitespace-nowrap sticky left-0 bg-amber-50">LIMIT</th>
                     <th className="px-4 py-2" />
                     {extraCol && <th className="px-4 py-2" />}
@@ -359,7 +359,7 @@ export default function EnvMonitoring({ user }) {
                 )}
                 {displayed.map(s => (
                   <tr key={s.id} className="hover:bg-amber-50/20 transition-colors">
-                    <td className="px-4 py-2.5 text-xs font-bold text-[#1a3c5e] whitespace-nowrap sticky left-0 bg-white">
+                    <td className="px-4 py-2.5 text-xs font-bold text-[#152238] whitespace-nowrap sticky left-0 bg-white">
                       {s.station}
                       <p className="text-[10px] font-normal text-gray-400">{s.project_name}{s.sub_section_name ? ` — ${s.sub_section_name}` : ''}</p>
                     </td>
@@ -406,9 +406,9 @@ export default function EnvMonitoring({ user }) {
       {/* ── ADD / EDIT READING MODAL ── */}
       {sampleModal && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setSampleModal(null)}>
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
             <div className="px-6 pt-5 pb-4 border-b border-gray-100">
-              <p className="text-base font-black text-[#1a3c5e]">
+              <p className="text-base font-black text-[#152238]">
                 {sampleModal.id ? 'Edit Reading' : 'Add Reading'} — {DOMAINS.find(d => d.key === domain)?.label}
               </p>
               <p className="text-xs text-gray-400 mt-0.5">One station, one period. Leave a value empty if it was not measured.</p>
@@ -511,7 +511,7 @@ export default function EnvMonitoring({ user }) {
                       </label>
                       <input type="text" value={sampleModal.values[p.id] ?? ''}
                         onChange={e => setSampleModal(m => ({ ...m, values: { ...m.values, [p.id]: e.target.value } }))}
-                        className="w-full px-2.5 py-1.5 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1a3c5e]" />
+                        className="w-full px-2.5 py-1.5 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#152238]" />
                     </div>
                   ))}
                 </div>
@@ -524,7 +524,7 @@ export default function EnvMonitoring({ user }) {
                 Cancel
               </button>
               <button onClick={saveSample} disabled={saving}
-                className="px-4 py-2 text-sm font-bold bg-[#1a3c5e] text-white rounded-xl hover:bg-[#122d47] transition-colors disabled:opacity-50">
+                className="px-4 py-2 text-sm font-bold bg-[#152238] text-white rounded-xl hover:bg-[#1d2e49] transition-colors disabled:opacity-50">
                 {saving ? 'Saving...' : 'Save Reading'}
               </button>
             </div>
@@ -535,9 +535,9 @@ export default function EnvMonitoring({ user }) {
       {/* ── MANAGE PARAMETERS MODAL ── */}
       {paramsModal && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setParamsModal(false)}>
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[85vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg max-h-[85vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
             <div className="px-6 pt-5 pb-4 border-b border-gray-100">
-              <p className="text-base font-black text-[#1a3c5e]">Parameters — {DOMAINS.find(d => d.key === domain)?.label}</p>
+              <p className="text-base font-black text-[#152238]">Parameters — {DOMAINS.find(d => d.key === domain)?.label}</p>
               <p className="text-xs text-gray-400 mt-0.5">The measured indicators of this tab and their compliance limit. Add new ones as the template evolves.</p>
             </div>
             <div className="px-6 py-4 space-y-2">
@@ -546,7 +546,7 @@ export default function EnvMonitoring({ user }) {
                   <span className="flex-1 text-sm text-gray-700">{p.name}</span>
                   <input type="number" step="any" defaultValue={p.limit_value ?? ''} placeholder="limit"
                     onBlur={e => { if (String(p.limit_value ?? '') !== e.target.value) updateParamLimit(p, e.target.value); }}
-                    className="w-24 px-2 py-1 text-xs border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1a3c5e]" />
+                    className="w-24 px-2 py-1 text-xs border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#152238]" />
                   <button onClick={() => deleteParam(p)}
                     className="px-2 py-1 text-xs bg-red-50 text-red-600 rounded-lg hover:bg-red-100 transition-colors">
                     Del
@@ -556,12 +556,12 @@ export default function EnvMonitoring({ user }) {
               <div className="flex items-center gap-2 pt-3">
                 <input type="text" value={newParam.name} placeholder="New parameter, e.g. Pb (µg/m³)"
                   onChange={e => setNewParam(n => ({ ...n, name: e.target.value }))}
-                  className="flex-1 px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1a3c5e]" />
+                  className="flex-1 px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#152238]" />
                 <input type="number" step="any" value={newParam.limit_value} placeholder="limit"
                   onChange={e => setNewParam(n => ({ ...n, limit_value: e.target.value }))}
-                  className="w-24 px-2 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1a3c5e]" />
+                  className="w-24 px-2 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#152238]" />
                 <button onClick={addParam}
-                  className="px-3 py-2 text-xs font-semibold bg-[#1a3c5e] text-white rounded-lg hover:bg-[#122d47] transition-colors">
+                  className="px-3 py-2 text-xs font-semibold bg-[#152238] text-white rounded-lg hover:bg-[#1d2e49] transition-colors">
                   Add
                 </button>
               </div>

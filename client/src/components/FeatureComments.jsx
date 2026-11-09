@@ -41,7 +41,7 @@ export default function FeatureComments({ featureId, user, compact }) {
           const mine = c.username === user?.username;
           return (
             <div key={c.id} className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
-              <div className={`max-w-[85%] px-3 py-1.5 rounded-xl text-xs ${mine ? 'bg-[#1a3c5e] text-white' : 'bg-slate-100 text-slate-800'}`}>
+              <div className={`max-w-[85%] px-3 py-1.5 rounded-xl text-xs ${mine ? 'bg-[#152238] text-white' : 'bg-slate-100 text-slate-800'}`}>
                 {!mine && <span className="block text-[10px] font-semibold text-slate-500 mb-0.5">{c.username.replace(/@.*/, '')}</span>}
                 <span className="whitespace-pre-wrap break-words">{c.body}</span>
               </div>
@@ -54,9 +54,9 @@ export default function FeatureComments({ featureId, user, compact }) {
         <textarea value={text} onChange={e => setText(e.target.value)} rows={1}
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
           placeholder="Add a comment…"
-          className="flex-1 resize-none px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-[#1a3c5e] max-h-20" />
+          className="flex-1 resize-none px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-[#152238] max-h-20" />
         <button onClick={send} disabled={sending || !text.trim()}
-          className="px-3 py-1.5 bg-[#1a3c5e] text-white text-xs font-bold rounded-lg hover:bg-[#122d47] disabled:opacity-40">
+          className="px-3 py-1.5 bg-[#152238] text-white text-xs font-bold rounded-lg hover:bg-[#1d2e49] disabled:opacity-40">
           Send
         </button>
       </div>

@@ -17,7 +17,7 @@ const ROLES = [
   { value: 'consultant_hs',       label: 'Health & Safety Consultant' },
 ];
 const roleBadge = {
-  admin:        'bg-[#1a3c5e] text-white',
+  admin:        'bg-[#152238] text-white',
   viewer:       'bg-blue-100 text-blue-700',
   submitter:    'bg-amber-100 text-amber-700',
   auditor:      'bg-purple-100 text-purple-700',
@@ -99,7 +99,7 @@ function ScopePicker({ projects, projectIds, subIds, onChange, compact }) {
               return (
                 <div key={p.id} className="mb-1.5">
                   <label className="flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-amber-50 cursor-pointer">
-                    <input type="checkbox" checked={whole} onChange={() => toggleProject(p.id)} className="accent-[#1a3c5e]" />
+                    <input type="checkbox" checked={whole} onChange={() => toggleProject(p.id)} className="accent-[#152238]" />
                     <span className="text-sm font-bold text-gray-800">{p.name}</span>
                     <span className="text-[10px] text-gray-400">whole project</span>
                   </label>
@@ -112,7 +112,7 @@ function ScopePicker({ projects, projectIds, subIds, onChange, compact }) {
                         className={`flex items-center gap-2 px-2 py-1 rounded-md text-sm ${whole ? 'opacity-40 cursor-not-allowed' : 'hover:bg-amber-50 cursor-pointer'}`}>
                         <input type="checkbox" disabled={whole}
                           checked={whole || subIds.includes(s.id)}
-                          onChange={() => toggleSub(s.id)} className="accent-[#1a3c5e]" />
+                          onChange={() => toggleSub(s.id)} className="accent-[#152238]" />
                         <span className="text-gray-700">{s.name}</span>
                       </label>
                     ))}
@@ -227,12 +227,12 @@ export default function UserAccess({ user }) {
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      <h1 className="text-2xl font-black text-[#1a3c5e] mb-1">User Access</h1>
+      <h1 className="text-2xl font-black text-[#152238] mb-1">User Access</h1>
       <p className="text-sm text-gray-500 mb-4">Create accounts, set roles, reset passwords. Restricted to the owner account.</p>
 
       {/* Role reference */}
-      <details className="mb-6 bg-white border border-amber-100 rounded-2xl shadow-sm overflow-hidden">
-        <summary className="cursor-pointer px-5 py-3 text-sm font-bold text-[#1a3c5e] select-none">
+      <details className="mb-6 bg-white border border-[#ebdcc0] rounded-xl shadow-sm overflow-hidden">
+        <summary className="cursor-pointer px-5 py-3 text-sm font-bold text-[#152238] select-none">
           ℹ️ What does each role do?
         </summary>
         <div className="px-5 pb-4 pt-1 divide-y divide-gray-50">
@@ -252,25 +252,25 @@ export default function UserAccess({ user }) {
       )}
 
       {/* Create user */}
-      <div className="bg-white rounded-2xl shadow-sm border border-amber-100 p-6 mb-6">
+      <div className="bg-white rounded-xl shadow-sm border border-[#ebdcc0] p-6 mb-6">
         <p className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-4">Add New User</p>
         <form onSubmit={createUser} className="flex flex-wrap gap-3 items-end">
           <div className="flex-1 min-w-[200px]">
             <label className="block text-xs font-bold text-gray-500 mb-1">Username / Email</label>
             <input value={nu.username} onChange={e => setNu(s => ({ ...s, username: e.target.value }))} required
               placeholder="name@company.com"
-              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1a3c5e]" />
+              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#152238]" />
           </div>
           <div className="min-w-[160px]">
             <label className="block text-xs font-bold text-gray-500 mb-1">Temporary Password</label>
             <input type="text" value={nu.password} onChange={e => setNu(s => ({ ...s, password: e.target.value }))} required minLength={8}
               placeholder="min 8 characters"
-              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1a3c5e]" />
+              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#152238]" />
           </div>
           <div>
             <label className="block text-xs font-bold text-gray-500 mb-1">Role</label>
             <select value={nu.role} onChange={e => setNu(s => ({ ...s, role: e.target.value, projectIds: [], subIds: [] }))}
-              className="px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#1a3c5e]">
+              className="px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#152238]">
               {ROLES.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
             </select>
           </div>
@@ -282,7 +282,7 @@ export default function UserAccess({ user }) {
             </div>
           )}
           <button type="submit" disabled={creating}
-            className="px-4 py-2 bg-[#1a3c5e] text-white text-sm font-bold rounded-lg hover:bg-[#122d47] disabled:opacity-50 transition-colors">
+            className="px-4 py-2 bg-[#152238] text-white text-sm font-bold rounded-lg hover:bg-[#1d2e49] disabled:opacity-50 transition-colors">
             {creating ? 'Adding…' : '+ Add User'}
           </button>
         </form>
@@ -315,7 +315,7 @@ export default function UserAccess({ user }) {
       </div>
 
       {/* Users list */}
-      <div className="bg-white rounded-2xl shadow-sm border border-amber-100 overflow-hidden">
+      <div className="bg-white rounded-xl shadow-sm border border-[#ebdcc0] overflow-hidden">
         <div className="px-5 py-3 border-b border-gray-100">
           <span className="text-sm font-semibold text-gray-700">{users.length} user{users.length !== 1 ? 's' : ''}</span>
         </div>
@@ -335,7 +335,7 @@ export default function UserAccess({ user }) {
                 <tr key={u.username} className="hover:bg-amber-50/20">
                   <td className="px-5 py-3 font-medium text-gray-800 break-all">
                     {u.username}
-                    {isOwner && <span className="ml-2 text-[10px] font-bold text-[#FFD700] bg-[#1a3c5e] px-1.5 py-0.5 rounded">OWNER</span>}
+                    {isOwner && <span className="ml-2 text-[10px] font-bold text-[#FFD700] bg-[#152238] px-1.5 py-0.5 rounded">OWNER</span>}
                   </td>
                   <td className="px-5 py-3">
                     {isOwner ? (
@@ -380,16 +380,16 @@ export default function UserAccess({ user }) {
       {/* Reset password modal */}
       {resetTarget && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setResetTarget(null)}>
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6" onClick={e => e.stopPropagation()}>
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-md p-6" onClick={e => e.stopPropagation()}>
             <h3 className="text-lg font-bold text-gray-900 mb-1">Reset Password</h3>
             <p className="text-sm text-gray-500 mb-4 break-all">{resetTarget.username}</p>
             <input type="text" value={resetPwd} onChange={e => setResetPwd(e.target.value)} autoFocus minLength={8}
               placeholder="New password (min 8 characters)"
-              className="w-full px-4 py-2.5 border border-gray-200 rounded-lg mb-4 focus:outline-none focus:ring-2 focus:ring-[#1a3c5e]" />
+              className="w-full px-4 py-2.5 border border-gray-200 rounded-lg mb-4 focus:outline-none focus:ring-2 focus:ring-[#152238]" />
             <div className="flex gap-3 justify-end">
               <button onClick={() => setResetTarget(null)} className="px-4 py-2 text-sm font-semibold text-gray-600 border border-gray-200 rounded-xl hover:bg-gray-50">Cancel</button>
               <button onClick={resetPassword} disabled={resetPwd.length < 8}
-                className="px-4 py-2 text-sm font-bold bg-[#1a3c5e] text-white rounded-xl hover:bg-[#122d47] disabled:opacity-50">Reset</button>
+                className="px-4 py-2 text-sm font-bold bg-[#152238] text-white rounded-xl hover:bg-[#1d2e49] disabled:opacity-50">Reset</button>
             </div>
           </div>
         </div>
@@ -398,7 +398,7 @@ export default function UserAccess({ user }) {
       {/* Delete modal */}
       {deleteTarget && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setDeleteTarget(null)}>
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6" onClick={e => e.stopPropagation()}>
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-sm p-6" onClick={e => e.stopPropagation()}>
             <h3 className="text-lg font-bold text-gray-900 mb-2">Delete User</h3>
             <p className="text-sm text-gray-600 mb-5">Delete <strong className="break-all">{deleteTarget.username}</strong>? They will lose access immediately.</p>
             <div className="flex gap-3 justify-end">

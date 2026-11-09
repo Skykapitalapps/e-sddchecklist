@@ -50,7 +50,7 @@ function Field({ label, required, children, hint }) {
   );
 }
 
-const inputCls = "w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1a3c5e] focus:border-transparent bg-white";
+const inputCls = "w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#152238] focus:border-transparent bg-white";
 
 export default function SubmitGrievance() {
   const [projects, setProjects] = useState([]);
@@ -139,12 +139,12 @@ export default function SubmitGrievance() {
         {/* Header */}
         <div className="mb-6">
           <div className="flex items-center gap-3 mb-1">
-            <div className="w-8 h-8 bg-[#1a3c5e] rounded-lg flex items-center justify-center">
+            <div className="w-8 h-8 bg-[#152238] rounded-lg flex items-center justify-center">
               <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
               </svg>
             </div>
-            <h1 className="text-xl font-bold text-[#1a3c5e]">Submit External Grievance</h1>
+            <h1 className="text-xl font-bold text-[#152238]">Submit External Grievance</h1>
           </div>
           <p className="text-sm text-gray-500 ml-11">HITECH Construction Company Limited</p>
         </div>
@@ -167,8 +167,8 @@ export default function SubmitGrievance() {
 
         <form onSubmit={handleSubmit} className="space-y-5">
           {/* Section A — Project Info */}
-          <div className="bg-white rounded-2xl p-5 shadow-sm border border-amber-100">
-            <h2 className="text-sm font-bold text-[#1a3c5e] uppercase tracking-wider mb-4 pb-2 border-b border-gray-100">
+          <div className="bg-white rounded-xl p-5 shadow-sm border border-[#ebdcc0]">
+            <h2 className="text-sm font-bold text-[#152238] uppercase tracking-wider mb-4 pb-2 border-b border-gray-100">
               A. Project Information
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -194,8 +194,8 @@ export default function SubmitGrievance() {
           </div>
 
           {/* Section B — Complainant */}
-          <div className="bg-white rounded-2xl p-5 shadow-sm border border-amber-100">
-            <h2 className="text-sm font-bold text-[#1a3c5e] uppercase tracking-wider mb-4 pb-2 border-b border-gray-100">
+          <div className="bg-white rounded-xl p-5 shadow-sm border border-[#ebdcc0]">
+            <h2 className="text-sm font-bold text-[#152238] uppercase tracking-wider mb-4 pb-2 border-b border-gray-100">
               B. Complainant Details
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -212,8 +212,8 @@ export default function SubmitGrievance() {
           </div>
 
           {/* Section C — Grievance Details */}
-          <div className="bg-white rounded-2xl p-5 shadow-sm border border-amber-100">
-            <h2 className="text-sm font-bold text-[#1a3c5e] uppercase tracking-wider mb-4 pb-2 border-b border-gray-100">
+          <div className="bg-white rounded-xl p-5 shadow-sm border border-[#ebdcc0]">
+            <h2 className="text-sm font-bold text-[#152238] uppercase tracking-wider mb-4 pb-2 border-b border-gray-100">
               C. Grievance Details
             </h2>
             <div className="space-y-4">
@@ -248,8 +248,8 @@ export default function SubmitGrievance() {
           </div>
 
           {/* Section D — Risk & Priority */}
-          <div className="bg-white rounded-2xl p-5 shadow-sm border border-amber-100">
-            <h2 className="text-sm font-bold text-[#1a3c5e] uppercase tracking-wider mb-4 pb-2 border-b border-gray-100">
+          <div className="bg-white rounded-xl p-5 shadow-sm border border-[#ebdcc0]">
+            <h2 className="text-sm font-bold text-[#152238] uppercase tracking-wider mb-4 pb-2 border-b border-gray-100">
               D. Risk &amp; Priority
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -270,8 +270,8 @@ export default function SubmitGrievance() {
           </div>
 
           {/* Section E — Follow-up & Resolution */}
-          <div className="bg-white rounded-2xl p-5 shadow-sm border border-amber-100">
-            <h2 className="text-sm font-bold text-[#1a3c5e] uppercase tracking-wider mb-4 pb-2 border-b border-gray-100">
+          <div className="bg-white rounded-xl p-5 shadow-sm border border-[#ebdcc0]">
+            <h2 className="text-sm font-bold text-[#152238] uppercase tracking-wider mb-4 pb-2 border-b border-gray-100">
               E. Follow-up &amp; Resolution
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -315,8 +315,8 @@ export default function SubmitGrievance() {
           {/* Section — the signed intake form. Optional on purpose: the
               complaint gets recorded now and the paper can follow, which is
               what happens when it is taken down in the field. */}
-          <div className="bg-white rounded-2xl p-5 shadow-sm border border-amber-100">
-            <h2 className="text-sm font-bold text-[#1a3c5e] uppercase tracking-wider mb-4 pb-2 border-b border-gray-100">
+          <div className="bg-white rounded-xl p-5 shadow-sm border border-[#ebdcc0]">
+            <h2 className="text-sm font-bold text-[#152238] uppercase tracking-wider mb-4 pb-2 border-b border-gray-100">
               Signed grievance form <span className="text-gray-400 font-semibold normal-case tracking-normal">— optional</span>
             </h2>
             {formFile ? (
@@ -327,7 +327,7 @@ export default function SubmitGrievance() {
                   className="ml-auto text-xs font-semibold text-red-600 hover:text-red-700">Remove</button>
               </div>
             ) : (
-              <label className="inline-flex items-center px-4 py-2 text-sm font-semibold text-[#1a3c5e] border border-[#1a3c5e]/30 rounded-xl hover:bg-blue-50 cursor-pointer">
+              <label className="inline-flex items-center px-4 py-2 text-sm font-semibold text-[#152238] border border-[#152238]/30 rounded-xl hover:bg-blue-50 cursor-pointer">
                 Attach the signed form
                 <input type="file" className="hidden" accept=".pdf,.docx,.xlsx,.png,.jpg,.jpeg,.zip"
                   onChange={e => {
@@ -351,7 +351,7 @@ export default function SubmitGrievance() {
           <button
             type="submit"
             disabled={saving}
-            className="w-full py-3.5 bg-[#1a3c5e] hover:bg-[#122d47] text-white font-semibold rounded-xl transition-colors disabled:opacity-60 text-sm shadow-sm"
+            className="w-full py-3.5 bg-[#152238] hover:bg-[#1d2e49] text-white font-semibold rounded-xl transition-colors disabled:opacity-60 text-sm shadow-sm"
           >
             {saving ? 'Submitting...' : 'Submit Grievance'}
           </button>
