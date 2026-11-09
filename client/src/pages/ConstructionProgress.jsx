@@ -68,8 +68,6 @@ export default function ConstructionProgress() {
   const [selSubs,    setSelSubs]    = useState([]);      // sub-section multi-select
   const [subFilterOpen, setSubFilterOpen] = useState(false);
 
-  // Trend tab project filter
-  const [trendProject, setTrendProject] = useState('');
 
   // Enter Progress state
   const [epPeriod,   setEpPeriod]   = useState('');
@@ -155,25 +153,6 @@ export default function ConstructionProgress() {
   const overallAvg = filledAll.length ? Math.round(filledAll.reduce((s,r)=>s+Number(r.pct_progress),0)/filledAll.length) : 0;
   const completedCount  = dashData.filter(r => Number(r.pct_progress) >= 100).length;
   const inProgressCount = dashData.filter(r => Number(r.pct_progress) > 0 && Number(r.pct_progress) < 100).length;
-
-  // Trend data — filtered by trendProject when set
-  const trendBase = trendProject ? allData.filter(r => r.project === trendProject) : allData;
-  const trendPeriods = [...new Set(trendBase.map(r => r.reporting_period))].filter(Boolean).sort();
-  const trendData = trendPeriods.map(p => {
-    const entry = { period: fmtPeriod(p) };
-    COMPONENTS.forEach(({ name }) => {
-      const rows = trendBase.filter(r => r.reporting_period === p && r.component === name && r.pct_progress !== null);
-      if (rows.length) entry[name] = Math.round(rows.reduce((s,r) => s + Number(r.pct_progress), 0) / rows.length);
-    });
-    return entry;
-  });
-
-  const periodSummary = trendPeriods.map(p => {
-    const rows = trendBase.filter(r => r.reporting_period === p && r.pct_progress !== null);
-    return { period: fmtPeriod(p), avg: rows.length ? Math.round(rows.reduce((s,r) => s + Number(r.pct_progress), 0) / rows.length) : 0 };
-  });
-
-  const trendSections = [...new Set(trendBase.map(r => r.section))].filter(Boolean).sort(bySectionOrder);
 
   // The entry grid offers exactly the sub-sections the registry defines for the
   // project, so a month of data can never be filed under a name nothing else knows.
@@ -400,19 +379,56 @@ export default function ConstructionProgress() {
               if (!projBase.length) return null;
 
               const projPeriods = [...new Set(projBase.map(r => r.reporting_period))].filter(Boolean).sort();
-              const projSummary = projPeriods.map(p => {
-                const rows = projBase.filter(r => r.reporting_period === p && r.pct_progress !== null);
-                return { period: fmtPeriod(p), avg: rows.length ? Math.round(rows.reduce((s,r)=>s+Number(r.pct_progress),0)/rows.length) : 0 };
+
+              // Carry-forward model. The project's scope is fixed: every
+              // sub-section × component that ever reported is in the
+              // denominator from month one, at 0% until its first report,
+              // then keeps its last reported value through months without a
+              // return. Averaging only what reported that month makes the
+              // curve dive whenever a new section starts or a month is
+              // skipped, which reads as progress going backwards.
+              const keyMeta = {};
+              const rawByKey = {};
+              projBase.forEach(r => {
+                if (r.pct_progress === null || !r.reporting_period) return;
+                const k = `${r.sub_section}||${r.component}`;
+                keyMeta[k] = { section: r.section, component: r.component };
+                (rawByKey[k] = rawByKey[k] || {})[r.reporting_period] = Number(r.pct_progress);
               });
+              const carried = {};
+              Object.entries(rawByKey).forEach(([k, vals]) => {
+                let cur = 0;
+                carried[k] = {};
+                projPeriods.forEach(p => {
+                  if (vals[p] !== undefined) cur = vals[p];
+                  carried[k][p] = cur;
+                });
+              });
+              const carryKeys = Object.keys(carried);
+              const avgOf = (p, pred) => {
+                const sel = carryKeys.filter(pred);
+                if (!sel.length) return null;
+                return Math.round(sel.reduce((s, k) => s + carried[k][p], 0) / sel.length);
+              };
+
+              const projSummary = projPeriods.map(p => ({ period: fmtPeriod(p), avg: avgOf(p, () => true) ?? 0 }));
               const projTrendData = projPeriods.map(p => {
                 const entry = { period: fmtPeriod(p) };
                 COMPONENTS.forEach(({ name }) => {
-                  const rows = projBase.filter(r => r.reporting_period === p && r.component === name && r.pct_progress !== null);
-                  if (rows.length) entry[name] = Math.round(rows.reduce((s,r)=>s+Number(r.pct_progress),0)/rows.length);
+                  const v = avgOf(p, k => keyMeta[k].component === name);
+                  if (v !== null) entry[name] = v;
                 });
                 return entry;
               });
               const projSections = [...new Set(projBase.map(r => r.section))].filter(Boolean).sort(bySectionOrder);
+              const projSectionTrend = projPeriods.map(p => {
+                const entry = { period: fmtPeriod(p) };
+                projSections.forEach(sec => {
+                  const v = avgOf(p, k => keyMeta[k].section === sec);
+                  if (v !== null) entry[sec] = v;
+                });
+                return entry;
+              });
               const PROJ_COLORS = ['#1a3c5e','#2a9d8f','#e63946','#8338ec'];
               const headerColor = PROJ_COLORS[pi % PROJ_COLORS.length];
 
@@ -438,9 +454,68 @@ export default function ConstructionProgress() {
                     </ResponsiveContainer>
                   </div>
 
+                  {/* How each section of this project has moved, month by
+                      month. This is the question the monthly report answers:
+                      which stretch of the road is advancing and which is not. */}
+                  <div className="bg-white rounded-2xl border border-amber-100 shadow-sm p-5">
+                    <div className="flex items-baseline justify-between gap-3 mb-4 flex-wrap">
+                      <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Progress Trend per Section</p>
+                      <p className="text-[11px] text-slate-400">
+                        {projSections.length} section{projSections.length !== 1 ? 's' : ''} · {projPeriods.length} month{projPeriods.length !== 1 ? 's' : ''}
+                      </p>
+                    </div>
+                    <p className="text-[11px] text-slate-400 -mt-2 mb-3">
+                      Sections count from 0% before they start and keep their last reported value in months without a return — curves only move when reported work moves.
+                    </p>
+                    {projSections.length === 0 || projPeriods.length < 2 ? (
+                      <p className="text-sm text-slate-400 py-8 text-center">
+                        Needs at least two monthly returns to show a trend.
+                      </p>
+                    ) : (
+                      <>
+                        <ResponsiveContainer width="100%" height={300}>
+                          <LineChart data={projSectionTrend} margin={{left:10,right:20,top:5,bottom:5}}>
+                            <XAxis dataKey="period" tick={{fontSize:11}} />
+                            <YAxis domain={[0,100]} tickFormatter={v=>`${v}%`} tick={{fontSize:11}} />
+                            <Tooltip formatter={(v,name)=>[`${v}%`,name]} />
+                            <Legend wrapperStyle={{fontSize:11}} />
+                            {projSections.map((sec,i) => (
+                              <Line key={sec} type="linear" dataKey={sec} stroke={COLORS[i%COLORS.length]}
+                                strokeWidth={2.5} dot={{r:3}} connectNulls />
+                            ))}
+                          </LineChart>
+                        </ResponsiveContainer>
+
+                        {/* Movement over the whole period, so a flat section
+                            is obvious without reading the lines. */}
+                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 mt-4 pt-4 border-t border-slate-100">
+                          {projSections.map((sec,i) => {
+                            const series = projSectionTrend.map(d => d[sec]).filter(v => v !== undefined);
+                            if (!series.length) return null;
+                            const first = series[0], last = series[series.length-1];
+                            const delta = last - first;
+                            return (
+                              <div key={sec} className="rounded-xl border border-slate-200 px-3 py-2">
+                                <p className="text-[11px] font-bold truncate" style={{color: COLORS[i%COLORS.length]}}>{sec}</p>
+                                <p className="text-lg font-black text-slate-700 leading-tight">{last}%</p>
+                                <p className={`text-[11px] font-semibold ${
+                                  delta > 0 ? 'text-emerald-600' : delta < 0 ? 'text-red-600' : 'text-slate-400'}`}>
+                                  {delta > 0 ? `+${delta}` : delta} pts since {projSectionTrend[0]?.period}
+                                </p>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </>
+                    )}
+                  </div>
+
                   {/* Line chart per component */}
                   <div className="bg-white rounded-2xl border border-amber-100 shadow-sm p-5">
-                    <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-4">Progress Trend per Component</p>
+                    <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Progress Trend per Component</p>
+                    <p className="text-[11px] text-slate-400 mb-4">
+                      Average over the whole project scope: sections that have not started a component yet count as 0%, so a curve rises as work advances instead of dipping when a new section joins.
+                    </p>
                     <ResponsiveContainer width="100%" height={320}>
                       <LineChart data={projTrendData} margin={{left:10,right:20,top:5,bottom:5}}>
                         <XAxis dataKey="period" tick={{fontSize:11}} />
@@ -448,7 +523,7 @@ export default function ConstructionProgress() {
                         <Tooltip formatter={(v,name)=>[`${v}%`,name]} />
                         <Legend wrapperStyle={{fontSize:11}} />
                         {COMPONENTS.map(({name},i) => (
-                          <Line key={name} type="monotone" dataKey={name} stroke={COLORS[i%COLORS.length]}
+                          <Line key={name} type="linear" dataKey={name} stroke={COLORS[i%COLORS.length]}
                             strokeWidth={2} dot={{r:3}} connectNulls />
                         ))}
                       </LineChart>
@@ -472,12 +547,11 @@ export default function ConstructionProgress() {
                           {projSections.map(sec => (
                             <tr key={sec} className="hover:bg-slate-50">
                               <td className="px-4 py-3 font-bold text-slate-700">{sec}</td>
-                              {projPeriods.map(p => {
-                                const rows = projBase.filter(r => r.section === sec && r.reporting_period === p && r.pct_progress !== null);
-                                const avg = rows.length ? Math.round(rows.reduce((s,r)=>s+Number(r.pct_progress),0)/rows.length) : null;
+                              {projPeriods.map((p, pIdx) => {
+                                const avg = projSectionTrend[pIdx]?.[sec];
                                 return (
                                   <td key={p} className="px-4 py-3 text-center">
-                                    {avg === null ? <span className="text-slate-300">—</span> : (
+                                    {avg === undefined ? <span className="text-slate-300">—</span> : (
                                       <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-black ${pctBg(avg)}`}>{avg}%</span>
                                     )}
                                   </td>
