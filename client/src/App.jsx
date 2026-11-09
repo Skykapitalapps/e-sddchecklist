@@ -41,7 +41,7 @@ export default function App() {
 
   return (
     <BrowserRouter>
-      <div className="min-h-screen bg-[#FDF6E3]">
+      <div className="min-h-screen bg-[#fff9ec]">
         <NavBar user={user} onLogout={handleLogout} />
         <main>
           <Routes>

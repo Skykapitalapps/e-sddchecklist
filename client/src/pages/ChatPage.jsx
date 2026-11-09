@@ -71,7 +71,7 @@ export default function ChatPage({ user }) {
   let lastDay = null;
 
   return (
-    <div className="h-[calc(100vh-64px)] bg-[#FDF6E3] flex flex-col">
+    <div className="h-[calc(100vh-64px)] bg-[#fff9ec] flex flex-col">
       <div className="max-w-3xl w-full mx-auto flex-1 flex flex-col min-h-0 px-4 py-4">
         {/* Header */}
         <div className="flex items-center justify-between mb-3 flex-shrink-0">

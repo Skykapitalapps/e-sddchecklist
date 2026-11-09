@@ -134,7 +134,7 @@ export default function SubmitGrievance() {
   }
 
   return (
-    <div className="min-h-screen bg-[#FDF6E3]">
+    <div className="min-h-screen bg-[#fff9ec]">
       <div className="max-w-2xl mx-auto px-4 py-8">
         {/* Header */}
         <div className="mb-6">

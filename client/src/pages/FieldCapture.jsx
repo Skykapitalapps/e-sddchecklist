@@ -85,7 +85,7 @@ export default function FieldCapture({ user }) {
   }
 
   return (
-    <div className="min-h-[calc(100vh-64px)] bg-[#FDF6E3] px-4 py-6">
+    <div className="min-h-[calc(100vh-64px)] bg-[#fff9ec] px-4 py-6">
       <div className="max-w-md mx-auto">
         {/* Header */}
         <div className="flex items-center gap-3 mb-5">

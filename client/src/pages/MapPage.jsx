@@ -741,7 +741,7 @@ export default function MapPage({ user }) {
   const facilityRows = features.filter(f => isFacility(f));
 
   return (
-    <div className="h-[calc(100vh-64px)] flex flex-col bg-[#FDF6E3]">
+    <div className="h-[calc(100vh-64px)] flex flex-col bg-[#fff9ec]">
       {/* ── Tab bar ── */}
       <div className="flex items-center gap-1 px-4 py-2 bg-white border-b border-amber-100 flex-shrink-0">
         <button onClick={() => setView('map')}

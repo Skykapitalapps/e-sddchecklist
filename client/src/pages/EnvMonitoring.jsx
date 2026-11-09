@@ -155,7 +155,7 @@ export default function EnvMonitoring({ user }) {
   }
 
   return (
-    <div className="min-h-screen" style={{ background: '#FDF6E3' }}>
+    <div className="min-h-screen" style={{ background: '#fff9ec' }}>
       <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
 
         {/* ── HEADER ── */}

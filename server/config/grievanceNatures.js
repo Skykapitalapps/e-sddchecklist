@@ -66,6 +66,7 @@ const ALIASES = {
   'employment related requests':              'Employment-related requests',
   'loss or damage to assets properties':      'Loss or damage to assets/properties',
   'loss damage to asset properties':          'Loss or damage to assets/properties',
+  'loss damage to assets properties':         'Loss or damage to assets/properties',
   'pollution air water soil':                 'Pollution (air, water, soil)',
   'compensation':                             'Compensation concerns',
   'impact on livelihood':                     'Impact on livelihood',
@@ -81,6 +82,12 @@ const ALIASES = {
   'noise':                                    'Noise and vibration',
   'compliance ethics and transparency':       'Compliance, ethics and transparency',
   'other':                                    'Other',
+
+  // Typed into the old free-text box between the first clean-up and the day
+  // the dropdown went live.
+  'employment':                               'Employment-related requests',
+  'pollution water':                          'Pollution (air, water, soil)',
+  'health safety':                            'Community health and safety',
 };
 
 // The category a stored value belongs to, or null if nothing matches.

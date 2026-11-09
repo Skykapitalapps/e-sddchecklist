@@ -320,6 +320,24 @@ router.patch('/:id', async (req, res) => {
         : { status, closed_at: null };
     } else {
       payload = { ...req.body };
+
+      // An edit has to respect the list too. Six grievances reached the
+      // database with made-up categories because only the create route
+      // checked, and the old free-text form was still live.
+      if (payload.nature_of_grievance !== undefined && payload.nature_of_grievance) {
+        const canon = toCanonical(payload.nature_of_grievance);
+        if (!canon) {
+          return res.status(400).json({
+            error: `"${payload.nature_of_grievance}" is not one of the grievance categories. Choose one from the list.`,
+          });
+        }
+        payload.nature_of_grievance = canon;
+      }
+      if (payload.escalation_level !== undefined && payload.escalation_level) {
+        const lvl = toCanonicalLevel(payload.escalation_level);
+        if (!lvl) return res.status(400).json({ error: 'That is not one of the escalation levels.' });
+        payload.escalation_level = lvl;
+      }
     }
 
     // Closing a grievance means the signed closing form exists. Checked here

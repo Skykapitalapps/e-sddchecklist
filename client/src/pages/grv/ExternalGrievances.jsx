@@ -1,15 +1,11 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell,
+  BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend,
 } from 'recharts';
 import api from '../../api';
 import MultiSelectDropdown from '../../components/MultiSelectDropdown';
 
-const NATURE_COLORS = [
-  '#8B4513','#1a1a1a','#4169E1','#DAA520','#B22222',
-  '#FF69B4','#708090','#9370DB','#A0522D','#2F4F4F','#191970',
-];
 
 // L3 and above: out of the project team's hands. The labels themselves come
 // from /grievances/config so the filter offers exactly what the API accepts.
@@ -168,20 +164,143 @@ function GrievanceForms({ grievance, canAttach, canRemove, only, onChange, compa
   );
 }
 
-function KPICard({ label, value, sub, borderColor, valueColor, icon }) {
+// ── Design tokens ───────────────────────────────────────────────────────────
+// Warm ivory page, navy ink, sand-tinted controls. Kept here so the dashboard
+// and the tables below it do not drift apart.
+const C = {
+  page:   '#fff9ec',
+  sand:   '#faf3e0',
+  navy:   '#152238',
+  navyLt: '#1d2e49',
+  line:   '#ebdcc0',
+  line2:  '#e5dcbf',
+  ctrl:   '#d9ccb2',
+  muted:  '#74777c',
+  ink:    '#1e1c10',
+};
+
+// A small glyph per grievance category, so the breakdown reads at a glance
+// rather than as fifteen identical bars. Paths are 24x24 stroke outlines.
+const ICON = {
+  briefcase:  'M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z',
+  beaker:     'M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z',
+  cash:       'M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z',
+  home:       'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6',
+  shield:     'M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z',
+  book:       'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253',
+  bolt:       'M13 10V3L4 14h7v7l9-11h-7z',
+  cube:       'M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7',
+  bank:       'M8 14v3m4-3v3m4-3v3M3 21h18M3 10h18M3 7l9-4 9 4M4 10h16v11H4V10z',
+  lock:       'M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z',
+  heart:      'M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z',
+  office:     'M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4',
+  check:      'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z',
+  speaker:    'M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z',
+  info:       'M12 16v-4m0-4h.01',
+};
+
+// Category → colour + glyph. Falls back to a neutral pair for anything new,
+// so an added category never renders blank.
+const NATURE_STYLE = {
+  'Employment-related requests':             { color: '#8B4513', icon: ICON.briefcase },
+  'Pollution (air, water, soil)':            { color: '#1E1E1E', icon: ICON.beaker },
+  'Compensation concerns':                   { color: '#2563EB', icon: ICON.cash },
+  'Loss or damage to assets/properties':     { color: '#D97706', icon: ICON.home },
+  'Community health and safety':             { color: '#DC2626', icon: ICON.shield },
+  'Impact on livelihood':                    { color: '#EC4899', icon: ICON.book },
+  'Impacts on infrastructure or utilities':  { color: '#64748B', icon: ICON.bolt },
+  'Land acquisition and associated concerns':{ color: '#8B5CF6', icon: ICON.cube },
+  'Damage to cultural heritage':             { color: '#A0522D', icon: ICON.bank },
+  'Security issues':                         { color: '#1E3A5F', icon: ICON.lock },
+  'Occupational health':                     { color: '#1f2937', icon: ICON.heart },
+  'Governance, structure and management':    { color: '#854d0e', icon: ICON.office },
+  'Compliance, ethics and transparency':     { color: '#818cf8', icon: ICON.check },
+  'Noise and vibration':                     { color: '#9a3412', icon: ICON.speaker },
+  'Other':                                   { color: '#3b82f6', icon: ICON.info },
+};
+const natureStyle = name => NATURE_STYLE[name] || { color: C.muted, icon: ICON.info };
+
+function Glyph({ d, className = '', style, stroke = 1.75 }) {
   return (
-    <div className="bg-white rounded-xl shadow-sm overflow-hidden">
-      <div className={`h-1 ${borderColor}`} />
-      <div className="p-5">
-        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">{label}</p>
-        <div className="flex items-end gap-2">
-          {icon && <span className="text-lg mb-0.5">{icon}</span>}
-          <p className={`text-4xl font-black ${valueColor}`}>{value ?? '—'}</p>
+    <svg className={className} style={style} fill="none" stroke="currentColor" strokeWidth={stroke} viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" d={d} />
+    </svg>
+  );
+}
+
+function KPICard({ label, value, sub, accent, valueColor, tintBg, tintBorder, iconPath, hint }) {
+  return (
+    <div className="bg-white rounded-lg border p-4 flex flex-col justify-between relative overflow-hidden"
+      style={{ borderColor: C.line2 }}>
+      <div className="h-1 absolute top-0 inset-x-0" style={{ background: accent }} />
+      <div className="flex items-center justify-between mb-1" style={{ color: C.muted }}>
+        <div className="flex items-center gap-1 min-w-0">
+          <span className="text-[11px] font-bold uppercase tracking-wider truncate">{label}</span>
+          {hint && (
+            <span title={hint} className="shrink-0 cursor-help">
+              <svg className="w-3.5 h-3.5 text-gray-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="10" /><line x1="12" x2="12" y1="16" y2="12" /><line x1="12" x2="12.01" y1="8" y2="8" />
+              </svg>
+            </span>
+          )}
         </div>
-        {sub && <p className="text-xs text-gray-400 mt-1.5 flex items-center gap-1">
-          <span className={`w-2 h-2 rounded-full inline-block ${borderColor}`} />
-          {sub}
-        </p>}
+        {iconPath && (
+          <div className="w-7 h-7 rounded-md border flex items-center justify-center shrink-0"
+            style={{ background: tintBg, borderColor: tintBorder }}>
+            <Glyph d={iconPath} className="w-4 h-4" />
+          </div>
+        )}
+      </div>
+      <div className="my-1">
+        <span className="text-[34px] font-extrabold tracking-tight leading-none" style={{ color: valueColor }}>
+          {value ?? '—'}
+        </span>
+      </div>
+      {sub && (
+        <div className="flex items-center gap-1.5 text-[12px] mt-1" style={{ color: C.muted }}>
+          <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: accent }} />
+          <span className="truncate">{sub}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// The breakdown, drawn directly rather than through a chart library: the label
+// column needs an icon and the full category name, which a recharts axis tick
+// cannot carry without clipping.
+function NatureBreakdown({ data }) {
+  if (!data.length) return <div className="text-center py-12 text-gray-300 text-sm">No data</div>;
+  const max = Math.max(...data.map(d => d.value));
+  // Round the axis up to something readable: 15, 30, 45, 60 ...
+  const step = max <= 20 ? 5 : max <= 60 ? 15 : 25;
+  const top = Math.ceil(max / step) * step;
+  const ticks = Array.from({ length: top / step + 1 }, (_, i) => i * step);
+
+  return (
+    <div className="flex flex-col gap-2 max-w-4xl mx-auto">
+      {data.map(({ name, value }) => {
+        const { color, icon } = natureStyle(name);
+        return (
+          <div key={name} className="flex items-center gap-3">
+            <div className="w-40 sm:w-48 text-right flex items-center justify-end gap-1.5 shrink-0">
+              <Glyph d={icon} className="w-3.5 h-3.5 shrink-0" style={{ color }} />
+              <span className="text-[11px] truncate" style={{ color: '#44474b' }} title={name}>{name}</span>
+            </div>
+            <div className="flex-1 h-4 relative" title={`${value} grievance${value !== 1 ? 's' : ''}`}>
+              <div className="h-full rounded-sm" style={{ width: `${(value / top) * 100}%`, background: color }} />
+            </div>
+            <span className="w-8 text-[11px] font-semibold tabular-nums shrink-0" style={{ color: C.muted }}>{value}</span>
+          </div>
+        );
+      })}
+      <div className="flex items-center gap-3 pt-2">
+        <span className="w-40 sm:w-48 shrink-0" />
+        <div className="flex-1 border-t relative flex justify-between text-[10px] pt-1"
+          style={{ borderColor: '#c4c6cb', color: C.muted }}>
+          {ticks.map(t => <span key={t}>{t}</span>)}
+        </div>
+        <span className="w-8 shrink-0" />
       </div>
     </div>
   );
@@ -446,15 +565,18 @@ export default function ExternalGrievances({ user }) {
   const closureRate = grievances.length > 0 ? Math.round((totalClosed / grievances.length) * 100) : 0;
   const today = new Date().toISOString().split('T')[0];
   const overdue   = grievances.filter(g => g.status === 'open' && g.deadline && g.deadline < today).length;
-  const escalated = grievances.filter(g => ['level_3_senior_management','level_4_external_mediator'].includes(g.escalation_level)).length;
+  // L3 and above, including the Federal Ministry of Works rung.
+  const escalatedRows = grievances.filter(g => ESCALATED_LEVELS.includes(g.escalation_level))
+    .sort((a, b) => Number(!!b.deadline && b.deadline < today) - Number(!!a.deadline && a.deadline < today));
+  const escalated = escalatedRows.length;
   const followUps = grievances.filter(needsFollowUp);
   const flaggedButClosed = grievances.filter(g => g.status === 'closed' && g.follow_up_required).length;
 
   const TABS = [
     { key: 'dashboard',  label: 'Dashboard' },
     { key: 'all',        label: `All (${grievances.length})` },
-    { key: 'open',       label: `Open (${totalOpen})` },
-    { key: 'closed',     label: `Closed (${totalClosed})` },
+    { key: 'open',       label: `Open (${totalOpen})`,   dot: '#ef4444' },
+    { key: 'closed',     label: `Closed (${totalClosed})`, dot: '#10b981' },
     { key: 'activities', label: `ESG Activities (${activities.length})` },
   ];
 
@@ -475,11 +597,11 @@ export default function ExternalGrievances({ user }) {
   const showScopeFilters = !isAuditor || auditorHasChoice;
 
   return (
-    <div className="min-h-screen" style={{ background: '#FDF6E3' }}>
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+    <div className="min-h-screen" style={{ background: C.page }}>
+      <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
 
         {/* ── HEADER ── */}
-        <div className="bg-white rounded-2xl shadow-sm border border-amber-100 p-4 mb-5">
+        <div className="bg-white rounded-xl border p-5 mb-4" style={{ borderColor: C.line }}>
           <div className="flex flex-wrap items-center gap-4">
             {/* Logo + title */}
             <div className="flex items-center gap-3 mr-4">
@@ -561,72 +683,88 @@ export default function ExternalGrievances({ user }) {
 
         {/* ── FOLLOW-UP ALERT — the same count as the KPI card ── */}
         {followUps.length > 0 && (
-          <div className="mb-5 flex flex-wrap items-center gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 shadow-sm">
-            <span className="text-xl">⏰</span>
-            <p className="flex-1 min-w-[220px] text-sm font-semibold text-red-800">
-              {followUps.length} open grievance{followUps.length !== 1 ? 's need' : ' needs'} follow-up —
-              flagged for action, or no activity for {FOLLOW_UP_DAYS}+ days.
-            </p>
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-2.5"
+            style={{ background: '#fef2f2', borderColor: '#fecaca' }}>
+            <div className="flex items-center gap-2.5 text-[13px]" style={{ color: '#991b1b' }}>
+              <Glyph d={ICON.heart} className="w-[19px] h-[19px] shrink-0" style={{ color: '#ef4444' }} stroke={2} />
+              <span>
+                <strong className="font-semibold">
+                  {followUps.length} open grievance{followUps.length !== 1 ? 's need' : ' needs'} follow-up
+                </strong> — flagged for action, or no activity for {FOLLOW_UP_DAYS}+ days.
+              </span>
+            </div>
             <button
               onClick={() => { setTab('open'); setLateOnly(true); }}
-              className="px-3 py-1.5 text-xs font-bold text-white bg-red-600 rounded-lg hover:bg-red-700 transition-colors">
+              className="px-3.5 py-1 rounded bg-[#dc2626] text-white font-semibold text-[12px] hover:bg-[#b91c1c] transition-colors shrink-0">
               View them
             </button>
           </div>
         )}
 
-        {/* ── TABS ── */}
-        <div className="flex gap-1 mb-5 bg-white/80 rounded-xl p-1 border border-amber-100 w-fit shadow-sm">
-          {TABS.map(t => (
-            <button key={t.key} onClick={() => setTab(t.key)}
-              className={`px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors ${
-                tab === t.key ? 'bg-[#1a3c5e] text-white shadow-sm' : 'text-gray-500 hover:text-[#1a3c5e]'
-              }`}>
-              {t.label}
-            </button>
-          ))}
+        {/* ── TABS + RISK PILLS ── */}
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div className="inline-flex items-center bg-white border p-1 rounded-lg" style={{ borderColor: C.line }}>
+            {TABS.map(t => (
+              <button key={t.key} onClick={() => setTab(t.key)}
+                className={`px-3.5 py-1 rounded-md text-[13px] transition-colors flex items-center gap-1.5 ${
+                  tab === t.key ? 'text-white font-semibold' : 'font-medium hover:opacity-80'
+                }`}
+                style={tab === t.key ? { background: C.navy } : { color: '#44474b' }}>
+                {t.dot && <span className="w-2 h-2 rounded-full" style={{ background: t.dot }} />}
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Risk filter pills */}
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] uppercase font-bold tracking-wider" style={{ color: C.muted }}>Risk Significance</span>
+            <div className="inline-flex items-center gap-1.5">
+              {['high','medium','low'].map(r => {
+                const on = filters.risk_significance === r;
+                const tone = r === 'high' ? '#dc2626' : r === 'medium' ? '#d97706' : '#059669';
+                return (
+                  <button key={r} onClick={() => setFilters(f => ({...f, risk_significance: on ? '' : r}))}
+                    className="px-3 py-0.5 rounded-full text-[12px] font-medium border transition-colors"
+                    style={on
+                      ? { background: tone, color: '#fff', borderColor: tone }
+                      : { background: '#fff', color: '#44474b', borderColor: C.ctrl }}>
+                    {r}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
 
         {/* ══════ DASHBOARD ══════ */}
         {tab === 'dashboard' && (
-          <div className="space-y-5">
-
-            {/* Risk filter pills */}
-            <div>
-              <p className="text-xs font-bold text-gray-500 uppercase tracking-widest mb-2">Risk Significance</p>
-              <div className="flex gap-2">
-                {['high','medium','low'].map(r => (
-                  <button key={r} onClick={() => setFilters(f => ({...f, risk_significance: f.risk_significance === r ? '' : r}))}
-                    className={`px-4 py-2 rounded-lg text-sm font-semibold border transition-colors ${
-                      filters.risk_significance === r
-                        ? r === 'high' ? 'bg-red-600 text-white border-red-600'
-                          : r === 'medium' ? 'bg-amber-500 text-white border-amber-500'
-                          : 'bg-green-600 text-white border-green-600'
-                        : 'bg-white text-gray-600 border-gray-200 hover:border-gray-400'
-                    }`}>
-                    {r}
-                  </button>
-                ))}
-              </div>
-            </div>
+          <div className="space-y-4">
 
             {/* KPI row 1 */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <KPICard label="Total Grievances"  value={grievances.length} sub="All Grievances"         borderColor="bg-[#1a3c5e]" valueColor="text-[#1a3c5e]" />
-              <KPICard label="Open Grievances"   value={totalOpen}         sub="Awaiting Resolution"    borderColor="bg-red-500"    valueColor="text-red-600"   icon="ⓘ" />
-              <KPICard label="Closed Grievances" value={totalClosed}       sub="Successfully Resolved"  borderColor="bg-green-500"  valueColor="text-green-600" icon="ⓘ" />
-              <KPICard label="Closure Rate (%)"  value={`${closureRate}%`} sub="Target: 80%"            borderColor="bg-[#1a3c5e]" valueColor="text-[#1a3c5e]" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <KPICard label="Total Grievances" value={grievances.length} sub="All grievances"
+                accent={C.navy} valueColor={C.navy} tintBg={C.sand} tintBorder={C.line} iconPath={ICON.book} />
+              <KPICard label="Open Grievances" value={totalOpen} sub="Awaiting resolution" hint="Not yet closed"
+                accent="#ef4444" valueColor="#dc2626" tintBg="#fee2e2" tintBorder="#fecaca" iconPath={ICON.info} />
+              <KPICard label="Closed Grievances" value={totalClosed} sub="Successfully resolved" hint="Closed with a resolving solution on file"
+                accent="#10b981" valueColor="#10b981" tintBg="#ecfdf5" tintBorder="#a7f3d0" iconPath={ICON.check} />
+              <KPICard label="Closure Rate (%)" value={`${closureRate}%`} sub="Target: 80%"
+                accent="#1d4ed8" valueColor="#1d4ed8" tintBg="#eff6ff" tintBorder="#bfdbfe" iconPath={ICON.check} />
             </div>
 
             {/* KPI row 2 — three distinct things, no overlap:
-                past its deadline / raised up the chain / nobody has touched it. */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <KPICard label="Needs Follow-Up"     value={followUps.length} sub={`Flagged, or untouched ${FOLLOW_UP_DAYS}+ days`} borderColor="bg-red-500"    valueColor="text-red-600"    icon="⏰" />
-              <KPICard label="Overdue Grievances"  value={overdue}          sub="Open, past their deadline"                       borderColor="bg-yellow-400" valueColor="text-yellow-600" />
-              <KPICard label="Escalated Grievances" value={escalated}       sub="At L3 or L4 — require attention"                 borderColor="bg-yellow-400" valueColor="text-yellow-600" />
+                nobody has touched it / past its deadline / raised up the chain. */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <KPICard label="Needs Follow-Up" value={followUps.length} sub={`Flagged, or untouched ${FOLLOW_UP_DAYS}+ days`}
+                accent="#ef4444" valueColor="#dc2626" tintBg="#fee2e2" tintBorder="#fecaca" iconPath={ICON.heart} />
+              <KPICard label="Overdue Grievances" value={overdue} sub="Open, past their deadline"
+                accent="#f59e0b" valueColor="#d97706" tintBg="#fffbeb" tintBorder="#fde68a" iconPath={ICON.bolt} />
+              <KPICard label="Escalated Grievances" value={escalated} sub="At L3 and above — require attention"
+                accent="#2563eb" valueColor="#d97706" tintBg="#eff6ff" tintBorder="#bfdbfe" iconPath={ICON.bank} />
             </div>
             {flaggedButClosed > 0 && (
-              <p className="text-xs text-gray-400 -mt-1">
+              <p className="text-[11px] italic -mt-1" style={{ color: '#8c826e' }}>
                 {flaggedButClosed} closed grievance{flaggedButClosed !== 1 ? 's' : ''} still carry the
                 “follow-up required” flag from when they were open. Closed cases are not counted above.
               </p>
@@ -634,39 +772,111 @@ export default function ExternalGrievances({ user }) {
 
             {/* Breakdown */}
             <div>
-              <p className="text-xs font-bold text-gray-500 uppercase tracking-widest mb-3">Breakdown</p>
-              <div className="bg-white rounded-2xl shadow-sm border border-amber-100 p-5">
-                <h3 className="text-base font-bold text-gray-800 mb-4 text-center">Nature of Grievances</h3>
-                {natureData.length === 0 ? (
-                  <div className="text-center py-12 text-gray-300 text-sm">No data</div>
-                ) : (
-                  <ResponsiveContainer width="100%" height={natureData.length * 36 + 40}>
-                    <BarChart data={natureData} layout="vertical" margin={{ left: 220, right: 20, top: 5, bottom: 5 }}>
-                      <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11 }} />
-                      <YAxis type="category" dataKey="name" width={210} tick={{ fontSize: 11, fill: '#374151' }} />
-                      <Tooltip formatter={(v) => [v, 'Grievances']} />
-                      <Bar dataKey="value" radius={[0, 4, 4, 0]} barSize={20}>
-                        {natureData.map((_, i) => <Cell key={i} fill={NATURE_COLORS[i % NATURE_COLORS.length]} />)}
-                      </Bar>
-                    </BarChart>
-                  </ResponsiveContainer>
-                )}
+              <p className="text-[11px] uppercase font-bold tracking-wider mb-2" style={{ color: C.muted }}>Breakdown</p>
+              <div className="bg-white rounded-xl border p-6" style={{ borderColor: C.line }}>
+                <div className="text-center font-bold text-[16px] mb-6" style={{ color: C.navy }}>
+                  Nature of Grievances
+                </div>
+                <NatureBreakdown data={natureData} />
               </div>
             </div>
 
             {/* Monthly trend */}
             {stats?.byMonth && (
-              <div className="bg-white rounded-2xl shadow-sm border border-amber-100 p-5">
-                <h3 className="text-base font-bold text-gray-800 mb-4">Monthly Trend</h3>
-                <ResponsiveContainer width="100%" height={200}>
-                  <BarChart data={stats.byMonth} barSize={24}>
-                    <XAxis dataKey="month" tick={{ fontSize: 11 }} />
-                    <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-                    <Tooltip />
-                    <Bar dataKey="total"  name="Total"  fill="#1a3c5e" radius={[4,4,0,0]} />
-                    <Bar dataKey="closed" name="Closed" fill="#16a34a" radius={[4,4,0,0]} />
+              <div className="bg-white rounded-xl border p-6" style={{ borderColor: C.line }}>
+                <div className="text-[15px] font-bold mb-4" style={{ color: C.navy }}>Monthly Trend</div>
+                <ResponsiveContainer width="100%" height={220}>
+                  <BarChart data={stats.byMonth} barSize={16} barGap={2} margin={{ left: 0, right: 8, top: 8, bottom: 0 }}>
+                    <CartesianGrid vertical={false} stroke="#f0e6d2" strokeDasharray="3 3" />
+                    <XAxis dataKey="month" tick={{ fontSize: 10, fill: '#666' }} axisLine={{ stroke: C.ctrl }} tickLine={false} />
+                    <YAxis allowDecimals={false} tick={{ fontSize: 9, fill: '#888' }} axisLine={false} tickLine={false} width={32} />
+                    <Tooltip cursor={{ fill: 'rgba(21,34,56,0.04)' }} />
+                    <Legend wrapperStyle={{ fontSize: 11 }} />
+                    <Bar dataKey="total"  name="Received" fill={C.navy}  radius={[1,1,0,0]} />
+                    <Bar dataKey="closed" name="Closed"   fill="#10B981" radius={[1,1,0,0]} />
                   </BarChart>
                 </ResponsiveContainer>
+              </div>
+            )}
+
+            {/* The escalated cases themselves, from the same records the
+                Escalated card counts — so the number is actionable instead of
+                something to go hunting for. */}
+            {escalatedRows.length > 0 && (
+              <div className="bg-white rounded-xl border overflow-hidden" style={{ borderColor: C.line }}>
+                <div className="p-5 border-b" style={{ borderColor: C.line2 }}>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="font-bold text-[17px]" style={{ color: C.navy }}>Priority action — escalated grievances</h2>
+                    <span className="px-2 py-0.5 rounded-full bg-[#dc2626] text-white text-[11px] font-bold">
+                      {escalatedRows.length} at L3 and above
+                    </span>
+                  </div>
+                  <p className="text-[12px] mt-0.5" style={{ color: C.muted }}>
+                    Raised beyond the project team — senior management, external mediation or the Federal Ministry of Works.
+                  </p>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-[13px]">
+                    <thead>
+                      <tr className="text-[11px] uppercase tracking-wider border-b"
+                        style={{ background: C.sand, color: C.muted, borderColor: C.line2 }}>
+                        {['Ref','Category','Community','Risk','Escalation','Deadline',''].map(h => (
+                          <th key={h} className="py-3 px-4 font-bold">{h}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y" style={{ borderColor: '#f0e8d4', color: C.ink }}>
+                      {escalatedRows.map(g => {
+                        const st = natureStyle(g.nature_of_grievance);
+                        const late = g.status === 'open' && g.deadline && g.deadline < today;
+                        return (
+                          <tr key={g.id} className="hover:bg-[#fbf7ed] transition-colors">
+                            <td className="py-3 px-4 font-mono font-semibold whitespace-nowrap" style={{ color: C.navy }}>{g.reference_no}</td>
+                            <td className="py-3 px-4">
+                              <div className="flex items-center gap-2">
+                                <div className="w-6 h-6 rounded border flex items-center justify-center shrink-0"
+                                  style={{ background: '#fff', borderColor: C.line2, color: st.color }}>
+                                  <Glyph d={st.icon} className="w-3.5 h-3.5" />
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="font-semibold truncate max-w-[260px]" style={{ color: C.navy }}>
+                                    {g.nature_of_grievance || '—'}
+                                  </div>
+                                  <div className="text-[11px] truncate max-w-[260px]" style={{ color: C.muted }}>
+                                    {g.issue_description || ''}
+                                  </div>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="py-3 px-4">
+                              <div className="font-medium">{g.community_name || '—'}</div>
+                              <div className="text-[11px]" style={{ color: C.muted }}>
+                                {[g.project_name, g.sub_section_name].filter(Boolean).join(' · ')}
+                              </div>
+                            </td>
+                            <td className="py-3 px-4"><Badge type="risk" value={g.risk_significance} /></td>
+                            <td className="py-3 px-4">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold border whitespace-nowrap"
+                                style={{ background: '#eff6ff', color: '#1e40af', borderColor: '#bfdbfe' }}>
+                                {escalationLevels.find(l => l.value === g.escalation_level)?.label || g.escalation_level}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 font-medium whitespace-nowrap" style={{ color: late ? '#dc2626' : C.muted }}>
+                              {g.deadline ? (late ? `Overdue — ${g.deadline}` : g.deadline) : '—'}
+                            </td>
+                            <td className="py-3 px-4 text-right">
+                              <button onClick={() => setSelected(g)}
+                                className="px-3 py-1 rounded font-semibold text-[11px] border transition-colors hover:bg-[#e9dfc7]"
+                                style={{ background: C.sand, color: C.navy, borderColor: C.ctrl }}>
+                                Open
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
           </div>
