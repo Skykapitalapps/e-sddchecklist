@@ -10,3 +10,6 @@ backups/
 
 .vercel
 .env*
+scripts/.nature-backup.json
+scripts/.escalation-backup.json
+scripts/.sokoto-merge-backup.json

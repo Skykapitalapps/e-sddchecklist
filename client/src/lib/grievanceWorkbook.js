@@ -30,7 +30,9 @@ const ESCALATION = {
   level_2_project_manager: 'L2 — Project Manager',
   level_3_senior_management: 'L3 — Senior Management',
   level_4_external_mediator: 'L4 — External Mediator',
+  level_5_federal_ministry_works: 'L5 — Federal Ministry of Works',
 };
+const ESCALATED_LEVELS = ['level_3_senior_management', 'level_4_external_mediator', 'level_5_federal_ministry_works'];
 
 export async function buildGrievanceWorkbook({ grievances, projectName, sectionNames, from, to, preparedBy }) {
   const mod = await import('xlsx');
@@ -42,7 +44,7 @@ export async function buildGrievanceWorkbook({ grievances, projectName, sectionN
   const overdue   = open.filter(g => g.deadline && g.deadline < today);
   const followUp  = grievances.filter(needsFollowUp);
   const escalated = grievances.filter(g =>
-    ['level_3_senior_management', 'level_4_external_mediator'].includes(g.escalation_level));
+    ESCALATED_LEVELS.includes(g.escalation_level));
   const closureRate = grievances.length ? Math.round((closed.length / grievances.length) * 100) : 0;
 
   const wb = XLSX.utils.book_new();

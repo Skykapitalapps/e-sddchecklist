@@ -4,6 +4,10 @@ const path = require('path');
 const { requireAuth, requireAdmin, denyRoles } = require('../auth');
 const { auditorScope, applyScope, isInScope } = require('../scope');
 const { BUCKET, ALLOWED_EXT } = require('../storage');
+// One definition of the categories and the escalation ladder, shared with the
+// screens so the two can never disagree.
+const { toCanonical, NATURE_GROUPS } = require('../config/grievanceNatures');
+const { LEVEL_VALUES, ESCALATED_LEVELS, LEVELS, toCanonicalLevel } = require('../config/escalationLevels');
 const router = express.Router();
 
 // Grievance forms need two columns on the files table. Say which migration to
@@ -66,6 +70,14 @@ async function nextRefNo(req, { global = false } = {}) {
 }
 
 // GET dashboard stats — MUST be before /:id
+// The lists the submission form and the filters are built from. Served rather
+// than duplicated in the client, so the values the screens offer are exactly
+// the ones the API accepts -- and so they can become per-client later without
+// touching the front end.
+router.get('/config', (req, res) => {
+  res.json({ natureGroups: NATURE_GROUPS, escalationLevels: LEVELS });
+});
+
 router.get('/stats/summary', async (req, res) => {
   try {
     let sq = req.db.from('grievances').select('*');
@@ -98,7 +110,7 @@ router.get('/stats/summary', async (req, res) => {
       );
       return last && (Date.now() - last) >= FOLLOW_UP_MS;
     }).length;
-    const escalated       = all.filter(g => ['level_3_senior_management','level_4_external_mediator'].includes(g.escalation_level)).length;
+    const escalated       = all.filter(g => ESCALATED_LEVELS.includes(g.escalation_level)).length;
     const highRisk        = all.filter(g => g.risk_significance === 'high').length;
 
     const byMonth = {};
@@ -234,9 +246,22 @@ router.post('/', async (req, res) => {
       status:            ['open', 'closed'],
       risk_significance: ['low', 'medium', 'high'],
       priority_level:    ['low', 'medium', 'high'],
-      escalation_level:  ['level_1_site_team', 'level_2_project_manager', 'level_3_senior_management', 'level_4_external_mediator'],
+      escalation_level:  LEVEL_VALUES,
     };
     const safeStatus = VALID.status.includes(status) ? status : 'open';
+
+    // The category comes from the list. An old spelling sent by a stale tab is
+    // folded into the category it belongs to rather than rejected; anything
+    // genuinely unrecognised is refused, so free text cannot creep back in.
+    let safeNature = null;
+    if (nature_of_grievance) {
+      safeNature = toCanonical(nature_of_grievance);
+      if (!safeNature) {
+        return res.status(400).json({
+          error: `"${nature_of_grievance}" is not one of the grievance categories. Choose one from the list.`,
+        });
+      }
+    }
 
     const payload = {
       reference_no: refNo,
@@ -245,11 +270,14 @@ router.post('/', async (req, res) => {
       closed_at: safeStatus === 'closed' ? new Date().toISOString() : null,
       risk_significance: VALID.risk_significance.includes(risk_significance) ? risk_significance : 'low',
       priority_level:    VALID.priority_level.includes(priority_level) ? priority_level : 'low',
-      escalation_level:  VALID.escalation_level.includes(escalation_level) ? escalation_level : 'level_1_site_team',
+      // An older spelling of a rung is folded into it rather than silently
+      // dropped back to L1.
+      escalation_level:  toCanonicalLevel(escalation_level) || 'level_1_site_team',
       follow_up_required: follow_up_required === true,
       // Allowed submitter fields
       date_of_receipt, date_of_registration, project_id, sub_section_id,
-      complaint_relationship, community_name, nature_type, nature_of_grievance,
+      complaint_relationship, community_name, nature_type,
+      nature_of_grievance: safeNature,
       issue_description, proposed_resolution, deadline,
       date_of_acknowledgment, next_follow_up_date, pdca, lesson_learned,
     };

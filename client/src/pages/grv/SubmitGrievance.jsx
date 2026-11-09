@@ -13,12 +13,6 @@ const NATURE_TYPES = [
 ];
 const RISK_LEVELS  = ['low', 'medium', 'high'];
 const PRIORITY     = ['low', 'medium', 'high'];
-const ESCALATION   = [
-  { value: 'level_1_site_team',         label: 'Level 1 — Site Team' },
-  { value: 'level_2_project_manager',   label: 'Level 2 — Project Manager' },
-  { value: 'level_3_senior_management', label: 'Level 3 — Senior Management' },
-  { value: 'level_4_external_mediator', label: 'Level 4 — External Mediator' },
-];
 const PDCA = ['plan', 'do', 'check', 'act'];
 
 const EMPTY = {
@@ -60,6 +54,8 @@ const inputCls = "w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm f
 
 export default function SubmitGrievance() {
   const [projects, setProjects] = useState([]);
+  const [natureGroups, setNatureGroups] = useState([]);
+  const [escalation, setEscalation] = useState([]);
   const [subSections, setSubSections] = useState([]);
   const [form, setForm] = useState(EMPTY);
   const [saving, setSaving] = useState(false);
@@ -70,6 +66,11 @@ export default function SubmitGrievance() {
 
   useEffect(() => {
     api.get('/grv-projects').then(r => setProjects(r.data)).catch(() => {});
+    // The categories and the escalation ladder come from the API, so the form
+    // can only offer what the API will accept.
+    api.get('/grievances/config')
+      .then(r => { setNatureGroups(r.data.natureGroups || []); setEscalation(r.data.escalationLevels || []); })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -223,8 +224,18 @@ export default function SubmitGrievance() {
                     {NATURE_TYPES.map(n => <option key={n.value} value={n.value}>{n.label}</option>)}
                   </select>
                 </Field>
-                <Field label="Nature of Grievance">
-                  <input type="text" value={form.nature_of_grievance} onChange={e => set('nature_of_grievance', e.target.value)} placeholder="Brief category" className={inputCls} />
+                {/* Chosen from the list, never typed — free text turned 14
+                    categories into 29 spellings and broke every breakdown. */}
+                <Field label="Nature of Grievance" required>
+                  <select value={form.nature_of_grievance} onChange={e => set('nature_of_grievance', e.target.value)}
+                    className={inputCls} required>
+                    <option value="">Select...</option>
+                    {natureGroups.map(g => (
+                      <optgroup key={g.label} label={g.label}>
+                        {g.options.map(n => <option key={n} value={n}>{n}</option>)}
+                      </optgroup>
+                    ))}
+                  </select>
                 </Field>
               </div>
               <Field label="Issue Description" required>
@@ -266,7 +277,7 @@ export default function SubmitGrievance() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Field label="Escalation Level">
                 <select value={form.escalation_level} onChange={e => set('escalation_level', e.target.value)} className={inputCls}>
-                  {ESCALATION.map(e => <option key={e.value} value={e.value}>{e.label}</option>)}
+                  {escalation.map(e => <option key={e.value} value={e.value}>{e.label}</option>)}
                 </select>
               </Field>
               <Field label="Status">

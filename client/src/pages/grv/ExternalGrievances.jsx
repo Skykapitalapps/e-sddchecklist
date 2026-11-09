@@ -11,12 +11,9 @@ const NATURE_COLORS = [
   '#FF69B4','#708090','#9370DB','#A0522D','#2F4F4F','#191970',
 ];
 
-const ESCALATION_LABELS = {
-  level_1_site_team:         'L1 — Site Team',
-  level_2_project_manager:   'L2 — Project Manager',
-  level_3_senior_management: 'L3 — Senior Management',
-  level_4_external_mediator: 'L4 — External Mediator',
-};
+// L3 and above: out of the project team's hands. The labels themselves come
+// from /grievances/config so the filter offers exactly what the API accepts.
+const ESCALATED_LEVELS = ['level_3_senior_management', 'level_4_external_mediator', 'level_5_federal_ministry_works'];
 
 const STATUS_META = {
   open:   { bg: 'bg-blue-50',  text: 'text-blue-700',  label: 'Open'   },
@@ -233,6 +230,7 @@ export default function ExternalGrievances({ user }) {
   // "Show only grievances late for follow-up" — set by the alert banner.
   const [lateOnly, setLateOnly] = useState(false);
   const [natureOptions, setNatureOptions] = useState([]);
+  const [escalationLevels, setEscalationLevels] = useState([]);
   const [subDropdownOpen, setSubDropdownOpen] = useState(false);
 
   // Listed under their project, so the Kebbi sections stay together under
@@ -338,6 +336,13 @@ export default function ExternalGrievances({ user }) {
   }, [filters, search]);
 
   useEffect(() => { loadAll(); }, [loadAll]);
+  // The escalation ladder comes from the API, so the filter and the detail
+  // panel show exactly the levels the API accepts.
+  useEffect(() => {
+    api.get('/grievances/config')
+      .then(r => setEscalationLevels(r.data.escalationLevels || []))
+      .catch(() => {});
+  }, []);
 
   function initiateClose(g) {
     if (g.status === 'open') {
@@ -517,7 +522,7 @@ export default function ExternalGrievances({ user }) {
               <select value={filters.escalation_level} onChange={e => setFilters(f=>({...f, escalation_level: e.target.value}))}
                 className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#1a3c5e] min-w-[160px]">
                 <option value="">Escalation — All</option>
-                {Object.entries(ESCALATION_LABELS).map(([v,l]) => <option key={v} value={v}>{l}</option>)}
+                {escalationLevels.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}
               </select>
               <select value={filters.nature_of_grievance} onChange={e => setFilters(f=>({...f, nature_of_grievance: e.target.value}))}
                 className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#1a3c5e] min-w-[160px]">
@@ -1078,7 +1083,7 @@ export default function ExternalGrievances({ user }) {
                 ['Issue Description',selected.issue_description],
                 ['Proposed Resolution', selected.proposed_resolution],
                 ['Priority',         selected.priority_level],
-                ['Escalation',       ESCALATION_LABELS[selected.escalation_level]],
+                ['Escalation',       escalationLevels.find(l => l.value === selected.escalation_level)?.label],
                 ['Deadline',         selected.deadline],
                 ['Follow-up Required', selected.follow_up_required ? 'Yes' : 'No'],
                 ['Next Follow-up',   selected.next_follow_up_date],
