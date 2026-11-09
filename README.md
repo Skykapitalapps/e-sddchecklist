@@ -113,8 +113,15 @@ es-tracker/
 
 ## Deploying
 
-Pushing to `main` deploys to production automatically — the project is
-connected to `Skykapitalapps/e-sddchecklist` on Vercel.
+```bash
+VERCEL_TOKEN=... npm run deploy
+```
+
+The project is connected to `Skykapitalapps/e-sddchecklist` on Vercel, but the
+GitHub webhook is not delivering: a push to `main` produces no deployment at
+all — verified by polling every 20 seconds for 12 minutes after a push, during
+which nothing appeared. Until the repository is disconnected and reconnected
+under the project's Settings → Git, every release needs the command above.
 
 **The commit author has to be a Vercel team member.** Vercel resolves the
 commit author's email to a Vercel account and refuses the deployment if that
