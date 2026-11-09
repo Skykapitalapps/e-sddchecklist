@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import api from '../api';
 import MultiSelectDropdown from '../components/MultiSelectDropdown';
-import { Page, PageHeader, Card, Stat, Toolbar, Tabs, Segmented, selectCls, Empty } from '../components/ui';
+import { Page, PageHeader, Card, Stat, Toolbar, Tabs, Segmented, selectCls, Empty, Btn, Th, Glyph, ICON, C } from '../components/ui';
 import { LineChart, Line, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer, BarChart, Bar } from 'recharts';
 
 const COMPONENTS = [
@@ -20,7 +20,7 @@ const COMPONENTS = [
 const COLORS = ['#152238','#e63946','#2a9d8f','#e9c46a','#f4a261','#264653','#8338ec','#3a86ff','#fb5607','#06d6a0'];
 
 function pctBg(v) {
-  if (v === null || v === undefined || v === '') return 'bg-slate-50 text-slate-300';
+  if (v === null || v === undefined || v === '') return 'bg-[#faf3e0] text-slate-300';
   const n = Number(v);
   if (n >= 100) return 'bg-green-100 text-green-800';
   if (n >= 75)  return 'bg-emerald-100 text-emerald-700';
@@ -211,7 +211,7 @@ export default function ConstructionProgress() {
   const TABS = [
     { key: 'dashboard', label: 'Dashboard' },
     { key: 'trend',     label: 'Trend' },
-    { key: 'enter',     label: 'Enter Progress' },
+    { key: 'enter',     label: 'Enter Progress', dot: '#f59e0b' },
     { key: 'settings',  label: 'Settings' },
   ];
 
@@ -224,39 +224,43 @@ export default function ConstructionProgress() {
 
         {/* ══════ DASHBOARD ══════ */}
         {tab === 'dashboard' && (
-          <div className="space-y-5">
+          <div className="space-y-4">
             {/* Filter bar */}
-            <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-sm px-5 py-3.5 flex flex-wrap gap-3 items-center">
-              <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Filters</span>
+            <Toolbar
+              right={<span className="text-[12px]" style={{ color: C.muted }}>
+                {dashData.length} activities · {projectNames.length} projects
+              </span>}>
+              <span className="text-[10px] font-bold uppercase tracking-wider mr-1" style={{ color: C.muted }}>Filters</span>
               <select value={selProject} onChange={e => { setSelProject(e.target.value); setSelSubs([]); }}
-                className="px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#152238] bg-white font-medium text-slate-700">
+                className={selectCls}>
                 <option value="">All Projects</option>
                 {projectNames.map(p => <option key={p} value={p}>{p}</option>)}
               </select>
               <MultiSelectDropdown label="Sub-sections" groups={subGroups}
                 selected={selSubs} onChange={setSelSubs}
                 emptyText="No sub-sections for this project." />
-              <select value={selPeriod} onChange={e => setSelPeriod(e.target.value)}
-                className="px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#152238] bg-white font-medium text-slate-700">
+              <select value={selPeriod} onChange={e => setSelPeriod(e.target.value)} className={selectCls}>
                 <option value="">All Periods (latest)</option>
                 {periods.map(p => <option key={p} value={p}>{fmtPeriod(p)}</option>)}
               </select>
               {(selPeriod || selProject || selSubs.length > 0) && (
-                <button onClick={() => { setSelPeriod(''); setSelProject(''); setSelSubs([]); }}
-                  className="text-xs font-semibold text-slate-500 border border-slate-200 rounded-lg px-3 py-2 hover:bg-slate-50">Clear</button>
+                <Btn tone="danger" onClick={() => { setSelPeriod(''); setSelProject(''); setSelSubs([]); }}>Clear</Btn>
               )}
-              <span className="ml-auto text-xs text-slate-400">{dashData.length} activities · {projectNames.length} projects</span>
-            </div>
+            </Toolbar>
 
             {/* KPI summary */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <Stat label="Overall Progress"   value={`${overallAvg}%`} tone="navy" />
-              <Stat label="Activities Tracked" value={dashData.length} tone="blue" />
-              <Stat label="Completed" value={completedCount} tone="green" />
-              <Stat label="In Progress" value={inProgressCount} tone="amber" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <Stat label="Overall Progress"   value={`${overallAvg}%`}   tone="navy"  icon={ICON.chart}
+                sub={selPeriod ? fmtPeriod(selPeriod) : 'Latest return per section'} />
+              <Stat label="Activities Tracked" value={dashData.length}    tone="blue"  icon={ICON.cube}
+                sub="Component × sub-section rows" />
+              <Stat label="Completed"          value={completedCount}     tone="green" icon={ICON.check}
+                sub="Reported at 100%" />
+              <Stat label="In Progress"        value={inProgressCount}    tone="amber" icon={ICON.clock}
+                sub="Started but not finished" />
             </div>
 
-            {loading && <div className="text-center py-16 text-slate-400">Loading…</div>}
+            {loading && <div className="text-center py-16 text-[#74777c]">Loading…</div>}
 
             {/* One matrix per project */}
             {projectNames.map(project => {
@@ -279,7 +283,7 @@ export default function ConstructionProgress() {
               return (
                 <div key={project} className="bg-white rounded-xl border border-[#ebdcc0] shadow-sm overflow-hidden">
                   {/* Project header strip */}
-                  <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-gradient-to-r from-[#152238] to-[#28527a]">
+                  <div className="flex items-center justify-between px-5 py-4" style={{ background: C.navy }}>
                     <div className="flex items-center gap-3">
                       <span className="text-white font-black text-base tracking-wide">{project}</span>
                       <span className="text-xs text-blue-100/80 font-medium">{projSections.length} sections · {projSubSections.length} sub-sections</span>
@@ -291,7 +295,7 @@ export default function ConstructionProgress() {
                   </div>
 
                   {/* Section progress bars */}
-                  <div className="px-5 py-4 border-b border-slate-100">
+                  <div className="px-5 py-4 border-b border-[#e5dcbf]">
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-x-5 gap-y-3">
                       {projSections.map(sec => {
                         const secRows = projData.filter(r => r.section === sec && r.pct_progress !== null);
@@ -302,7 +306,7 @@ export default function ConstructionProgress() {
                               <span className="text-xs font-bold text-slate-600 truncate">{sec}</span>
                               <span className={`text-xs font-black ml-1 ${avg>=80?'text-green-600':avg>=50?'text-blue-600':'text-amber-600'}`}>{avg}%</span>
                             </div>
-                            <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
+                            <div className="h-2 bg-[#efe8d5] rounded-full overflow-hidden">
                               <div className={`h-full rounded-full ${pctBar(avg)}`} style={{width:`${avg}%`}} />
                             </div>
                           </div>
@@ -315,12 +319,12 @@ export default function ConstructionProgress() {
                   <div className="overflow-x-auto">
                     <table className="min-w-full border-collapse text-sm">
                       <thead>
-                        <tr className="bg-slate-50 border-b border-slate-200">
-                          <th className="px-4 py-3 text-left text-[11px] font-bold text-slate-500 uppercase tracking-wider sticky left-0 bg-slate-50 min-w-[220px]">Component</th>
+                        <tr className="border-b" style={{ borderColor: C.line2 }}>
+                          <th className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider sticky left-0 min-w-[220px]" style={{ background: C.sand, color: C.muted }}>Component</th>
                           {projSubSections.map(sub => (
-                            <th key={sub} className="px-2 py-3 text-center text-[11px] font-bold text-slate-500 uppercase min-w-[78px] whitespace-nowrap">{sub}</th>
+                            <th key={sub} className="px-2 py-3 text-center text-[11px] font-bold uppercase min-w-[78px] whitespace-nowrap" style={{ background: C.sand, color: C.muted }}>{sub}</th>
                           ))}
-                          <th className="px-2 py-3 text-center text-[11px] font-bold text-slate-600 uppercase min-w-[70px] bg-slate-100">Avg</th>
+                          <th className="px-2 py-3 text-center text-[11px] font-bold uppercase min-w-[70px]" style={{ background: C.sand2, color: C.ink }}>Avg</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -329,8 +333,8 @@ export default function ConstructionProgress() {
                           const filledC = cells.filter(c => c && c.pct_progress !== null);
                           const avg = filledC.length ? Math.round(filledC.reduce((s,c)=>s+Number(c.pct_progress),0)/filledC.length) : null;
                           return (
-                            <tr key={comp} className={`border-b border-slate-50 ${ci%2===0?'bg-white':'bg-slate-50/40'} hover:bg-blue-50/30 transition-colors`}>
-                              <td className="px-4 py-2.5 sticky left-0 bg-inherit border-r border-slate-100 text-xs font-semibold text-slate-700">{comp}</td>
+                            <tr key={comp} className={`border-b border-slate-50 ${ci%2===0?'bg-white':'bg-[#faf3e0]/50'} hover:bg-[#fbf7ed] transition-colors`}>
+                              <td className="px-4 py-2.5 sticky left-0 bg-inherit border-r border-[#f0e8d4] text-xs font-semibold text-slate-700">{comp}</td>
                               {projSubSections.map(sub => {
                                 const cell = getCell(comp, sub);
                                 const pct = cell?.pct_progress;
@@ -343,7 +347,7 @@ export default function ConstructionProgress() {
                                   </td>
                                 );
                               })}
-                              <td className="px-1 py-1.5 text-center bg-slate-50/60">
+                              <td className="px-1 py-1.5 text-center bg-[#faf3e0]/60">
                                 {avg !== null && <div className={`mx-1 py-1.5 rounded-lg text-xs font-black ${pctBg(avg)}`}>{avg}%</div>}
                               </td>
                             </tr>
@@ -353,8 +357,8 @@ export default function ConstructionProgress() {
                     </table>
                   </div>
                   {/* Legend */}
-                  <div className="px-5 py-3 border-t border-slate-100 flex flex-wrap gap-2 items-center">
-                    <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mr-1">Legend</span>
+                  <div className="px-5 py-3 border-t border-[#f0e8d4] flex flex-wrap gap-2 items-center">
+                    <span className="text-[11px] font-bold text-[#74777c] uppercase tracking-wider mr-1">Legend</span>
                     {[['100%','bg-green-100 text-green-800'],['75–99%','bg-emerald-100 text-emerald-700'],['50–74%','bg-blue-100 text-blue-700'],['25–49%','bg-amber-100 text-amber-700'],['<25%','bg-red-100 text-red-700']].map(([l,c])=>(
                       <div key={l} className={`px-2 py-0.5 rounded text-[11px] font-bold ${c}`}>{l}</div>
                     ))}
@@ -364,7 +368,7 @@ export default function ConstructionProgress() {
             })}
 
             {!loading && dashData.length === 0 && (
-              <div className="text-center py-16 text-slate-400 bg-white rounded-xl border border-[#ebdcc0]">
+              <div className="text-center py-16 text-[#74777c] bg-white rounded-xl border border-[#ebdcc0]">
                 No data for the selected filters. Use <strong>Enter Progress</strong> to add monthly data.
               </div>
             )}
@@ -443,7 +447,7 @@ export default function ConstructionProgress() {
 
                   {/* Bar chart */}
                   <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-sm p-5">
-                    <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-4">Overall Average Progress by Month</p>
+                    <p className="text-[11px] font-bold text-[#74777c] uppercase tracking-wider mb-4">Overall Average Progress by Month</p>
                     <ResponsiveContainer width="100%" height={160}>
                       <BarChart data={projSummary} barSize={36}>
                         <XAxis dataKey="period" tick={{fontSize:11}} />
@@ -459,16 +463,16 @@ export default function ConstructionProgress() {
                       which stretch of the road is advancing and which is not. */}
                   <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-sm p-5">
                     <div className="flex items-baseline justify-between gap-3 mb-4 flex-wrap">
-                      <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Progress Trend per Section</p>
-                      <p className="text-[11px] text-slate-400">
+                      <p className="text-[11px] font-bold text-[#74777c] uppercase tracking-wider">Progress Trend per Section</p>
+                      <p className="text-[11px] text-[#74777c]">
                         {projSections.length} section{projSections.length !== 1 ? 's' : ''} · {projPeriods.length} month{projPeriods.length !== 1 ? 's' : ''}
                       </p>
                     </div>
-                    <p className="text-[11px] text-slate-400 -mt-2 mb-3">
+                    <p className="text-[11px] text-[#74777c] -mt-2 mb-3">
                       Sections count from 0% before they start and keep their last reported value in months without a return — curves only move when reported work moves.
                     </p>
                     {projSections.length === 0 || projPeriods.length < 2 ? (
-                      <p className="text-sm text-slate-400 py-8 text-center">
+                      <p className="text-sm text-[#74777c] py-8 text-center">
                         Needs at least two monthly returns to show a trend.
                       </p>
                     ) : (
@@ -488,18 +492,18 @@ export default function ConstructionProgress() {
 
                         {/* Movement over the whole period, so a flat section
                             is obvious without reading the lines. */}
-                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 mt-4 pt-4 border-t border-slate-100">
+                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 mt-4 pt-4 border-t border-[#f0e8d4]">
                           {projSections.map((sec,i) => {
                             const series = projSectionTrend.map(d => d[sec]).filter(v => v !== undefined);
                             if (!series.length) return null;
                             const first = series[0], last = series[series.length-1];
                             const delta = last - first;
                             return (
-                              <div key={sec} className="rounded-xl border border-slate-200 px-3 py-2">
+                              <div key={sec} className="rounded-xl border border-[#d9ccb2] px-3 py-2">
                                 <p className="text-[11px] font-bold truncate" style={{color: COLORS[i%COLORS.length]}}>{sec}</p>
                                 <p className="text-lg font-black text-slate-700 leading-tight">{last}%</p>
                                 <p className={`text-[11px] font-semibold ${
-                                  delta > 0 ? 'text-emerald-600' : delta < 0 ? 'text-red-600' : 'text-slate-400'}`}>
+                                  delta > 0 ? 'text-emerald-600' : delta < 0 ? 'text-red-600' : 'text-[#74777c]'}`}>
                                   {delta > 0 ? `+${delta}` : delta} pts since {projSectionTrend[0]?.period}
                                 </p>
                               </div>
@@ -512,8 +516,8 @@ export default function ConstructionProgress() {
 
                   {/* Line chart per component */}
                   <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-sm p-5">
-                    <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Progress Trend per Component</p>
-                    <p className="text-[11px] text-slate-400 mb-4">
+                    <p className="text-[11px] font-bold text-[#74777c] uppercase tracking-wider mb-1">Progress Trend per Component</p>
+                    <p className="text-[11px] text-[#74777c] mb-4">
                       Average over the whole project scope: sections that have not started a component yet count as 0%, so a curve rises as work advances instead of dipping when a new section joins.
                     </p>
                     <ResponsiveContainer width="100%" height={320}>
@@ -532,20 +536,20 @@ export default function ConstructionProgress() {
 
                   {/* Monthly snapshot table */}
                   <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-sm overflow-hidden">
-                    <div className="px-5 py-3.5 border-b border-slate-100">
-                      <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Monthly Snapshot — Average by Section</p>
+                    <div className="px-5 py-3.5 border-b border-[#e5dcbf]">
+                      <p className="text-[11px] font-bold text-[#74777c] uppercase tracking-wider">Monthly Snapshot — Average by Section</p>
                     </div>
                     <div className="overflow-x-auto">
                       <table className="min-w-full text-sm border-collapse">
                         <thead>
-                          <tr className="bg-slate-50 border-b border-slate-200">
-                            <th className="px-4 py-3 text-left text-[11px] font-bold text-slate-500 uppercase">Section</th>
-                            {projPeriods.map(p => <th key={p} className="px-4 py-3 text-center text-[11px] font-bold text-slate-500 uppercase whitespace-nowrap">{fmtPeriod(p)}</th>)}
+                          <tr className="border-b">
+                            <th className="px-4 py-3 text-left text-[11px] font-bold text-[#74777c] uppercase">Section</th>
+                            {projPeriods.map(p => <th key={p} className="px-4 py-3 text-center text-[11px] font-bold text-[#74777c] uppercase whitespace-nowrap">{fmtPeriod(p)}</th>)}
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-50">
                           {projSections.map(sec => (
-                            <tr key={sec} className="hover:bg-slate-50">
+                            <tr key={sec} className="hover:bg-[#faf3e0]">
                               <td className="px-4 py-3 font-bold text-slate-700">{sec}</td>
                               {projPeriods.map((p, pIdx) => {
                                 const avg = projSectionTrend[pIdx]?.[sec];
@@ -573,22 +577,22 @@ export default function ConstructionProgress() {
         {tab === 'enter' && (
           <div className="space-y-5">
             <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-sm p-5">
-              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-4">Monthly Data Entry</p>
+              <p className="text-[11px] font-bold text-[#74777c] uppercase tracking-wider mb-4">Monthly Data Entry</p>
               <div className="flex flex-wrap gap-4 items-end">
                 <div>
-                  <label className="block text-xs font-bold text-slate-500 mb-1">Reporting Period *</label>
+                  <label className="block text-xs font-bold text-[#74777c] mb-1">Reporting Period *</label>
                   <input type="month" value={epPeriod ? epPeriod.slice(0,7) : ''}
                     onChange={e => setEpPeriod(e.target.value ? e.target.value + '-01' : '')}
-                    className="px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#152238]" />
+                    className="px-3 py-2 border border-[#d9ccb2] rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#152238]" />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-500 mb-1">Project</label>
+                  <label className="block text-xs font-bold text-[#74777c] mb-1">Project</label>
                   <select value={epProject} onChange={e => setEpProject(e.target.value)}
-                    className="px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#152238] bg-white">
+                    className="px-3 py-2 border border-[#d9ccb2] rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#152238] bg-white">
                     {projectNames.map(p => <option key={p} value={p}>{p}</option>)}
                   </select>
                 </div>
-                <div className="text-xs text-slate-400 self-end pb-2">Enter % progress (0–100) for each component × sub-section</div>
+                <div className="text-xs text-[#74777c] self-end pb-2">Enter % progress (0–100) for each component × sub-section</div>
               </div>
             </div>
 
@@ -597,17 +601,17 @@ export default function ConstructionProgress() {
                 <div className="overflow-x-auto">
                   <table className="min-w-full text-sm border-collapse">
                     <thead>
-                      <tr className="bg-slate-50 border-b border-slate-200">
-                        <th className="px-4 py-3 text-left text-[11px] font-bold text-slate-500 uppercase sticky left-0 bg-slate-50 min-w-[220px]">Component</th>
+                      <tr className="border-b">
+                        <th className="px-4 py-3 text-left text-[11px] font-bold text-[#74777c] uppercase sticky left-0 bg-[#faf3e0] min-w-[220px]">Component</th>
                         {epSubSections.map(sub => (
-                          <th key={sub} className="px-2 py-3 text-center text-[11px] font-bold text-slate-500 uppercase min-w-[72px]">{sub}</th>
+                          <th key={sub} className="px-2 py-3 text-center text-[11px] font-bold text-[#74777c] uppercase min-w-[72px]">{sub}</th>
                         ))}
                       </tr>
                     </thead>
                     <tbody>
                       {COMPONENTS.map(({ name }, ci) => (
-                        <tr key={name} className={`border-b border-slate-50 ${ci%2===0?'bg-white':'bg-slate-50/40'}`}>
-                          <td className="px-4 py-2 sticky left-0 bg-inherit border-r border-slate-100 text-xs font-semibold text-slate-700">{name}</td>
+                        <tr key={name} className={`border-b border-slate-50 ${ci%2===0?'bg-white':'bg-[#faf3e0]/50'}`}>
+                          <td className="px-4 py-2 sticky left-0 bg-inherit border-r border-[#f0e8d4] text-xs font-semibold text-slate-700">{name}</td>
                           {epSubSections.map(sub => {
                             const k = `${sub}||${name}`;
                             const val = epGrid[k] || { pct: '', remarks: '' };
@@ -619,7 +623,7 @@ export default function ConstructionProgress() {
                                   value={pct === null || pct === undefined ? '' : pct}
                                   onChange={e => setEpGrid(g => ({...g, [k]: {...(g[k]||{}), pct: e.target.value === '' ? '' : Number(e.target.value)}}))}
                                   placeholder="—"
-                                  className={`w-14 text-center text-xs font-bold py-1.5 rounded-lg border focus:outline-none focus:ring-1 focus:ring-[#152238] ${pct !== '' && pct !== null && pct !== undefined ? pctBg(pct) + ' border-transparent' : 'border-slate-200 text-slate-400'}`}
+                                  className={`w-14 text-center text-xs font-bold py-1.5 rounded-lg border focus:outline-none focus:ring-1 focus:ring-[#152238] ${pct !== '' && pct !== null && pct !== undefined ? pctBg(pct) + ' border-transparent' : 'border-[#d9ccb2] text-[#74777c]'}`}
                                 />
                               </td>
                             );
@@ -629,7 +633,7 @@ export default function ConstructionProgress() {
                     </tbody>
                   </table>
                 </div>
-                <div className="px-5 py-4 border-t border-slate-100 flex items-center gap-4">
+                <div className="px-5 py-4 border-t border-[#f0e8d4] flex items-center gap-4">
                   <button onClick={saveProgress} disabled={epSaving}
                     className="px-6 py-2.5 bg-[#152238] text-white font-bold rounded-xl hover:bg-[#1d2e49] disabled:opacity-50 transition-colors">
                     {epSaving ? 'Saving…' : '✓ Save Progress Report'}
@@ -640,7 +644,7 @@ export default function ConstructionProgress() {
             )}
 
             {!epPeriod && (
-              <div className="text-center py-16 text-slate-400 bg-white rounded-xl border border-[#ebdcc0]">
+              <div className="text-center py-16 text-[#74777c] bg-white rounded-xl border border-[#ebdcc0]">
                 Select a reporting period above to start entering data.
               </div>
             )}
@@ -670,22 +674,22 @@ export default function ConstructionProgress() {
             </div>
 
             <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-sm p-5">
-              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-4">Add New Sub-Section</p>
+              <p className="text-[11px] font-bold text-[#74777c] uppercase tracking-wider mb-4">Add New Sub-Section</p>
               <div className="flex flex-wrap gap-3 items-end">
                 <div>
-                  <label className="block text-xs font-bold text-slate-500 mb-1">Project</label>
+                  <label className="block text-xs font-bold text-[#74777c] mb-1">Project</label>
                   <input value={newProject} onChange={e => setNewProject(e.target.value)} placeholder="LCCH"
-                    className="px-3 py-2 border border-slate-200 rounded-lg text-sm w-32 focus:outline-none focus:ring-2 focus:ring-[#152238]" />
+                    className="px-3 py-2 border border-[#d9ccb2] rounded-lg text-sm w-32 focus:outline-none focus:ring-2 focus:ring-[#152238]" />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-500 mb-1">Section</label>
+                  <label className="block text-xs font-bold text-[#74777c] mb-1">Section</label>
                   <input value={newSection} onChange={e => setNewSection(e.target.value)} placeholder="SECTION 10"
-                    className="px-3 py-2 border border-slate-200 rounded-lg text-sm w-36 focus:outline-none focus:ring-2 focus:ring-[#152238]" />
+                    className="px-3 py-2 border border-[#d9ccb2] rounded-lg text-sm w-36 focus:outline-none focus:ring-2 focus:ring-[#152238]" />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-500 mb-1">Sub-Section</label>
+                  <label className="block text-xs font-bold text-[#74777c] mb-1">Sub-Section</label>
                   <input value={newSubSection} onChange={e => setNewSubSection(e.target.value)} placeholder="10A"
-                    className="px-3 py-2 border border-slate-200 rounded-lg text-sm w-28 focus:outline-none focus:ring-2 focus:ring-[#152238]" />
+                    className="px-3 py-2 border border-[#d9ccb2] rounded-lg text-sm w-28 focus:outline-none focus:ring-2 focus:ring-[#152238]" />
                 </div>
                 <button onClick={addSubSection}
                   className="px-4 py-2 bg-[#152238] text-white text-sm font-bold rounded-lg hover:bg-[#1d2e49] transition-colors">
@@ -696,21 +700,21 @@ export default function ConstructionProgress() {
             </div>
 
             <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-sm p-5">
-              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-4">Current Structure</p>
+              <p className="text-[11px] font-bold text-[#74777c] uppercase tracking-wider mb-4">Current Structure</p>
               <div className="space-y-4">
                 {projectNames.map((proj, pi) => {
                   const subs = registrySubs(proj);
                   const PROJ_COLORS = ['bg-[#152238]','bg-[#2a9d8f]','bg-[#e63946]','bg-[#8338ec]'];
                   const color = PROJ_COLORS[pi % PROJ_COLORS.length];
                   return (
-                    <div key={proj} className="border border-slate-100 rounded-xl overflow-hidden">
+                    <div key={proj} className="border border-[#f0e8d4] rounded-xl overflow-hidden">
                       <div className={`${color} px-4 py-2 flex items-center justify-between`}>
                         <span className="text-white text-sm font-bold">{proj}</span>
                         <span className="text-white/70 text-xs">{subs.length} sub-section{subs.length !== 1 ? 's' : ''}</span>
                       </div>
                       <div className="px-4 py-3 flex flex-wrap gap-2">
                         {subs.length === 0
-                          ? <span className="text-xs text-slate-400 italic">No sub-sections yet</span>
+                          ? <span className="text-xs text-[#74777c] italic">No sub-sections yet</span>
                           : subs.map(s => (
                             <span key={s} className={`px-2.5 py-1 ${color} text-white text-xs font-bold rounded-lg`}>{s}</span>
                           ))

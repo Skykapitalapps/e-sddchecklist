@@ -10,18 +10,43 @@
  * actually asked for.
  */
 
-const NAVY  = [26, 60, 94];
-const GREY  = [110, 118, 129];
-const LIGHT = [243, 245, 248];
-const RED   = [220, 38, 38];
-const GREEN = [22, 163, 74];
-const AMBER = [217, 119, 6];
+// The screen's palette, so the page reads as the dashboard rather than as a
+// different document about the same numbers.
+const NAVY  = [21, 34, 56];      // #152238
+const PAGE  = [255, 249, 236];   // #fff9ec  ivory
+const SAND  = [250, 243, 224];   // #faf3e0
+const LINE  = [235, 220, 192];   // #ebdcc0  card outline
+const GREY  = [116, 119, 124];   // #74777c  secondary text
+const INK   = [30, 28, 16];
+const LIGHT = [250, 243, 224];
+const RED   = [239, 68, 68];
+const REDV  = [220, 38, 38];
+const GREEN = [16, 185, 129];
+const AMBER = [245, 158, 11];
+const AMBRV = [217, 119, 6];
+const BLUE  = [37, 99, 235];
+const BLUEV = [29, 78, 216];
 
-// The same palette the Nature of Grievances chart uses in the app
-const NATURE_COLORS = [
-  [139, 69, 19], [26, 26, 26], [65, 105, 225], [218, 165, 32], [178, 34, 34],
-  [255, 105, 180], [112, 128, 144], [147, 112, 219], [160, 82, 45], [47, 79, 79], [25, 25, 112],
-];
+// One fixed colour per category, matching the screen — so a brown bar means
+// employment there and here.
+const NATURE_COLOR = {
+  'Employment-related requests':              [139, 69, 19],
+  'Pollution (air, water, soil)':             [30, 30, 30],
+  'Compensation concerns':                    [37, 99, 235],
+  'Loss or damage to assets/properties':      [217, 119, 6],
+  'Community health and safety':              [220, 38, 38],
+  'Impact on livelihood':                     [236, 72, 153],
+  'Impacts on infrastructure or utilities':   [100, 116, 139],
+  'Land acquisition and associated concerns': [139, 92, 246],
+  'Damage to cultural heritage':              [160, 82, 45],
+  'Security issues':                          [30, 58, 95],
+  'Occupational health':                      [31, 41, 55],
+  'Governance, structure and management':     [133, 77, 14],
+  'Compliance, ethics and transparency':      [129, 140, 248],
+  'Noise and vibration':                      [154, 52, 18],
+  'Other':                                    [59, 130, 246],
+};
+const natureColor = name => NATURE_COLOR[name] || GREY;
 
 const fmt = d => (d ? new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—');
 const title = s => String(s || '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
@@ -65,88 +90,124 @@ export async function buildGrievanceReport({ grievances, projectName, sectionNam
     ESCALATED_LEVELS.includes(g.escalation_level));
   const closureRate = grievances.length ? Math.round((closed.length / grievances.length) * 100) : 0;
 
-  // ── header ───────────────────────────────────────────────────────────────
+  const M = 34;
+
+  // The ivory page the dashboard sits on, so the white cards read as cards.
+  const paintPage = () => { doc.setFillColor(...PAGE); doc.rect(0, 0, W, H, 'F'); };
+  paintPage();
+
+  // A white card with a warm outline — the shape used throughout the app.
+  const card = (x, y, w, h, stripe) => {
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(...LINE).setLineWidth(0.8);
+    doc.roundedRect(x, y, w, h, 4, 4, 'FD');
+    if (stripe) { doc.setFillColor(...stripe); doc.rect(x + 1, y + 1, w - 2, 2.6, 'F'); }
+  };
+
+  // ── header card ──────────────────────────────────────────────────────────
+  card(M, M, W - 2 * M, 54);
   doc.setFillColor(...NAVY);
-  doc.rect(0, 0, W, 78, 'F');
-  doc.setTextColor(255, 255, 255).setFont('helvetica', 'bold').setFontSize(19);
-  doc.text('Grievance Report', 40, 34);
-  doc.setFont('helvetica', 'normal').setFontSize(9.5).setTextColor(200, 215, 235);
+  doc.roundedRect(M + 12, M + 11, 32, 32, 3, 3, 'F');
+  doc.setTextColor(255, 255, 255).setFont('helvetica', 'bold').setFontSize(15);
+  doc.text('G', M + 28, M + 33, { align: 'center' });
+
+  doc.setTextColor(...NAVY).setFont('helvetica', 'bold').setFontSize(15);
+  doc.text('Grievance Tracker', M + 54, M + 24);
+  doc.setFont('helvetica', 'normal').setFontSize(8).setTextColor(...GREY);
   doc.text([projectName || 'All projects', sectionNames?.length ? sectionNames.join(', ') : null]
-    .filter(Boolean).join('   •   '), 40, 52);
-  const period = from || to ? `${from ? fmt(from) : 'start'} to ${to ? fmt(to) : 'today'}` : 'all records';
-  doc.setFontSize(8.5);
-  doc.text(`Period: ${period}     Generated: ${fmt(today)}${preparedBy ? `     By: ${preparedBy}` : ''}`, 40, 68);
+    .filter(Boolean).join('  •  '), M + 54, M + 37);
+
+  const period = from || to ? `${from ? fmt(from) : 'start'} to ${to ? fmt(to) : 'today'}` : 'All records';
+  doc.setFontSize(7.5).setTextColor(...GREY);
+  doc.text(`Period: ${period}`, W - M - 12, M + 22, { align: 'right' });
+  doc.text(`Generated ${fmt(today)}${preparedBy ? ` by ${preparedBy}` : ''}`, W - M - 12, M + 34, { align: 'right' });
 
   // ── KPI cards, as on the dashboard ───────────────────────────────────────
-  function kpi(x, y, w, h, label, value, sub, bar, valueColor) {
-    doc.setFillColor(255, 255, 255);
-    doc.setDrawColor(228, 231, 236).setLineWidth(0.7);
-    doc.roundedRect(x, y, w, h, 5, 5, 'FD');
-    doc.setFillColor(...bar);
-    doc.rect(x + 1, y + 1, w - 2, 3, 'F');
-    doc.setTextColor(...GREY).setFont('helvetica', 'bold').setFontSize(6.5);
-    doc.text(String(label).toUpperCase(), x + 12, y + 20);
-    doc.setTextColor(...valueColor).setFontSize(22);
-    doc.text(String(value), x + 12, y + 46);
+  // Coloured stripe, small caps label, big figure, dot + sub-label.
+  function kpi(x, y, w, h, label, value, sub, accent, valueColor) {
+    card(x, y, w, h, accent);
+    doc.setTextColor(...GREY).setFont('helvetica', 'bold').setFontSize(6);
+    doc.text(String(label).toUpperCase(), x + 10, y + 17);
+    doc.setTextColor(...valueColor).setFontSize(21);
+    doc.text(String(value), x + 10, y + 42);
     if (sub) {
-      doc.setTextColor(...GREY).setFont('helvetica', 'normal').setFontSize(6.5);
-      doc.text(sub, x + 12, y + 60);
+      doc.setFillColor(...accent);
+      doc.circle(x + 12, y + 52.5, 1.6, 'F');
+      doc.setTextColor(...GREY).setFont('helvetica', 'normal').setFontSize(6);
+      doc.text(sub, x + 17, y + 54.5);
     }
   }
 
-  const M = 40, GAP = 11;
+  const GAP = 9;
+  const y1 = M + 54 + 10;
   const row1 = [
-    ['Total Grievances', grievances.length, 'All Grievances', NAVY, NAVY],
-    ['Open Grievances', open.length, 'Awaiting Resolution', RED, RED],
-    ['Closed Grievances', closed.length, 'Successfully Resolved', GREEN, GREEN],
-    ['Closure Rate (%)', `${closureRate}%`, 'Target: 80%', NAVY, NAVY],
+    ['Total Grievances', grievances.length, 'All grievances', NAVY, NAVY],
+    ['Open Grievances', open.length, 'Awaiting resolution', RED, REDV],
+    ['Closed Grievances', closed.length, 'Successfully resolved', GREEN, GREEN],
+    ['Closure Rate (%)', `${closureRate}%`, 'Target: 80%', BLUE, BLUEV],
   ];
   const w1 = (W - 2 * M - 3 * GAP) / 4;
-  row1.forEach((c, i) => kpi(M + i * (w1 + GAP), 92, w1, 68, ...c));
+  row1.forEach((c, i) => kpi(M + i * (w1 + GAP), y1, w1, 62, ...c));
 
+  const y2 = y1 + 62 + GAP;
   const row2 = [
-    ['Needs Follow-Up', followUp.length, `Flagged, or untouched ${FOLLOW_UP_DAYS}+ days`, RED, RED],
-    ['Overdue Grievances', overdue.length, 'Open, past their deadline', AMBER, AMBER],
-    ['Escalated Grievances', escalated.length, 'At L3 or L4 — require attention', AMBER, AMBER],
+    ['Needs Follow-Up', followUp.length, `Flagged, or untouched ${FOLLOW_UP_DAYS}+ days`, RED, REDV],
+    ['Overdue Grievances', overdue.length, 'Open, past their deadline', AMBER, AMBRV],
+    ['Escalated Grievances', escalated.length, 'At L3 and above', BLUE, AMBRV],
   ];
   const w2 = (W - 2 * M - 2 * GAP) / 3;
-  row2.forEach((c, i) => kpi(M + i * (w2 + GAP), 170, w2, 68, ...c));
+  row2.forEach((c, i) => kpi(M + i * (w2 + GAP), y2, w2, 62, ...c));
 
-  // ── Nature of Grievances — the horizontal bars from the dashboard ────────
+  // ── Nature of Grievances — its own card, full width, as on the screen ────
   const byNature = {};
   grievances.forEach(g => {
     if (g.nature_of_grievance) byNature[g.nature_of_grievance] = (byNature[g.nature_of_grievance] || 0) + 1;
   });
   const nature = Object.entries(byNature).sort((a, b) => b[1] - a[1]);
 
-  const chartTop = 258;
-  const leftW = W * 0.54 - M;
-  doc.setTextColor(...NAVY).setFont('helvetica', 'bold').setFontSize(10);
-  doc.text('Nature of Grievances', M, chartTop - 10);
+  const natTop = y2 + 62 + 14;
+  const natH = H - natTop - M - 4;
+  card(M, natTop, W - 2 * M, natH);
+  doc.setTextColor(...NAVY).setFont('helvetica', 'bold').setFontSize(10.5);
+  doc.text('Nature of Grievances', W / 2, natTop + 20, { align: 'center' });
 
-  const labelW = 190;
-  const barMax = leftW - labelW - 34;
+  const labelW = 200;
+  const countW = 26;
+  const barLeft = M + 14 + labelW + 8;
+  const barMax = W - M - 14 - countW - barLeft;
   const maxN = Math.max(1, ...nature.map(n => n[1]));
-  const rowH = Math.min(17, Math.max(10.5, (H - chartTop - 60) / Math.max(nature.length, 1)));
+  // Round the axis up the way the screen does: 15, 30, 45, 60 ...
+  const step = maxN <= 20 ? 5 : maxN <= 60 ? 15 : 25;
+  const axisTop = Math.ceil(maxN / step) * step;
+
+  const rowsTop = natTop + 32;
+  const rowH = Math.min(15, (natH - 54) / Math.max(nature.length, 1));
   nature.forEach(([name, n], i) => {
-    const y = chartTop + i * rowH;
-    doc.setTextColor(60, 66, 74).setFont('helvetica', 'normal');
-    // Shrink the category name rather than cut it; only truly long ones get clipped.
-    let size = 6.8, label = name.replace(/\s+/g, ' ').trim();
-    while (size > 5 && doc.setFontSize(size).getTextWidth(label) > labelW - 8) size -= 0.3;
+    const y = rowsTop + i * rowH;
+    doc.setTextColor(68, 71, 75).setFont('helvetica', 'normal');
+    let size = 7, label = name.replace(/\s+/g, ' ').trim();
+    while (size > 5 && doc.setFontSize(size).getTextWidth(label) > labelW) size -= 0.3;
     doc.setFontSize(size);
-    while (label.length > 4 && doc.getTextWidth(label) > labelW - 8) label = label.slice(0, -2) + '.';
-    doc.text(label, M + labelW - 4, y + rowH * 0.66, { align: 'right' });
-    const bw = Math.max(1.5, (n / maxN) * barMax);
-    doc.setFillColor(...NATURE_COLORS[i % NATURE_COLORS.length]);
-    doc.roundedRect(M + labelW, y + 2.5, bw, rowH - 6, 1.5, 1.5, 'F');
-    doc.setTextColor(...GREY).setFont('helvetica', 'bold').setFontSize(6.8);
-    doc.text(String(n), M + labelW + bw + 5, y + rowH * 0.66);
+    while (label.length > 4 && doc.getTextWidth(label) > labelW) label = label.slice(0, -2) + '.';
+    doc.text(label, barLeft - 8, y + rowH * 0.68, { align: 'right' });
+
+    const bw = Math.max(1.2, (n / axisTop) * barMax);
+    doc.setFillColor(...natureColor(name));
+    doc.roundedRect(barLeft, y + 2, bw, Math.max(4, rowH - 5), 1, 1, 'F');
+    doc.setTextColor(...GREY).setFont('helvetica', 'bold').setFontSize(7);
+    doc.text(String(n), W - M - 14, y + rowH * 0.68, { align: 'right' });
   });
 
-  // ── Monthly Trend — total received vs closed, last six months ────────────
-  // Same buckets as the dashboard: by date of receipt, over the last six months,
-  // with "closed" being those of that month's intake that are now closed.
+  // axis
+  const axisY = rowsTop + nature.length * rowH + 6;
+  doc.setDrawColor(196, 198, 203).setLineWidth(0.6);
+  doc.line(barLeft, axisY, barLeft + barMax, axisY);
+  doc.setTextColor(...GREY).setFont('helvetica', 'normal').setFontSize(6.5);
+  for (let v = 0; v <= axisTop; v += step) {
+    doc.text(String(v), barLeft + (v / axisTop) * barMax, axisY + 9, { align: 'center' });
+  }
+
+  // ── Monthly Trend — its own page-2 card, with room to breathe ────────────
   const monthKey = d => d.toLocaleDateString('en-GB', { month: 'short', year: '2-digit' });
   const months = [];
   for (let i = 5; i >= 0; i--) {
@@ -161,57 +222,81 @@ export async function buildGrievanceReport({ grievances, projectName, sectionNam
     if (g.status === 'closed') m.closed++;
   });
 
-  const rx = W * 0.58, rw = W - rx - M;
-  doc.setTextColor(...NAVY).setFont('helvetica', 'bold').setFontSize(10);
-  doc.text('Monthly Trend', rx, chartTop - 10);
-  const gh = 150, gy = chartTop + gh;
+  doc.addPage();
+  paintPage();
+  const trH = 200;
+  card(M, M, W - 2 * M, trH);
+  doc.setTextColor(...NAVY).setFont('helvetica', 'bold').setFontSize(10.5);
+  doc.text('Monthly Trend', M + 16, M + 22);
+
+  const gy = M + trH - 44;
+  const gTop = M + 38;
   const maxM = Math.max(1, ...months.map(m => m.total));
-  doc.setDrawColor(225, 228, 233).setLineWidth(0.6);
-  doc.line(rx, gy, rx + rw, gy);
-  const slot = rw / months.length;
+  const axisStep = Math.max(1, Math.ceil(maxM / 4));
+  const axisMax = axisStep * 4;
+
+  // gridlines and ticks
+  doc.setFontSize(6.5).setFont('helvetica', 'normal');
+  for (let v = 0; v <= axisMax; v += axisStep) {
+    const yy = gy - (v / axisMax) * (gy - gTop);
+    doc.setDrawColor(240, 230, 210).setLineWidth(0.5);
+    if (v > 0) doc.line(M + 46, yy, W - M - 16, yy);
+    doc.setTextColor(136, 136, 136);
+    doc.text(String(v), M + 40, yy + 2, { align: 'right' });
+  }
+  doc.setDrawColor(...LINE).setLineWidth(0.8);
+  doc.line(M + 46, gy, W - M - 16, gy);
+
+  const gw = (W - M - 16) - (M + 46);
+  const slot = gw / months.length;
   months.forEach((m, i) => {
-    const cx = rx + i * slot;
-    const bw = Math.min(16, slot / 3.2);
-    const th = (m.total / maxM) * (gh - 18);
-    const ch = (m.closed / maxM) * (gh - 18);
+    const cx = M + 46 + i * slot + slot / 2;
+    const bw = Math.min(18, slot / 3.4);
+    const th = (m.total / axisMax) * (gy - gTop);
+    const ch = (m.closed / axisMax) * (gy - gTop);
     doc.setFillColor(...NAVY);
-    doc.rect(cx + slot / 2 - bw - 2, gy - th, bw, th, 'F');
+    doc.rect(cx - bw - 1.5, gy - th, bw, th, 'F');
     doc.setFillColor(...GREEN);
-    doc.rect(cx + slot / 2 + 2, gy - ch, bw, ch, 'F');
-    doc.setTextColor(...GREY).setFont('helvetica', 'normal').setFontSize(6.5);
-    doc.text(m.label, cx + slot / 2, gy + 12, { align: 'center' });
-    if (m.total) {
-      doc.setFont('helvetica', 'bold').setTextColor(...NAVY);
-      doc.text(String(m.total), cx + slot / 2 - bw / 2 - 2, gy - th - 3, { align: 'center' });
-    }
-    if (m.closed) {
-      doc.setFont('helvetica', 'bold').setTextColor(...GREEN);
-      doc.text(String(m.closed), cx + slot / 2 + bw / 2 + 2, gy - ch - 3, { align: 'center' });
-    }
+    doc.rect(cx + 1.5, gy - ch, bw, ch, 'F');
+    doc.setTextColor(102, 102, 102).setFont('helvetica', 'normal').setFontSize(7);
+    doc.text(m.label, cx, gy + 13, { align: 'center' });
+    doc.setFont('helvetica', 'bold').setFontSize(6.5);
+    if (m.total)  { doc.setTextColor(...NAVY);  doc.text(String(m.total),  cx - bw / 2 - 1.5, gy - th - 3, { align: 'center' }); }
+    if (m.closed) { doc.setTextColor(...GREEN); doc.text(String(m.closed), cx + bw / 2 + 1.5, gy - ch - 3, { align: 'center' }); }
   });
   // legend
-  doc.setFillColor(...NAVY); doc.rect(rx, gy + 26, 8, 8, 'F');
-  doc.setTextColor(...GREY).setFont('helvetica', 'normal').setFontSize(7);
-  doc.text('Total', rx + 12, gy + 33);
-  doc.setFillColor(...GREEN); doc.rect(rx + 70, gy + 26, 8, 8, 'F');
-  doc.text('Closed', rx + 82, gy + 33);
+  doc.setFillColor(...NAVY); doc.rect(M + 16, M + trH - 24, 8, 8, 'F');
+  doc.setTextColor(...GREY).setFont('helvetica', 'normal').setFontSize(7.5);
+  doc.text('Received', M + 28, M + trH - 17);
+  doc.setFillColor(...GREEN); doc.rect(M + 86, M + trH - 24, 8, 8, 'F');
+  doc.text('Closed', M + 98, M + trH - 17);
 
   // ── the lists ────────────────────────────────────────────────────────────
   const section = (heading, rows, head, colStyles) => {
     if (!rows.length) return;
     doc.addPage();
-    doc.setTextColor(...NAVY).setFont('helvetica', 'bold').setFontSize(13);
-    doc.text(heading, M, 46);
     autoTable(doc, {
-      startY: 58,
+      startY: 54,
       head: [head],
       body: rows,
-      theme: 'striped',
-      styles: { fontSize: 7.5, cellPadding: 4, overflow: 'linebreak', valign: 'top' },
-      headStyles: { fillColor: NAVY, textColor: 255, fontStyle: 'bold', fontSize: 7.5 },
-      alternateRowStyles: { fillColor: LIGHT },
+      theme: 'plain',
+      styles: { fontSize: 7.5, cellPadding: 4.5, overflow: 'linebreak', valign: 'top', textColor: INK,
+                lineColor: [240, 232, 212], lineWidth: { bottom: 0.5 } },
+      headStyles: { fillColor: SAND, textColor: GREY, fontStyle: 'bold', fontSize: 6.8,
+                    lineColor: LINE, lineWidth: { bottom: 0.8 } },
+      alternateRowStyles: { fillColor: [255, 255, 255] },
+      bodyStyles: { fillColor: [255, 255, 255] },
       columnStyles: colStyles,
-      margin: { left: M, right: M },
+      // top keeps continuation pages clear of the repeated heading
+      margin: { left: M, right: M, top: 54 },
+      // Painted before the rows, never after -- doing it afterwards covers
+      // the table with a blank ivory rectangle. The heading repeats on every
+      // page of the section, which a long list needs anyway.
+      willDrawPage: () => {
+        paintPage();
+        doc.setTextColor(...NAVY).setFont('helvetica', 'bold').setFontSize(12.5);
+        doc.text(heading, M, 44);
+      },
     });
   };
 
