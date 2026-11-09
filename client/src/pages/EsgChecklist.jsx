@@ -1,71 +1,56 @@
 import { useState, useEffect, useCallback, Fragment } from 'react';
 import api from '../api';
 import MultiSelectDropdown from '../components/MultiSelectDropdown';
+import {
+  Page, PageHeader, Card, CardHead, Stat, Toolbar, Tabs, selectCls,
+  Note, Empty, Bar, Btn, Pill, Th, Glyph, C, ICON,
+} from '../components/ui';
 
 // Wording follows the Pre-FC ESAP Tracker's own status column.
 const STATUS_META = {
-  not_started: { label: 'Not Started',        bg: 'bg-gray-100',  text: 'text-gray-600'  },
-  in_progress: { label: 'In Progress',        bg: 'bg-amber-100', text: 'text-amber-700' },
-  submitted:   { label: 'Evidence Submitted', bg: 'bg-blue-100',  text: 'text-blue-700'  },
-  complete:    { label: 'Complete / Closed',  bg: 'bg-green-100', text: 'text-green-700' },
-  na:          { label: 'N/A',                bg: 'bg-slate-100', text: 'text-slate-400' },
+  not_started: { label: 'Not Started',        bg: 'bg-[#faf3e0]', text: 'text-[#74777c]', tone: 'navy'  },
+  in_progress: { label: 'In Progress',        bg: 'bg-amber-100', text: 'text-amber-700', tone: 'amber' },
+  submitted:   { label: 'Evidence Submitted', bg: 'bg-blue-100',  text: 'text-blue-700',  tone: 'blue'  },
+  complete:    { label: 'Complete / Closed',  bg: 'bg-green-100', text: 'text-green-700', tone: 'green' },
+  na:          { label: 'N/A',                bg: 'bg-[#efe8d5]', text: 'text-[#8c826e]', tone: 'navy'  },
 };
 const STATUS_ORDER = ['not_started', 'in_progress', 'submitted', 'complete', 'na'];
 const PRIORITIES = { high: 'High', medium: 'Medium', low: 'Low' };
 
 // Each kind of document gets its own colour so the list reads at a glance.
 const TYPE_STYLE = {
-  ESAP:       { chip: 'bg-indigo-600 text-white',  accent: 'bg-indigo-500'  },
-  'ESDD RFI': { chip: 'bg-amber-500 text-white',   accent: 'bg-amber-400'   },
-  SMR:        { chip: 'bg-teal-600 text-white',    accent: 'bg-teal-500'    },
+  ESAP:       { color: '#4f46e5', icon: ICON.shield },
+  'ESDD RFI': { color: '#b45309', icon: ICON.doc    },
+  SMR:        { color: '#0f766e', icon: ICON.chart  },
 };
-const typeStyle = t => TYPE_STYLE[t] || { chip: 'bg-slate-600 text-white', accent: 'bg-slate-400' };
+const typeStyle = t => TYPE_STYLE[t] || { color: C.navy, icon: ICON.doc };
 
 const IFC_PS = ['PS1', 'PS2', 'PS3', 'PS4', 'PS5', 'PS6', 'PS7', 'PS8'];
 // "FC Status" column on the ESAP tracker
 const FC_STATUSES = ['Pre-FC', 'New Pre-FC', 'Retained (Post-FC)', 'Post-FC'];
 const PHASES = ['Pre-FC', 'Post-FC', 'Construction Phase', 'Operations Phase'];
 
-const inputCls = 'w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#152238]';
-const cellCls  = 'px-2 py-1.5 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#152238]';
+// Sand-tinted, so a control reads as a control against the white cards.
+const inputCls = 'w-full px-3 py-2 text-sm rounded-md border bg-[#faf3e0] border-[#d9ccb2] text-[#1e1c10] placeholder:text-[#9a9384] focus:outline-none focus:ring-1 focus:ring-[#152238]';
+const cellCls  = 'px-2 py-1.5 text-[13px] rounded-md border bg-[#faf3e0] border-[#d9ccb2] text-[#1e1c10] focus:outline-none focus:ring-1 focus:ring-[#152238]';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const fmtDate = d => (d ? new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—');
 const daysUntil = d => Math.round((new Date(d + 'T00:00:00') - new Date(today() + 'T00:00:00')) / 86400000);
 
-function barColor(pct) {
-  if (pct >= 80) return 'bg-green-500';
-  if (pct >= 50) return 'bg-blue-500';
-  if (pct >= 25) return 'bg-amber-400';
-  return 'bg-red-400';
-}
-
-function KPICard({ label, value, sub, accent, bar }) {
-  return (
-    <div className="bg-white rounded-xl shadow-sm border border-[#ebdcc0] overflow-hidden">
-      <div className={`h-1 ${bar}`} />
-      <div className="p-5">
-        <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-2">{label}</p>
-        <p className={`text-4xl font-black ${accent}`}>{value}</p>
-        {sub && <p className="text-xs text-gray-400 mt-1.5">{sub}</p>}
-      </div>
-    </div>
-  );
-}
-
 function Badge({ meta }) {
-  if (!meta) return <span className="text-xs text-gray-300">—</span>;
-  return <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap ${meta.bg} ${meta.text}`}>{meta.label}</span>;
+  if (!meta) return <span className="text-xs" style={{ color: C.faint }}>—</span>;
+  return <Pill tone={meta.tone}>{meta.label}</Pill>;
 }
 
 function Modal({ title, subtitle, onClose, children, wide }) {
   return (
     <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={onClose}>
-      <div className={`bg-white rounded-xl shadow-2xl w-full ${wide ? 'max-w-2xl' : 'max-w-md'} max-h-[90vh] overflow-y-auto`}
-        onClick={e => e.stopPropagation()}>
-        <div className="px-6 pt-5 pb-4 border-b border-gray-100">
-          <p className="text-base font-black text-[#152238]">{title}</p>
-          {subtitle && <p className="text-xs text-gray-400 mt-0.5">{subtitle}</p>}
+      <div className={`bg-white rounded-xl shadow-2xl border w-full ${wide ? 'max-w-2xl' : 'max-w-md'} max-h-[90vh] overflow-y-auto`}
+        style={{ borderColor: C.line }} onClick={e => e.stopPropagation()}>
+        <div className="px-6 pt-5 pb-4 border-b" style={{ borderColor: C.line2 }}>
+          <p className="text-base font-bold" style={{ color: C.navy }}>{title}</p>
+          {subtitle && <p className="text-[12px] mt-0.5" style={{ color: C.muted }}>{subtitle}</p>}
         </div>
         {children}
       </div>
@@ -76,24 +61,39 @@ function Modal({ title, subtitle, onClose, children, wide }) {
 function Field({ label, required, hint, children }) {
   return (
     <div>
-      <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1.5">
+      <label className="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style={{ color: C.muted }}>
         {label} {required && <span className="text-red-500">*</span>}
       </label>
       {children}
-      {hint && <p className="text-[11px] text-gray-400 mt-1">{hint}</p>}
+      {hint && <p className="text-[11px] mt-1" style={{ color: C.muted }}>{hint}</p>}
     </div>
   );
 }
 
 function Assignees({ names }) {
-  if (!names?.length) return <span className="text-xs text-gray-300">Nobody assigned</span>;
+  if (!names?.length) return <span className="text-[11px]" style={{ color: C.faint }}>Nobody assigned</span>;
   return (
     <div className="flex flex-wrap gap-1">
       {names.slice(0, 4).map(n => (
-        <span key={n} className="px-2 py-0.5 bg-slate-100 text-slate-600 rounded text-[11px] font-medium">{n.split('@')[0]}</span>
+        <span key={n} className="px-2 py-0.5 rounded text-[11px] font-medium"
+          style={{ background: C.sand, color: C.muted, border: `1px solid ${C.line}` }}>
+          {n.split('@')[0]}
+        </span>
       ))}
-      {names.length > 4 && <span className="text-[11px] text-gray-400">+{names.length - 4}</span>}
+      {names.length > 4 && <span className="text-[11px]" style={{ color: C.muted }}>+{names.length - 4}</span>}
     </div>
+  );
+}
+
+// The document's own badge: its type, in that type's colour.
+function TypeChip({ type }) {
+  const st = typeStyle(type);
+  return (
+    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold tracking-wide text-white"
+      style={{ background: st.color }}>
+      <Glyph d={st.icon} className="w-3 h-3" stroke={2.25} />
+      {type}
+    </span>
   );
 }
 
@@ -252,7 +252,7 @@ function RegisterModal({ register, projects, types, parties, onClose, onSaved })
         {error && <p className="text-xs text-red-600">{error}</p>}
       </div>
       <div className="px-6 pb-5 flex gap-3 justify-end">
-        <button onClick={onClose} className="px-4 py-2 text-sm font-semibold text-gray-600 border border-gray-200 rounded-xl hover:bg-gray-50">Cancel</button>
+        <button onClick={onClose} className="px-4 py-2 text-sm font-semibold text-[#44474b] border border-[#d9ccb2] rounded-xl hover:bg-[#faf3e0]">Cancel</button>
         <button onClick={save} disabled={saving}
           className="px-4 py-2 text-sm font-bold bg-[#152238] text-white rounded-xl hover:bg-[#1d2e49] disabled:opacity-50">
           {saving ? 'Saving...' : isEdit ? 'Save changes' : 'Create'}
@@ -379,8 +379,8 @@ function ItemModal({ item, registerId, registerType, projects, people, onClose, 
         </div>
 
         {/* Evidence — what proves it is done, and when the lenders got it */}
-        <div className="rounded-xl border border-gray-200 bg-gray-50/60 p-4 space-y-3">
-          <p className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">
+        <div className="rounded-xl border border-[#d9ccb2] bg-[#faf3e0]/60 p-4 space-y-3">
+          <p className="text-[11px] font-bold text-[#74777c] uppercase tracking-wider">
             {isRFI ? 'Request tracking' : 'Evidence'}
           </p>
           {isRFI ? (
@@ -434,7 +434,7 @@ function ItemModal({ item, registerId, registerType, projects, people, onClose, 
         {error && <p className="text-xs text-red-600">{error}</p>}
       </div>
       <div className="px-6 pb-5 flex gap-3 justify-end">
-        <button onClick={onClose} className="px-4 py-2 text-sm font-semibold text-gray-600 border border-gray-200 rounded-xl hover:bg-gray-50">Cancel</button>
+        <button onClick={onClose} className="px-4 py-2 text-sm font-semibold text-[#44474b] border border-[#d9ccb2] rounded-xl hover:bg-[#faf3e0]">Cancel</button>
         <button onClick={save} disabled={saving}
           className="px-4 py-2 text-sm font-bold bg-[#152238] text-white rounded-xl hover:bg-[#1d2e49] disabled:opacity-50">
           {saving ? 'Saving...' : isEdit ? 'Save changes' : 'Add item'}
@@ -477,11 +477,11 @@ function BulkAddModal({ register, onClose, onSaved }) {
             className={inputCls + ' resize-y font-mono text-xs'}
             placeholder={'ESAP-01 | Prepare the Waste Management Plan\nESAP-02 | Appoint a community liaison officer\nESAP-03 | Complete the Livelihood Restoration Plan'} />
         </Field>
-        <p className="text-xs text-gray-500">{lines.length} item{lines.length !== 1 ? 's' : ''} will be added.</p>
+        <p className="text-xs text-[#74777c]">{lines.length} item{lines.length !== 1 ? 's' : ''} will be added.</p>
         {error && <p className="text-xs text-red-600">{error}</p>}
       </div>
       <div className="px-6 pb-5 flex gap-3 justify-end">
-        <button onClick={onClose} className="px-4 py-2 text-sm font-semibold text-gray-600 border border-gray-200 rounded-xl hover:bg-gray-50">Cancel</button>
+        <button onClick={onClose} className="px-4 py-2 text-sm font-semibold text-[#44474b] border border-[#d9ccb2] rounded-xl hover:bg-[#faf3e0]">Cancel</button>
         <button onClick={save} disabled={saving || !lines.length}
           className="px-4 py-2 text-sm font-bold bg-[#152238] text-white rounded-xl hover:bg-[#1d2e49] disabled:opacity-50">
           {saving ? 'Adding...' : `Add ${lines.length} item${lines.length !== 1 ? 's' : ''}`}
@@ -587,7 +587,7 @@ function RevisionModal({ register, onClose, onSaved }) {
   const TAG = {
     new:     ['New',     'bg-emerald-100 text-emerald-800'],
     changed: ['Reworded', 'bg-amber-100 text-amber-800'],
-    carried: ['Unchanged', 'bg-gray-100 text-gray-600'],
+    carried: ['Unchanged', 'bg-[#faf3e0] text-[#44474b]'],
   };
 
   return (
@@ -627,20 +627,20 @@ function RevisionModal({ register, onClose, onSaved }) {
                 className="px-3 py-1.5 text-xs font-bold text-[#152238] border border-[#152238]/30 rounded-lg hover:bg-blue-50 disabled:opacity-40">
                 Start from the current list ({oldItems.length})
               </button>
-              <label className="flex items-center gap-1.5 text-xs text-gray-600 cursor-pointer">
+              <label className="flex items-center gap-1.5 text-xs text-[#44474b] cursor-pointer">
                 <input type="checkbox" checked={!meta.archive_previous} className="accent-[#152238]"
                   onChange={e => setMeta(m => ({ ...m, archive_previous: !e.target.checked }))} />
                 Keep {register.revision || 'the current version'} editable too
               </label>
             </div>
-            <p className="text-xs text-gray-500">
+            <p className="text-xs text-[#74777c]">
               {register.name} currently has <span className="font-semibold">{oldItems.length}</span> item
               {oldItems.length !== 1 ? 's' : ''}. Their progress will be brought forward wherever the item survives.
             </p>
             {error && <p className="text-xs text-red-600">{error}</p>}
           </div>
           <div className="px-6 pb-5 flex gap-3 justify-end">
-            <button onClick={onClose} className="px-4 py-2 text-sm font-semibold text-gray-600 border border-gray-200 rounded-xl hover:bg-gray-50">Cancel</button>
+            <button onClick={onClose} className="px-4 py-2 text-sm font-semibold text-[#44474b] border border-[#d9ccb2] rounded-xl hover:bg-[#faf3e0]">Cancel</button>
             <button onClick={reconcile} disabled={!text.trim()}
               className="px-4 py-2 text-sm font-bold bg-[#152238] text-white rounded-xl hover:bg-[#1d2e49] disabled:opacity-50">
               Compare with the current issue
@@ -653,36 +653,36 @@ function RevisionModal({ register, onClose, onSaved }) {
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {[['Added', count('new'), 'text-emerald-700'],
                 ['Reworded', count('changed'), 'text-amber-700'],
-                ['Unchanged', count('carried'), 'text-gray-600'],
+                ['Unchanged', count('carried'), 'text-[#44474b]'],
                 ['Dropped', removed.length, 'text-red-600']].map(([label, n, cls]) => (
-                <div key={label} className="rounded-xl border border-gray-200 px-3 py-2.5 min-w-0">
+                <div key={label} className="rounded-xl border border-[#d9ccb2] px-3 py-2.5 min-w-0">
                   <p className={`text-2xl font-black ${cls}`}>{n}</p>
-                  <p className="text-[10px] font-bold text-gray-500 uppercase tracking-wide truncate">{label}</p>
+                  <p className="text-[10px] font-bold text-[#74777c] uppercase tracking-wide truncate">{label}</p>
                 </div>
               ))}
             </div>
 
-            <div className="border border-gray-200 rounded-xl overflow-hidden max-h-[38vh] overflow-y-auto">
+            <div className="border border-[#d9ccb2] rounded-xl overflow-hidden max-h-[38vh] overflow-y-auto">
               <table className="w-full text-xs">
-                <thead className="bg-gray-50 sticky top-0">
-                  <tr className="text-left text-gray-500">
+                <thead className="bg-[#faf3e0] sticky top-0">
+                  <tr className="text-left text-[#74777c]">
                     <th className="px-3 py-2 font-bold w-20">Ref</th>
                     <th className="px-3 py-2 font-bold">Item in the new issue</th>
                     <th className="px-3 py-2 font-bold w-24">Change</th>
                     <th className="px-3 py-2 font-bold w-64">Continues</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100">
+                <tbody className="divide-y divide-[#e5dcbf]">
                   {plan.map((r, i) => (
                     <tr key={i} className="align-top">
-                      <td className="px-3 py-2 font-mono text-gray-500">{r.reference || '—'}</td>
-                      <td className="px-3 py-2 text-gray-800">{r.title}</td>
+                      <td className="px-3 py-2 font-mono text-[#74777c]">{r.reference || '—'}</td>
+                      <td className="px-3 py-2 text-[#1e1c10]">{r.title}</td>
                       <td className="px-3 py-2">
                         <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${TAG[r.action][1]}`}>{TAG[r.action][0]}</span>
                       </td>
                       <td className="px-3 py-2">
                         <select value={r.carried_from_id || ''} onChange={e => relink(i, e.target.value)}
-                          className="w-full px-2 py-1 text-[11px] border border-gray-200 rounded-md bg-white">
+                          className="w-full px-2 py-1 text-[11px] border border-[#d9ccb2] rounded-md bg-white">
                           <option value="">— nothing, this is new —</option>
                           {oldItems.map(o => (
                             <option key={o.id} value={o.id}>
@@ -707,13 +707,13 @@ function RevisionModal({ register, onClose, onSaved }) {
                   {removed.slice(0, 6).map(o => [o.reference, o.title].filter(Boolean).join(' — ')).join(' · ')}
                   {removed.length > 6 ? ` · +${removed.length - 6} more` : ''}
                 </p>
-                <p className="text-[11px] text-gray-500 mt-1.5">
+                <p className="text-[11px] text-[#74777c] mt-1.5">
                   They stay visible in the superseded issue. If one should continue, pick it in the “Continues” column above.
                 </p>
               </div>
             )}
 
-            <p className="text-xs text-gray-500">
+            <p className="text-xs text-[#74777c]">
               Confirming creates {meta.revision || 'the new revision'} with these {plan.length} items
               {meta.archive_previous
                 ? <> and locks {register.revision || 'the current version'} as read-only — you can unlock it again at any time.</>
@@ -722,7 +722,7 @@ function RevisionModal({ register, onClose, onSaved }) {
             {error && <p className="text-xs text-red-600">{error}</p>}
           </div>
           <div className="px-6 pb-5 flex gap-3 justify-end">
-            <button onClick={() => setStep('paste')} className="px-4 py-2 text-sm font-semibold text-gray-600 border border-gray-200 rounded-xl hover:bg-gray-50">Back</button>
+            <button onClick={() => setStep('paste')} className="px-4 py-2 text-sm font-semibold text-[#44474b] border border-[#d9ccb2] rounded-xl hover:bg-[#faf3e0]">Back</button>
             <button onClick={save} disabled={busy}
               className="px-4 py-2 text-sm font-bold bg-[#152238] text-white rounded-xl hover:bg-[#1d2e49] disabled:opacity-50">
               {busy ? 'Creating…' : `Create ${meta.revision || 'the revision'}`}
@@ -754,24 +754,24 @@ function HistoryModal({ register, onClose, onOpen }) {
       subtitle="Every issue of this document, oldest first, and what each one changed.">
       <div className="px-6 py-5 space-y-3">
         {error && <p className="text-xs text-red-600">{error}</p>}
-        {!chain && !error && <p className="text-sm text-gray-400">Loading…</p>}
+        {!chain && !error && <p className="text-sm text-[#74777c]">Loading…</p>}
         {chain?.length === 1 && (
-          <p className="text-xs text-gray-500">
+          <p className="text-xs text-[#74777c]">
             This is the first issue — nothing has superseded it yet.
           </p>
         )}
         {chain?.map((r, idx) => (
-          <div key={r.id} className={`rounded-xl border px-4 py-3 ${r.id === register.id ? 'border-[#152238]/40 bg-[#152238]/5' : 'border-gray-200'}`}>
+          <div key={r.id} className={`rounded-xl border px-4 py-3 ${r.id === register.id ? 'border-[#152238]/40 bg-[#152238]/5' : 'border-[#d9ccb2]'}`}>
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-sm font-bold text-[#152238]">{r.revision || `Issue ${idx + 1}`}</span>
                 {r.archived
-                  ? <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-gray-200 text-gray-600">Superseded</span>
+                  ? <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#efe8d5] text-[#44474b]">Superseded</span>
                   : <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">Current</span>}
-                <span className="text-xs text-gray-500">{r.issued_date ? fmtDate(r.issued_date) : 'no issue date'}</span>
+                <span className="text-xs text-[#74777c]">{r.issued_date ? fmtDate(r.issued_date) : 'no issue date'}</span>
               </div>
               <div className="flex items-center gap-3">
-                <span className="text-xs text-gray-500">{r.complete}/{r.total} · {r.pct}%</span>
+                <span className="text-xs text-[#74777c]">{r.complete}/{r.total} · {r.pct}%</span>
                 {r.id !== register.id && (
                   <button onClick={() => { onOpen(r.id); onClose(); }}
                     className="text-xs font-bold text-[#152238] hover:underline">Open</button>
@@ -781,19 +781,19 @@ function HistoryModal({ register, onClose, onOpen }) {
             {idx > 0 && (
               <div className="mt-2 space-y-1 text-[11px] leading-relaxed">
                 <p><span className="font-bold text-emerald-700">{r.added.length} added</span>
-                  {r.added.length > 0 && <span className="text-gray-500"> — {names(r.added.slice(0, 4))}{r.added.length > 4 ? ` · +${r.added.length - 4}` : ''}</span>}</p>
+                  {r.added.length > 0 && <span className="text-[#74777c]"> — {names(r.added.slice(0, 4))}{r.added.length > 4 ? ` · +${r.added.length - 4}` : ''}</span>}</p>
                 <p><span className="font-bold text-amber-700">{r.changed.length} reworded</span>
-                  {r.changed.length > 0 && <span className="text-gray-500"> — {names(r.changed.slice(0, 4))}{r.changed.length > 4 ? ` · +${r.changed.length - 4}` : ''}</span>}</p>
+                  {r.changed.length > 0 && <span className="text-[#74777c]"> — {names(r.changed.slice(0, 4))}{r.changed.length > 4 ? ` · +${r.changed.length - 4}` : ''}</span>}</p>
                 <p><span className="font-bold text-red-600">{r.removed.length} dropped</span>
-                  {r.removed.length > 0 && <span className="text-gray-500"> — {names(r.removed.slice(0, 4))}{r.removed.length > 4 ? ` · +${r.removed.length - 4}` : ''}</span>}</p>
-                <p className="text-gray-400">{r.carried} carried over unchanged</p>
+                  {r.removed.length > 0 && <span className="text-[#74777c]"> — {names(r.removed.slice(0, 4))}{r.removed.length > 4 ? ` · +${r.removed.length - 4}` : ''}</span>}</p>
+                <p className="text-[#74777c]">{r.carried} carried over unchanged</p>
               </div>
             )}
           </div>
         ))}
       </div>
       <div className="px-6 pb-5 flex justify-end">
-        <button onClick={onClose} className="px-4 py-2 text-sm font-semibold text-gray-600 border border-gray-200 rounded-xl hover:bg-gray-50">Close</button>
+        <button onClick={onClose} className="px-4 py-2 text-sm font-semibold text-[#44474b] border border-[#d9ccb2] rounded-xl hover:bg-[#faf3e0]">Close</button>
       </div>
     </Modal>
   );
@@ -1030,9 +1030,10 @@ export default function EsgChecklist({ user }) {
     a.click();
   }
 
+  // A red dot where something is late, so the tab itself says where to look.
   const TABS = [
     { key: 'registers', label: `Documents (${registers.length})` },
-    { key: 'items',     label: `All items (${items.length})` },
+    { key: 'items',     label: `All items (${items.length})`, dot: totals.overdue > 0 ? '#ef4444' : undefined },
     { key: 'people',    label: 'By person' },
     { key: 'dashboard', label: 'Dashboard' },
     { key: 'manage',    label: 'Manage' },
@@ -1088,12 +1089,12 @@ export default function EsgChecklist({ user }) {
       <div className="overflow-x-auto">
         <table className="min-w-full text-sm">
           <thead>
-            <tr className="bg-gray-50/80 border-b border-gray-100 text-left">
+            <tr className="text-left">
               {/* Inside one ESAP the project is the same on every row and the
                   header already says it, so that column only earns its space
                   in the cross-document view. */}
               {canEdit && (
-                <th className="px-3 py-3 w-10">
+                <th className="px-3 py-3 w-10" style={{ background: C.sand }}>
                   <input type="checkbox" checked={allOn} className="accent-[#152238]"
                     title={allOn ? 'Clear selection' : 'Select everything shown'}
                     onChange={() => setSelected(s => {
@@ -1104,30 +1105,31 @@ export default function EsgChecklist({ user }) {
                 </th>
               )}
               {['Ref', 'Item', ...(showRegister ? ['ESAP / RFI', 'Project'] : []), 'Responsible', 'Deadline', 'Status', ''].map((h, n) => (
-                <th key={n} className="px-4 py-3 text-[11px] font-bold text-gray-400 uppercase tracking-wider whitespace-nowrap">{h}</th>
+                <Th key={n} className="whitespace-nowrap">{h}</Th>
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-50">
+          <tbody className="divide-y" style={{ borderColor: C.line2 }}>
             {rows.length === 0 && (
-              <tr><td colSpan={9} className="px-4 py-12 text-center text-gray-400 text-sm">
+              <tr><td colSpan={9} className="px-4 py-12 text-center text-sm" style={{ color: C.muted }}>
                 {hasFilters ? 'Nothing matches these filters.' : 'No items yet.'}
               </td></tr>
             )}
             {(grouped ? groups : [[null, rows]]).map(([cat, list]) => (
               <Fragment key={cat || 'all'}>
                 {cat && (
-                  <tr className="bg-[#152238]/[0.06]">
-                    <td colSpan={colCount} className="px-4 py-2.5 border-y border-[#152238]/10">
-                      <span className="text-sm font-black text-[#152238]">{cat}</span>
-                      <span className="ml-2 text-xs text-gray-500">
+                  <tr>
+                    <td colSpan={colCount} className="px-4 py-2.5 border-y"
+                      style={{ background: C.sand2, borderColor: C.line }}>
+                      <span className="text-[13px] font-bold" style={{ color: C.navy }}>{cat}</span>
+                      <span className="ml-2 text-[12px]" style={{ color: C.muted }}>
                         {list.length} item{list.length !== 1 ? 's' : ''}
                       </span>
                     </td>
                   </tr>
                 )}
                 {list.map(i => (
-              <tr key={i.id} className={`align-top ${selected.has(i.id) ? 'bg-[#152238]/[0.05]' : 'hover:bg-amber-50/20'}`}>
+              <tr key={i.id} className={`align-top ${selected.has(i.id) ? 'bg-[#efe8d5]' : 'hover:bg-[#faf3e0]/50'}`}>
                 {canEdit && (
                   <td className="px-3 py-3 align-top">
                     <input type="checkbox" checked={selected.has(i.id)} onChange={() => toggleSel(i.id)}
@@ -1138,7 +1140,7 @@ export default function EsgChecklist({ user }) {
                 <td className="px-4 py-3 font-mono text-sm font-bold text-[#152238] whitespace-nowrap align-top">{i.reference || '—'}</td>
                 <td className="px-4 py-3 max-w-[620px]">
                   {/* The full action and the full requirement behind it — never clipped */}
-                  <p className="text-[15px] leading-relaxed font-semibold text-gray-800">
+                  <p className="text-[15px] leading-relaxed font-semibold text-[#1e1c10]">
                     {i.title}
                     {/* What the revision that produced this issue did to the item */}
                     {i.revision_change === 'new' && (
@@ -1148,46 +1150,46 @@ export default function EsgChecklist({ user }) {
                       <span className="ml-2 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 align-middle">Reworded</span>
                     )}
                   </p>
-                  <p className="text-xs text-gray-500 mt-1">
+                  <p className="text-xs text-[#74777c] mt-1">
                     {[i.ifc_ps, i.topic, i.lender_comment_ref && `ref ${i.lender_comment_ref}`,
                       !showRegister && i.sub_section_name !== ownSubSection && i.sub_section_name]
                       .filter(Boolean).join(' · ')}
                   </p>
                   {i.description && i.description !== i.title && (
-                    <p className="text-[13px] leading-relaxed text-gray-600 mt-1.5">
-                      <span className="font-semibold text-gray-500">{isRFI ? 'Reason: ' : 'Required: '}</span>{i.description}
+                    <p className="text-[13px] leading-relaxed text-[#44474b] mt-1.5">
+                      <span className="font-semibold text-[#74777c]">{isRFI ? 'Reason: ' : 'Required: '}</span>{i.description}
                     </p>
                   )}
                   {i.evidence_reference && (
-                    <p className="text-[13px] leading-relaxed text-gray-600 mt-1">
-                      <span className="font-semibold text-gray-500">Deliverable: </span>{i.evidence_reference}
+                    <p className="text-[13px] leading-relaxed text-[#44474b] mt-1">
+                      <span className="font-semibold text-[#74777c]">Deliverable: </span>{i.evidence_reference}
                     </p>
                   )}
                   {/* For a request, where the document ended up is the answer */}
                   {i.document_location && (
-                    <p className="text-[13px] leading-relaxed text-gray-600 mt-1 break-words">
-                      <span className="font-semibold text-gray-500">Filed: </span>{i.document_location}
+                    <p className="text-[13px] leading-relaxed text-[#44474b] mt-1 break-words">
+                      <span className="font-semibold text-[#74777c]">Filed: </span>{i.document_location}
                     </p>
                   )}
                   {(i.date_requested || i.date_received) && (
-                    <p className="text-xs text-gray-500 mt-1">
+                    <p className="text-xs text-[#74777c] mt-1">
                       {i.date_requested && `requested ${fmtDate(i.date_requested)}`}
                       {i.date_requested && i.date_received ? ' · ' : ''}
                       {i.date_received && <span className="text-green-700 font-semibold">received {fmtDate(i.date_received)}</span>}
                     </p>
                   )}
                   {i.due_date_text && !/^\d{4}-\d{2}-\d{2}$/.test(i.due_date_text) && (
-                    <p className="text-xs text-gray-500 italic mt-1">as written: {i.due_date_text}</p>
+                    <p className="text-xs text-[#74777c] italic mt-1">as written: {i.due_date_text}</p>
                   )}
                 </td>
                 {showRegister && (
-                  <td className="px-4 py-3 text-xs text-gray-500 whitespace-nowrap align-top">
-                    {i.register_name || <span className="text-gray-300">Unfiled</span>}
+                  <td className="px-4 py-3 text-xs text-[#74777c] whitespace-nowrap align-top">
+                    {i.register_name || <span className="text-[#8c826e]">Unfiled</span>}
                   </td>
                 )}
                 {showRegister && (
-                  <td className="px-4 py-3 text-xs text-gray-500 whitespace-nowrap align-top">
-                    {i.project_name}{i.sub_section_name ? <span className="text-gray-400"> — {i.sub_section_name}</span> : ''}
+                  <td className="px-4 py-3 text-xs text-[#74777c] whitespace-nowrap align-top">
+                    {i.project_name}{i.sub_section_name ? <span className="text-[#74777c]"> — {i.sub_section_name}</span> : ''}
                   </td>
                 )}
                 <td className="px-4 py-3 whitespace-nowrap align-top">
@@ -1195,7 +1197,7 @@ export default function EsgChecklist({ user }) {
                     <input type="text" list="esg-people" defaultValue={i.assigned_to || ''} placeholder="Unassigned"
                       onBlur={e => e.target.value !== (i.assigned_to || '') && patchItem(i.id, { assigned_to: e.target.value })}
                       className={cellCls + ' w-44'} />
-                  ) : <span className="text-xs text-gray-600">{i.assigned_to || '—'}</span>}
+                  ) : <span className="text-xs text-[#44474b]">{i.assigned_to || '—'}</span>}
                 </td>
                 <td className="px-4 py-3 whitespace-nowrap align-top">
                   {rw(i) ? (
@@ -1203,7 +1205,7 @@ export default function EsgChecklist({ user }) {
                       onChange={e => patchItem(i.id, { deadline: e.target.value })}
                       className={`${cellCls} ${i.is_overdue ? 'text-red-600 font-bold border-red-300' : ''}`} />
                   ) : (
-                    <span className={i.is_overdue ? 'text-red-600 font-bold text-xs' : 'text-xs text-gray-600'}>{fmtDate(i.deadline)}</span>
+                    <span className={i.is_overdue ? 'text-red-600 font-bold text-xs' : 'text-xs text-[#44474b]'}>{fmtDate(i.deadline)}</span>
                   )}
                   {i.is_overdue && <span className="ml-1.5 text-[10px] font-bold text-red-600">LATE</span>}
                 </td>
@@ -1218,11 +1220,11 @@ export default function EsgChecklist({ user }) {
                 <td className="px-4 py-3 whitespace-nowrap align-top">
                   {rw(i) && (
                     <div className="flex gap-1.5">
-                      <button onClick={() => setItemModal(i)} className="px-2 py-1 text-xs bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200">Edit</button>
+                      <button onClick={() => setItemModal(i)} className="px-2 py-1 text-xs bg-[#faf3e0] text-[#1e1c10] rounded-lg hover:bg-[#efe8d5]">Edit</button>
                       <button onClick={() => removeItem(i)} className="px-2 py-1 text-xs bg-red-50 text-red-600 rounded-lg hover:bg-red-100">Del</button>
                     </div>
                   )}
-                  {canEdit && !rw(i) && <span className="text-[10px] text-gray-400 whitespace-nowrap">read-only</span>}
+                  {canEdit && !rw(i) && <span className="text-[10px] text-[#74777c] whitespace-nowrap">read-only</span>}
                 </td>
               </tr>
                 ))}
@@ -1235,58 +1237,29 @@ export default function EsgChecklist({ user }) {
   }
 
   return (
-    <div className="min-h-screen" style={{ background: '#fff9ec' }}>
-      <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
+    <Page wide>
         <datalist id="esg-people">{people.map(p => <option key={p.username} value={p.username} />)}</datalist>
 
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-black text-[#152238] tracking-tight">ESG Check-list</h1>
-            <p className="text-sm text-gray-400 mt-0.5">
-              ESAPs and ESDD requests — every item with a responsible person and a deadline
-            </p>
-          </div>
-          <div className="flex gap-2">
-            <button onClick={exportCSV} className="px-3 py-2 text-xs font-medium text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50 bg-white">
-              Export CSV
-            </button>
-            {canEdit && (
-              <button onClick={() => setRegisterModal({})} className="px-3 py-2 text-xs font-bold bg-[#152238] text-white rounded-lg hover:bg-[#1d2e49]">
-                + New ESAP / RFI
-              </button>
-            )}
-          </div>
-        </div>
+        <PageHeader title="ESG Check-list"
+          subtitle="ESAPs and ESDD requests — every item with a responsible person and a deadline">
+          <Btn onClick={exportCSV} icon={ICON.download}>Export CSV</Btn>
+          {canEdit && (
+            <Btn tone="primary" onClick={() => setRegisterModal({})} icon={ICON.plus}>New ESAP / RFI</Btn>
+          )}
+        </PageHeader>
 
-        {msg && (
-          <div className={`px-4 py-3 rounded-xl text-sm font-semibold ${msg.type === 'success'
-            ? 'bg-green-50 text-green-700 border border-green-200'
-            : 'bg-red-50 text-red-700 border border-red-200'}`}>{msg.text}</div>
-        )}
+        {msg && <Note tone={msg.type === 'success' ? 'green' : 'red'} title={msg.text} />}
 
         {setupNeeded && (
-          <div className="px-5 py-4 rounded-xl bg-amber-50 border border-amber-300">
-            <p className="text-sm font-bold text-amber-800">One setup step left</p>
-            <p className="text-sm text-amber-700 mt-1">
-              Run <code className="font-mono bg-amber-100 px-1 rounded">scripts/create-esg-registers.sql</code> in
-              the Supabase SQL Editor, then reload this page.
-            </p>
-          </div>
+          <Note tone="amber" title="One setup step left">
+            Run <code className="font-mono px-1 rounded" style={{ background: '#fde68a' }}>scripts/create-esg-registers.sql</code> in
+            the Supabase SQL Editor, then reload this page.
+          </Note>
         )}
 
-        {!openRegister && (
-          <div className="flex gap-1 bg-white/80 rounded-xl p-1 border border-[#ebdcc0] w-fit shadow-sm">
-            {TABS.map(t => (
-              <button key={t.key} onClick={() => setTab(t.key)}
-                className={`px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors ${
-                  tab === t.key ? 'bg-[#152238] text-white shadow-sm' : 'text-gray-500 hover:text-[#152238]'}`}>
-                {t.label}
-              </button>
-            ))}
-          </div>
-        )}
+        {!openRegister && <Tabs tabs={TABS} active={tab} onChange={setTab} />}
 
-        {loading && <div className="text-center py-16 text-gray-400">Loading…</div>}
+        {loading && <div className="text-center py-16" style={{ color: C.muted }}>Loading…</div>}
 
         {/* ══════ ONE ESAP ══════ */}
         {!loading && openRegister && (
@@ -1295,58 +1268,58 @@ export default function EsgChecklist({ user }) {
               ← Back to all ESAPs
             </button>
 
-            <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-sm overflow-hidden">
-              <div className="px-5 py-4 bg-gradient-to-r from-[#152238] to-[#28527a] flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="px-2 py-0.5 bg-white/20 text-white rounded text-[11px] font-bold">{openRegister.type}</span>
-                    <span className="text-white font-black text-base">{openRegister.name}</span>
+            <Card>
+              <div className="px-5 py-4 flex flex-wrap items-center justify-between gap-3" style={{ background: C.navy }}>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <TypeChip type={openRegister.type} />
+                    <span className="text-white font-bold text-[17px]">{openRegister.name}</span>
                   </div>
-                  <p className="text-xs text-blue-100/80 mt-1">
+                  <p className="text-[12px] mt-1 text-white/60">
                     {openRegister.project_name}{openRegister.sub_section_name ? ` — ${openRegister.sub_section_name}` : ''}
                     {openRegister.source ? ` · issued by ${openRegister.source}` : ''}
                     {openRegister.issued_date ? ` · ${fmtDate(openRegister.issued_date)}` : ''}
                   </p>
                 </div>
-                <div className="flex items-center gap-3 flex-wrap">
-                  <span className="text-lg font-black text-white">{openRegister.pct}%</span>
-                  <button onClick={() => setHistoryModal(openRegister)}
-                    className="px-3 py-1.5 text-xs font-bold bg-white/15 text-white rounded-lg hover:bg-white/25">History</button>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <div className="mr-1 text-right">
+                    <span className="text-[26px] font-extrabold text-white leading-none">{openRegister.pct}%</span>
+                    <p className="text-[11px] text-white/50">{openRegister.complete}/{openRegister.total} closed</p>
+                  </div>
+                  <Btn tone="sand" onClick={() => setHistoryModal(openRegister)} icon={ICON.clock}>History</Btn>
                   {canEdit && !openRegister.archived && (
                     <>
-                      <button onClick={() => setBulkModal(openRegister)}
-                        className="px-3 py-1.5 text-xs font-bold bg-white/15 text-white rounded-lg hover:bg-white/25">Paste items</button>
-                      <button onClick={() => setItemModal({ register_id: openRegister.id, project_id: openRegister.project_id, sub_section_id: openRegister.sub_section_id })}
-                        className="px-3 py-1.5 text-xs font-bold bg-[#FFD700] text-[#152238] rounded-lg hover:bg-[#e6c200]">+ Item</button>
+                      <Btn tone="sand" onClick={() => setBulkModal(openRegister)}>Paste items</Btn>
+                      <Btn tone="gold" icon={ICON.plus}
+                        onClick={() => setItemModal({ register_id: openRegister.id, project_id: openRegister.project_id, sub_section_id: openRegister.sub_section_id })}>
+                        Item
+                      </Btn>
                       {/* Only the latest issue can be reissued — otherwise the history forks */}
                       {!supersededBy(openRegister) && (
-                        <button onClick={() => setRevisionModal(openRegister)}
-                          className="px-3 py-1.5 text-xs font-bold bg-white text-[#152238] rounded-lg hover:bg-blue-50">New revision</button>
+                        <Btn tone="ghost" onClick={() => setRevisionModal(openRegister)}>New revision</Btn>
                       )}
-                      <button onClick={() => setRegisterModal(openRegister)}
-                        className="px-3 py-1.5 text-xs font-bold bg-white/15 text-white rounded-lg hover:bg-white/25">Edit</button>
+                      <Btn tone="sand" onClick={() => setRegisterModal(openRegister)}>Edit</Btn>
                     </>
                   )}
                   {canEdit && (
-                    <button onClick={() => removeRegister(openRegister)}
-                      className="px-3 py-1.5 text-xs font-bold bg-red-500/80 text-white rounded-lg hover:bg-red-500">Delete</button>
+                    <Btn tone="danger" onClick={() => removeRegister(openRegister)}>Delete</Btn>
                   )}
                 </div>
               </div>
 
               {/* One document, several issues — Rev1, Rev2, Rev3 as tabs */}
               {openChain.length > 1 && (
-                <div className="px-5 py-2.5 bg-slate-50 border-b border-gray-200 flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mr-1">Versions</span>
+                <div className="px-5 py-2.5 bg-[#faf3e0] border-b border-[#d9ccb2] flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] font-bold text-[#74777c] uppercase tracking-wider mr-1">Versions</span>
                   {openChain.map((v, i) => {
                     const on = v.id === openRegister.id;
                     return (
                       <button key={v.id} onClick={() => openVersion(v)}
                         className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
                           on ? 'bg-[#152238] text-white shadow-sm'
-                             : 'bg-white text-gray-600 border border-gray-200 hover:border-[#152238]/40 hover:text-[#152238]'}`}>
+                             : 'bg-white text-[#44474b] border border-[#d9ccb2] hover:border-[#152238]/40 hover:text-[#152238]'}`}>
                         {v.revision || `Issue ${i + 1}`}
-                        <span className={`ml-1.5 font-semibold ${on ? 'text-blue-200' : 'text-gray-400'}`}>
+                        <span className={`ml-1.5 font-semibold ${on ? 'text-white/60' : 'text-[#74777c]'}`}>
                           {v.pct}% · {v.total}
                         </span>
                         {!v.archived && (
@@ -1391,30 +1364,30 @@ export default function EsgChecklist({ user }) {
                   )}
                 </div>
               )}
-              <div className="px-5 py-3 border-b border-gray-100">
-                <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
-                  <div className={`h-full rounded-full ${barColor(openRegister.pct)}`} style={{ width: `${openRegister.pct}%` }} />
-                </div>
-                <div className="flex gap-4 mt-2 text-xs text-gray-500">
-                  <span>{openRegister.complete} complete</span>
-                  <span>{openRegister.inProgress} in progress</span>
-                  <span>{openRegister.notStarted} not started</span>
-                  {openRegister.overdue > 0 && <span className="text-red-600 font-bold">{openRegister.overdue} overdue</span>}
+              <div className="px-5 py-3.5 border-b" style={{ borderColor: C.line2 }}>
+                <Bar pct={openRegister.pct} />
+                <div className="flex gap-4 mt-2.5 text-[12px]" style={{ color: C.muted }}>
+                  <span><b style={{ color: C.navy }}>{openRegister.complete}</b> complete</span>
+                  <span><b style={{ color: C.navy }}>{openRegister.inProgress}</b> in progress</span>
+                  <span><b style={{ color: C.navy }}>{openRegister.notStarted}</b> not started</span>
+                  {openRegister.overdue > 0 && (
+                    <span className="font-bold text-red-600">{openRegister.overdue} overdue</span>
+                  )}
                 </div>
               </div>
 
               {/* One document, several sheets — shown as tabs */}
               {parts.length > 1 && (
-                <div className="px-5 pt-4 flex gap-1 border-b border-gray-100 flex-wrap">
+                <div className="px-5 pt-4 flex gap-1 border-b border-[#e5dcbf] flex-wrap">
                   {[null, ...parts].map(p => {
                     const list = p ? openItems.filter(i => i.part === p) : openItems;
                     const on = (activePart || null) === p;
                     return (
                       <button key={p || 'all'} onClick={() => setActivePart(p)}
                         className={`px-4 py-2 text-sm font-semibold rounded-t-lg border-b-2 transition-colors ${
-                          on ? 'border-[#152238] text-[#152238]' : 'border-transparent text-gray-400 hover:text-gray-600'}`}>
+                          on ? 'border-[#152238] text-[#152238]' : 'border-transparent text-[#74777c] hover:text-[#44474b]'}`}>
                         {p || 'All'}
-                        <span className="ml-1.5 text-xs font-normal text-gray-400">{list.length} · {pctOf(list)}%</span>
+                        <span className="ml-1.5 text-xs font-normal text-[#74777c]">{list.length} · {pctOf(list)}%</span>
                       </button>
                     );
                   })}
@@ -1422,22 +1395,20 @@ export default function EsgChecklist({ user }) {
               )}
 
               {/* Narrow a long list without leaving the document */}
-              <div className="px-5 py-3 flex flex-wrap gap-2 items-center border-b border-gray-100 bg-gray-50/40">
+              <div className="px-5 py-3 flex flex-wrap gap-2 items-center border-b" style={{ borderColor: C.line2 }}>
                 <input type="text" value={docSearch} onChange={e => setDocSearch(e.target.value)}
-                  placeholder="Search in this document..."
-                  className="px-3 py-1.5 text-sm border border-gray-200 rounded-lg flex-1 min-w-[200px] max-w-md" />
-                <select value={docStatus} onChange={e => setDocStatus(e.target.value)}
-                  className="px-3 py-1.5 text-sm border border-gray-200 rounded-lg bg-white">
+                  placeholder="Search in this document…"
+                  className={`${cellCls} flex-1 min-w-[200px] max-w-md`} />
+                <select value={docStatus} onChange={e => setDocStatus(e.target.value)} className={selectCls}>
                   <option value="">All statuses</option>
                   <option value="open">Still open</option>
                   <option value="late">Overdue</option>
                   {STATUS_ORDER.map(s => <option key={s} value={s}>{STATUS_META[s].label}</option>)}
                 </select>
                 {(docSearch || docStatus) && (
-                  <button onClick={() => { setDocSearch(''); setDocStatus(''); }}
-                    className="px-3 py-1.5 text-xs font-semibold text-red-600 border border-red-200 rounded-lg hover:bg-red-50">Clear</button>
+                  <Btn tone="danger" onClick={() => { setDocSearch(''); setDocStatus(''); }}>Clear</Btn>
                 )}
-                <span className="ml-auto text-xs text-gray-400">
+                <span className="ml-auto text-[12px]" style={{ color: C.muted }}>
                   {shownItems.length === partItems.length
                     ? `${partItems.length} item${partItems.length !== 1 ? 's' : ''}`
                     : `${shownItems.length} of ${partItems.length}`}
@@ -1445,7 +1416,7 @@ export default function EsgChecklist({ user }) {
               </div>
 
               <ItemTable rows={shownItems} showRegister={false} grouped docType={openRegister.type} ownSubSection={openRegister.sub_section_name} />
-            </div>
+            </Card>
           </div>
         )}
 
@@ -1453,42 +1424,35 @@ export default function EsgChecklist({ user }) {
         {!loading && !openRegister && tab === 'registers' && (
           <div className="space-y-4">
             {/* Narrow the shelf to one project or section */}
-            <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-sm px-5 py-3.5 flex flex-wrap gap-2 items-center">
-              <span className="text-xs font-bold text-gray-400 uppercase tracking-wider mr-1">Show</span>
-              <select value={docFilters.project_id} className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white min-w-[150px]"
+            <Toolbar right={<span className="text-[12px]" style={{ color: C.muted }}>
+              {visibleRegisters.length} document{visibleRegisters.length !== 1 ? 's' : ''}
+              {registers.length > visibleRegisters.length &&
+                ` · ${registers.length - visibleRegisters.length} earlier version${registers.length - visibleRegisters.length !== 1 ? 's' : ''} inside them`}
+            </span>}>
+              <span className="text-[10px] font-bold uppercase tracking-wider mr-1" style={{ color: C.muted }}>Show</span>
+              <select value={docFilters.project_id} className={selectCls}
                 onChange={e => setDocFilters(f => ({ ...f, project_id: e.target.value, subIds: [] }))}>
                 <option value="">All projects</option>
                 {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
               <MultiSelectDropdown label="Sections" groups={docSubGroups} selected={docFilters.subIds}
                 onChange={v => setDocFilters(f => ({ ...f, subIds: v }))} emptyText="No sections yet." />
-              <select value={docFilters.type} className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white"
+              <select value={docFilters.type} className={selectCls}
                 onChange={e => setDocFilters(f => ({ ...f, type: e.target.value }))}>
                 <option value="">All types</option>
                 {[...new Set(registers.map(r => r.type))].map(t => <option key={t} value={t}>{t}</option>)}
               </select>
               {docFiltersOn && (
-                <button onClick={() => setDocFilters({ project_id: '', subIds: [], type: '' })}
-                  className="px-3 py-2 text-xs font-semibold text-red-600 border border-red-200 rounded-lg hover:bg-red-50">Clear</button>
+                <Btn tone="danger" onClick={() => setDocFilters({ project_id: '', subIds: [], type: '' })}>Clear</Btn>
               )}
-              <span className="ml-auto text-xs text-gray-400">
-                {visibleRegisters.length} document{visibleRegisters.length !== 1 ? 's' : ''}
-                {registers.length > visibleRegisters.length &&
-                  ` · ${registers.length - visibleRegisters.length} earlier version${registers.length - visibleRegisters.length !== 1 ? 's' : ''} inside them`}
-              </span>
-            </div>
+            </Toolbar>
 
             {visibleRegisters.length === 0 && (
-              <div className="bg-white rounded-xl border border-[#ebdcc0] p-12 text-center">
-                <p className="text-gray-500 font-semibold">
-                  {registers.length === 0 ? 'No documents yet.' : 'Nothing matches these filters.'}
-                </p>
-                <p className="text-sm text-gray-400 mt-1">
-                  {registers.length === 0 && canEdit
-                    ? 'Create one with "+ New ESAP / RFI", then paste in its items and share them out.'
-                    : registers.length === 0 ? 'Nothing has been created yet.' : 'Try widening the project or section.'}
-                </p>
-              </div>
+              <Empty
+                title={registers.length === 0 ? 'No documents yet.' : 'Nothing matches these filters.'}
+                hint={registers.length === 0 && canEdit
+                  ? 'Create one with "New ESAP / RFI", then paste in its items and share them out.'
+                  : registers.length === 0 ? 'Nothing has been created yet.' : 'Try widening the project or section.'} />
             )}
 
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
@@ -1496,45 +1460,48 @@ export default function EsgChecklist({ user }) {
                 const st = typeStyle(r.type);
                 return (
                   <button key={r.id} onClick={() => { setOpenRegister(r); setActivePart(null); setDocSearch(''); setDocStatus(''); clearSel(); }}
-                    className="group text-left bg-white rounded-xl border border-[#ebdcc0] shadow-sm hover:shadow-md hover:border-[#152238]/30 transition-all overflow-hidden flex">
-                    <div className={`w-1.5 flex-shrink-0 ${st.accent}`} />
+                    className="group text-left bg-white rounded-xl border hover:shadow-sm transition-all overflow-hidden flex"
+                    style={{ borderColor: C.line }}>
+                    <div className="w-1.5 flex-shrink-0" style={{ background: st.color }} />
                     <div className="flex-1 min-w-0 p-5">
                       <div className="flex items-start justify-between gap-4">
                         <div className="min-w-0">
                           <div className="flex items-center gap-2 mb-1.5 flex-wrap">
-                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold tracking-wide ${st.chip}`}>{r.type}</span>
-                            {r.report_number && <span className="font-mono text-[11px] text-gray-500">{r.report_number}</span>}
-                            {r.revision && <span className="text-[11px] text-gray-400">{r.revision}</span>}
-                            {r.phase && <span className="text-[11px] text-gray-400">· {r.phase}</span>}
+                            <TypeChip type={r.type} />
+                            {r.report_number && <span className="font-mono text-[11px] text-[#74777c]">{r.report_number}</span>}
+                            {r.revision && <span className="text-[11px] text-[#74777c]">{r.revision}</span>}
+                            {r.phase && <span className="text-[11px] text-[#74777c]">· {r.phase}</span>}
                             {chainOf(r).length > 1 && (
-                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-[#152238]/10 text-[#152238]">
+                              <span className="px-2 py-0.5 rounded text-[10px] font-bold"
+                                style={{ background: C.sand, color: C.navy, border: `1px solid ${C.line}` }}>
                                 {chainOf(r).length} versions
                               </span>
                             )}
                           </div>
-                          <p className="text-[17px] font-bold text-[#152238] leading-snug group-hover:underline decoration-[#152238]/30">
+                          <p className="text-[17px] font-bold leading-snug group-hover:underline decoration-[#152238]/30"
+                            style={{ color: C.navy }}>
                             {r.name}
                           </p>
-                          <p className="text-sm text-gray-500 mt-1">
+                          <p className="text-sm text-[#74777c] mt-1">
                             {r.project_name}{r.sub_section_name ? ` · ${r.sub_section_name}` : ''}
                             {r.period_start ? ` · ${fmtDate(r.period_start)} – ${fmtDate(r.period_end)}` : ''}
                           </p>
                         </div>
                         <div className="text-right flex-shrink-0">
-                          <p className="text-3xl font-black text-[#152238] leading-none">{r.pct}<span className="text-lg">%</span></p>
-                          <p className="text-[11px] text-gray-400 mt-1">{r.complete}/{r.total}</p>
+                          <p className="text-[30px] font-extrabold leading-none tracking-tight" style={{ color: C.navy }}>
+                            {r.pct}<span className="text-lg">%</span>
+                          </p>
+                          <p className="text-[11px] mt-1" style={{ color: C.muted }}>{r.complete}/{r.total}</p>
                         </div>
                       </div>
 
-                      <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden my-3.5">
-                        <div className={`h-full rounded-full ${barColor(r.pct)} transition-all`} style={{ width: `${r.pct}%` }} />
-                      </div>
+                      <Bar pct={r.pct} className="my-3.5" />
 
                       {(r.iesc || r.lenders?.length) && (
-                        <p className="text-xs text-gray-500 mb-2.5 truncate">
-                          {r.iesc && <>IESC <span className="font-semibold text-gray-600">{r.iesc}</span></>}
+                        <p className="text-xs text-[#74777c] mb-2.5 truncate">
+                          {r.iesc && <>IESC <span className="font-semibold text-[#44474b]">{r.iesc}</span></>}
                           {r.iesc && r.lenders?.length ? ' · ' : ''}
-                          {r.lenders?.length ? <>Lenders <span className="font-semibold text-gray-600">
+                          {r.lenders?.length ? <>Lenders <span className="font-semibold text-[#44474b]">
                             {r.lenders.slice(0, 3).join(', ')}{r.lenders.length > 3 ? ` +${r.lenders.length - 3}` : ''}</span></> : ''}
                         </p>
                       )}
@@ -1543,8 +1510,8 @@ export default function EsgChecklist({ user }) {
                         <span className="text-xs">
                           {r.overdue > 0
                             ? <span className="text-red-600 font-bold">{r.overdue} overdue</span>
-                            : <span className="text-gray-400">on track</span>}
-                          {r.due_date && <span className="text-gray-400 ml-2">due {fmtDate(r.due_date)}</span>}
+                            : <span className="text-[#74777c]">on track</span>}
+                          {r.due_date && <span className="text-[#74777c] ml-2">due {fmtDate(r.due_date)}</span>}
                         </span>
                         <Assignees names={r.owners} />
                       </div>
@@ -1559,96 +1526,107 @@ export default function EsgChecklist({ user }) {
         {/* ══════ ALL ITEMS ══════ */}
         {!loading && !openRegister && tab === 'items' && (
           <div className="space-y-4">
-            <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-sm px-5 py-3.5 flex flex-wrap gap-2 items-center">
-              <select value={filters.project_id} className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white min-w-[150px]"
+            <Toolbar right={canEdit
+              ? <Btn tone="primary" onClick={() => setItemModal({})} icon={ICON.plus}>Item</Btn>
+              : undefined}>
+              <span className="text-[10px] font-bold uppercase tracking-wider mr-1" style={{ color: C.muted }}>Filters</span>
+              <select value={filters.project_id} className={selectCls}
                 onChange={e => setFilters(f => ({ ...f, project_id: e.target.value, subIds: [] }))}>
-                <option value="">Project — All</option>
+                <option value="">All Projects</option>
                 {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
               <MultiSelectDropdown label="Sub-sections" groups={subGroups} selected={filters.subIds}
                 onChange={v => setFilters(f => ({ ...f, subIds: v }))} emptyText="No sub-sections yet." />
-              <select value={filters.assigned_to} className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white"
+              <select value={filters.assigned_to} className={selectCls}
                 onChange={e => setFilters(f => ({ ...f, assigned_to: e.target.value }))}>
-                <option value="">Responsible — All</option>
+                <option value="">Anyone Responsible</option>
                 {workload.filter(w => w.name !== '(unassigned)').map(w => <option key={w.name} value={w.name}>{w.name}</option>)}
               </select>
-              <select value={filters.status} className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white"
+              <select value={filters.status} className={selectCls}
                 onChange={e => setFilters(f => ({ ...f, status: e.target.value }))}>
-                <option value="">Status — All</option>
+                <option value="">Any Status</option>
                 {STATUS_ORDER.map(s => <option key={s} value={s}>{STATUS_META[s].label}</option>)}
               </select>
-              <select value={filters.due} className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white"
+              <select value={filters.due} className={selectCls}
                 onChange={e => setFilters(f => ({ ...f, due: e.target.value }))}>
-                <option value="">Deadline — Any</option>
+                <option value="">Any Deadline</option>
                 <option value="overdue">Overdue</option>
                 <option value="soon">Due in 30 days</option>
               </select>
-              <input type="text" value={search} placeholder="Search items..." onChange={e => setSearch(e.target.value)}
-                className="px-3 py-2 text-sm border border-gray-200 rounded-lg flex-1 min-w-[160px]" />
+              <input type="text" value={search} placeholder="Search items…" onChange={e => setSearch(e.target.value)}
+                className={`${cellCls} flex-1 min-w-[160px]`} />
               {hasFilters && (
-                <button onClick={() => { setFilters({ project_id: '', subIds: [], status: '', assigned_to: '', due: '' }); setSearch(''); }}
-                  className="px-3 py-2 text-xs font-semibold text-red-600 border border-red-200 rounded-lg hover:bg-red-50">Clear filters</button>
+                <Btn tone="danger" onClick={() => { setFilters({ project_id: '', subIds: [], status: '', assigned_to: '', due: '' }); setSearch(''); }}>
+                  Clear
+                </Btn>
               )}
-              {canEdit && (
-                <button onClick={() => setItemModal({})}
-                  className="px-3 py-2 text-xs font-bold bg-[#152238] text-white rounded-lg hover:bg-[#1d2e49]">+ Item</button>
-              )}
-            </div>
-            <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-sm overflow-hidden">
+            </Toolbar>
+            <Card>
+              <CardHead title={`${items.length} item${items.length !== 1 ? 's' : ''} across every document`}
+                right={totals.overdue > 0
+                  ? <Pill tone="red">{totals.overdue} overdue</Pill>
+                  : <Pill tone="green">nothing overdue</Pill>} />
               <ItemTable rows={items} showRegister />
-            </div>
+            </Card>
           </div>
         )}
 
         {/* ══════ BY PERSON ══════ */}
         {!loading && !openRegister && tab === 'people' && (
-          <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-sm overflow-hidden">
-            <div className="px-5 py-3 border-b border-gray-100">
-              <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">Who is carrying what</p>
-            </div>
+          <Card>
+            <CardHead title="Who is carrying what"
+              right={<span className="text-[12px]" style={{ color: C.muted }}>
+                {workload.filter(w => w.name !== '(unassigned)').length} people
+              </span>} />
             {workload.length === 0 ? (
-              <p className="px-5 py-10 text-center text-gray-400 text-sm">Nothing assigned yet.</p>
+              <p className="px-5 py-10 text-center text-sm" style={{ color: C.muted }}>Nothing assigned yet.</p>
             ) : (
               <table className="min-w-full text-sm">
                 <thead>
-                  <tr className="bg-gray-50/80 border-b border-gray-100 text-left">
+                  <tr className="text-left">
                     {['Person', 'Open', 'Overdue', 'Complete', 'Total', ''].map((h, n) => (
-                      <th key={n} className="px-5 py-3 text-[11px] font-bold text-gray-400 uppercase tracking-wider">{h}</th>
+                      <Th key={n}>{h}</Th>
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-50">
+                <tbody className="divide-y" style={{ borderColor: C.line2 }}>
                   {workload.map(w => (
-                    <tr key={w.name} className="hover:bg-amber-50/20">
-                      <td className="px-5 py-3 font-semibold text-gray-800">
-                        {w.name === '(unassigned)' ? <span className="text-gray-400 italic">Unassigned</span> : w.name}
+                    <tr key={w.name} className="hover:bg-[#faf3e0]/50 transition-colors">
+                      <td className="px-5 py-3 font-semibold" style={{ color: C.ink }}>
+                        {w.name === '(unassigned)'
+                          ? <span className="italic" style={{ color: C.muted }}>Unassigned</span>
+                          : w.name}
                       </td>
-                      <td className="px-5 py-3 font-bold text-[#152238]">{w.open}</td>
-                      <td className={`px-5 py-3 font-bold ${w.overdue ? 'text-red-600' : 'text-gray-300'}`}>{w.overdue}</td>
-                      <td className="px-5 py-3 text-green-600 font-semibold">{w.complete}</td>
-                      <td className="px-5 py-3 text-gray-500">{w.total}</td>
+                      <td className="px-5 py-3 font-bold" style={{ color: C.navy }}>{w.open}</td>
+                      <td className="px-5 py-3 font-bold" style={{ color: w.overdue ? '#dc2626' : C.faint }}>{w.overdue}</td>
+                      <td className="px-5 py-3 font-semibold text-green-600">{w.complete}</td>
+                      <td className="px-5 py-3" style={{ color: C.muted }}>{w.total}</td>
                       <td className="px-5 py-3">
-                        <button onClick={() => { setFilters(f => ({ ...f, assigned_to: w.name === '(unassigned)' ? '' : w.name })); setTab('items'); }}
-                          className="px-2.5 py-1 text-xs font-semibold bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200">
+                        <Btn tone="sand"
+                          onClick={() => { setFilters(f => ({ ...f, assigned_to: w.name === '(unassigned)' ? '' : w.name })); setTab('items'); }}>
                           See items
-                        </button>
+                        </Btn>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             )}
-          </div>
+          </Card>
         )}
 
         {/* ══════ DASHBOARD ══════ */}
         {!loading && !openRegister && tab === 'dashboard' && (
-          <div className="space-y-5">
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <KPICard label="Total items" value={totals.total} sub={`across ${registers.length} ESAP/RFI`} bar="bg-[#152238]" accent="text-[#152238]" />
-              <KPICard label="Complete" value={`${overallPct}%`} sub={`${totals.complete} of ${totals.total} done`} bar="bg-green-500" accent="text-green-600" />
-              <KPICard label="Overdue" value={totals.overdue} sub="past their deadline" bar="bg-red-500" accent="text-red-600" />
-              <KPICard label="Due in 30 days" value={dueSoon} sub="coming up" bar="bg-amber-400" accent="text-amber-600" />
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <Stat label="Total Items" value={totals.total} tone="navy" icon={ICON.doc}
+                sub={`Across ${registers.length} ESAP / RFI`} />
+              <Stat label="Complete" value={`${overallPct}%`} tone="green" icon={ICON.check}
+                sub={`${totals.complete} of ${totals.total} closed out`} />
+              <Stat label="Overdue" value={totals.overdue} tone="red" icon={ICON.shield}
+                sub="Past their agreed deadline" />
+              <Stat label="Due in 30 Days" value={dueSoon} tone="amber" icon={ICON.clock}
+                sub="Coming up, not yet late" />
             </div>
 
             {projects.map(p => {
@@ -1658,26 +1636,27 @@ export default function EsgChecklist({ user }) {
                 { total: 0, complete: 0, overdue: 0 });
               const pct = t.total ? Math.round((t.complete / t.total) * 100) : 0;
               return (
-                <div key={p.id} className="bg-white rounded-xl border border-[#ebdcc0] shadow-sm p-5">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="font-black text-[#152238]">{p.name}</span>
-                    <span className="text-sm text-gray-400">
-                      {t.complete}/{t.total} · {pct}%
-                      {t.overdue > 0 && <span className="text-red-600 font-bold ml-2">{t.overdue} overdue</span>}
-                    </span>
+                <Card key={p.id}>
+                  <CardHead title={p.name} right={
+                    <div className="flex items-center gap-2">
+                      {t.overdue > 0 && <Pill tone="red">{t.overdue} overdue</Pill>}
+                      <span className="text-[12px]" style={{ color: C.muted }}>{t.complete}/{t.total}</span>
+                      <span className="text-[15px] font-bold" style={{ color: C.navy }}>{pct}%</span>
+                    </div>
+                  } />
+                  <div className="px-5 py-4">
+                    <Bar pct={pct} className="mb-3.5" />
+                    <div className="flex flex-wrap gap-2">
+                      {regs.map(r => (
+                        <button key={r.id} onClick={() => setOpenRegister(r)}
+                          className="px-2.5 py-1 rounded-md text-[12px] font-semibold hover:opacity-80 transition-opacity"
+                          style={{ background: C.sand, color: C.ink, border: `1px solid ${C.line}` }}>
+                          {r.name} <span style={{ color: C.muted }}>{r.pct}%</span>
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                  <div className="h-2 bg-slate-100 rounded-full overflow-hidden mb-3">
-                    <div className={`h-full rounded-full ${barColor(pct)}`} style={{ width: `${pct}%` }} />
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {regs.map(r => (
-                      <button key={r.id} onClick={() => setOpenRegister(r)}
-                        className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 rounded-lg text-xs font-semibold text-slate-700">
-                        {r.name} <span className="text-slate-400">{r.pct}%</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                </Card>
               );
             })}
           </div>
@@ -1692,89 +1671,87 @@ export default function EsgChecklist({ user }) {
               { kind: 'iesc', title: 'IESCs', hint: "The independent E&S consultants who review on the lenders' behalf.",
                 rows: parties.filter(p => p.kind === 'iesc'), field: 'iesc' },
             ].map(g => (
-              <div key={g.kind} className="bg-white rounded-xl border border-[#ebdcc0] shadow-sm p-5">
-                <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">{g.title}</p>
-                <p className="text-xs text-gray-400 mt-1 mb-3">{g.hint}</p>
-                <div className="flex flex-wrap gap-2 mb-3">
-                  {g.rows.length === 0 && <span className="text-xs text-gray-400 italic">None yet.</span>}
-                  {g.rows.map(p => (
-                    <span key={p.id} className="inline-flex items-center gap-2 px-2.5 py-1 bg-slate-100 rounded-lg text-xs font-semibold text-slate-700">
-                      {p.name}
-                      {canEdit && <button onClick={() => removeParty(p)} className="text-slate-400 hover:text-red-600">×</button>}
-                    </span>
-                  ))}
-                </div>
-                {canEdit && (
-                  <div className="flex gap-2">
-                    <input value={newParty[g.field]} onChange={e => setNewParty(s => ({ ...s, [g.field]: e.target.value }))}
-                      onKeyDown={e => { if (e.key === 'Enter') { addParty(g.kind, newParty[g.field]); setNewParty(s => ({ ...s, [g.field]: '' })); } }}
-                      placeholder={g.kind === 'lender' ? 'e.g. EBID' : 'e.g. Earth Active'}
-                      className="px-3 py-1.5 text-xs border border-gray-200 rounded-lg flex-1" />
-                    <button onClick={() => { addParty(g.kind, newParty[g.field]); setNewParty(s => ({ ...s, [g.field]: '' })); }}
-                      className="px-3 py-1.5 text-xs font-semibold text-[#152238] border border-[#152238]/30 rounded-lg hover:bg-[#152238]/5">
-                      + Add
-                    </button>
+              <Card key={g.kind}>
+                <CardHead title={g.title} right={<span className="text-[12px]" style={{ color: C.muted }}>{g.rows.length}</span>} />
+                <div className="p-5">
+                  <p className="text-[12px] mb-3" style={{ color: C.muted }}>{g.hint}</p>
+                  <div className="flex flex-wrap gap-2 mb-3">
+                    {g.rows.length === 0 && <span className="text-[12px] italic" style={{ color: C.faint }}>None yet.</span>}
+                    {g.rows.map(p => (
+                      <span key={p.id} className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md text-[12px] font-semibold"
+                        style={{ background: C.sand, color: C.ink, border: `1px solid ${C.line}` }}>
+                        {p.name}
+                        {canEdit && <button onClick={() => removeParty(p)} className="hover:text-red-600" style={{ color: C.faint }}>×</button>}
+                      </span>
+                    ))}
                   </div>
-                )}
-              </div>
+                  {canEdit && (
+                    <div className="flex gap-2">
+                      <input value={newParty[g.field]} onChange={e => setNewParty(s => ({ ...s, [g.field]: e.target.value }))}
+                        onKeyDown={e => { if (e.key === 'Enter') { addParty(g.kind, newParty[g.field]); setNewParty(s => ({ ...s, [g.field]: '' })); } }}
+                        placeholder={g.kind === 'lender' ? 'e.g. EBID' : 'e.g. Earth Active'}
+                        className={`${cellCls} flex-1`} />
+                      <Btn onClick={() => { addParty(g.kind, newParty[g.field]); setNewParty(s => ({ ...s, [g.field]: '' })); }}
+                        icon={ICON.plus}>Add</Btn>
+                    </div>
+                  )}
+                </div>
+              </Card>
             ))}
 
-            <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-sm p-5">
-              <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">Document types</p>
-              <p className="text-xs text-gray-400 mt-1 mb-3">ESAP, ESDD RFI, SMR and anything else you receive.</p>
-              <div className="flex flex-wrap gap-2 mb-3">
-                {types.map(t => (
-                  <span key={t.id} className="px-2.5 py-1 bg-amber-50 border border-amber-200 rounded-lg text-xs font-semibold text-[#152238]">
-                    {t.name}
-                  </span>
-                ))}
-              </div>
-              {isAdmin && (
-                <div className="flex gap-2">
-                  <input value={newParty.type} onChange={e => setNewParty(s => ({ ...s, type: e.target.value }))}
-                    onKeyDown={e => { if (e.key === 'Enter') { addType(newParty.type); setNewParty(s => ({ ...s, type: '' })); } }}
-                    placeholder="e.g. Lender covenant"
-                    className="px-3 py-1.5 text-xs border border-gray-200 rounded-lg flex-1" />
-                  <button onClick={() => { addType(newParty.type); setNewParty(s => ({ ...s, type: '' })); }}
-                    className="px-3 py-1.5 text-xs font-semibold text-[#152238] border border-[#152238]/30 rounded-lg hover:bg-[#152238]/5">
-                    + Add
-                  </button>
+            <Card>
+              <CardHead title="Document types" right={<span className="text-[12px]" style={{ color: C.muted }}>{types.length}</span>} />
+              <div className="p-5">
+                <p className="text-[12px] mb-3" style={{ color: C.muted }}>ESAP, ESDD RFI, SMR and anything else you receive.</p>
+                <div className="flex flex-wrap gap-2 mb-3">
+                  {types.map(t => (
+                    TYPE_STYLE[t.name]
+                      ? <TypeChip key={t.id} type={t.name} />
+                      : <span key={t.id} className="px-2.5 py-1 rounded-md text-[12px] font-semibold"
+                          style={{ background: C.sand, color: C.navy, border: `1px solid ${C.line}` }}>{t.name}</span>
+                  ))}
                 </div>
-              )}
-              <p className="mt-4 text-xs text-gray-400">
-                Projects and sub-sections live in <strong>Settings</strong> — they are shared with grievances and construction.
-              </p>
-            </div>
+                {isAdmin && (
+                  <div className="flex gap-2">
+                    <input value={newParty.type} onChange={e => setNewParty(s => ({ ...s, type: e.target.value }))}
+                      onKeyDown={e => { if (e.key === 'Enter') { addType(newParty.type); setNewParty(s => ({ ...s, type: '' })); } }}
+                      placeholder="e.g. Lender covenant"
+                      className={`${cellCls} flex-1`} />
+                    <Btn onClick={() => { addType(newParty.type); setNewParty(s => ({ ...s, type: '' })); }} icon={ICON.plus}>Add</Btn>
+                  </div>
+                )}
+                <p className="mt-4 text-[12px]" style={{ color: C.muted }}>
+                  Projects and sub-sections live in <strong>Settings</strong> — they are shared with grievances and construction.
+                </p>
+              </div>
+            </Card>
           </div>
         )}
-      </div>
 
       {/* Set an owner, a date or a status across everything ticked */}
       {canEdit && selected.size > 0 && (
-        <div className="fixed bottom-0 left-0 right-0 z-40 bg-[#152238] text-white shadow-2xl">
-          <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center gap-3">
-            <span className="text-sm font-black whitespace-nowrap">
-              {selected.size} selected
-            </span>
+        <div className="fixed bottom-0 left-0 right-0 z-40 text-white shadow-2xl" style={{ background: C.navy }}>
+          <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center gap-2.5">
+            <span className="text-[13px] font-bold whitespace-nowrap">{selected.size} selected</span>
             <input type="text" list="esg-people" value={bulk.assigned_to} placeholder="Assign to..."
               onChange={e => setBulk(b => ({ ...b, assigned_to: e.target.value }))}
-              className="px-3 py-1.5 text-sm rounded-lg text-gray-800 min-w-[190px]" />
+              className="px-3 py-1.5 text-[13px] rounded-md min-w-[190px]"
+              style={{ background: C.sand, color: C.ink }} />
             <input type="date" value={bulk.deadline}
               onChange={e => setBulk(b => ({ ...b, deadline: e.target.value }))}
-              className="px-3 py-1.5 text-sm rounded-lg text-gray-800" />
+              className="px-3 py-1.5 text-[13px] rounded-md" style={{ background: C.sand, color: C.ink }} />
             <select value={bulk.status} onChange={e => setBulk(b => ({ ...b, status: e.target.value }))}
-              className="px-3 py-1.5 text-sm rounded-lg text-gray-800">
+              className="px-3 py-1.5 text-[13px] rounded-md" style={{ background: C.sand, color: C.ink }}>
               <option value="">Leave status</option>
               {STATUS_ORDER.map(s => <option key={s} value={s}>{STATUS_META[s].label}</option>)}
             </select>
-            <button onClick={applyBulk} disabled={bulkBusy}
-              className="px-4 py-1.5 text-sm font-bold bg-[#FFD700] text-[#152238] rounded-lg hover:bg-[#e6c200] disabled:opacity-50">
-              {bulkBusy ? 'Applying...' : 'Apply to all selected'}
-            </button>
-            <button onClick={clearSel} className="px-3 py-1.5 text-sm font-semibold text-blue-100 hover:text-white">
+            <Btn tone="gold" onClick={applyBulk} disabled={bulkBusy}>
+              {bulkBusy ? 'Applying…' : 'Apply to all selected'}
+            </Btn>
+            <button onClick={clearSel} className="px-3 py-1.5 text-[13px] font-medium text-white/70 hover:text-white">
               Cancel
             </button>
-            <span className="ml-auto text-xs text-blue-200/80 hidden sm:block">
+            <span className="ml-auto text-[12px] hidden sm:block text-white/60">
               Only the fields you fill in are changed.
             </span>
           </div>
@@ -1814,6 +1791,6 @@ export default function EsgChecklist({ user }) {
             if (r) { setOpenRegister(r); setActivePart(null); clearSel(); }
           }} />
       )}
-    </div>
+    </Page>
   );
 }

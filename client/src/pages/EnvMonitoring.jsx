@@ -1,8 +1,12 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
-  LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, ReferenceLine,
+  LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, ReferenceLine, CartesianGrid,
 } from 'recharts';
 import api from '../api';
+import {
+  Page, PageHeader, Card, CardHead, Stat, Toolbar, Tabs, Segmented,
+  selectCls, Note, Btn, Pill, Th, C, ICON,
+} from '../components/ui';
 
 const DOMAINS = [
   { key: 'air_quality', label: 'Air Quality' },
@@ -25,8 +29,9 @@ function isExceedance(value, limit) {
   return typeof value === 'number' && limit != null && value > limit;
 }
 
-const inputCls = 'w-full px-3 py-2 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#152238]';
-const labelCls = 'block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1.5';
+// Form controls inside the modals: sand-tinted like the rest of the app.
+const inputCls = 'w-full px-3 py-2 text-sm rounded-md border bg-[#faf3e0] border-[#d9ccb2] text-[#1e1c10] placeholder:text-[#9a9384] focus:outline-none focus:ring-1 focus:ring-[#152238]';
+const labelCls = 'block text-[11px] font-bold uppercase tracking-wider mb-1.5 text-[#74777c]';
 
 export default function EnvMonitoring({ user }) {
   const isAdmin = user?.role === 'admin';
@@ -90,10 +95,14 @@ export default function EnvMonitoring({ user }) {
   const hasLimits = params.some(p => p.limit_value != null);
   const exceedCount = displayed.reduce((acc, s) =>
     acc + params.filter(p => isExceedance(s.values[p.id], p.limit_value)).length, 0);
+  const stationCount = new Set(displayed.map(s => s.station)).size;
 
   const extraCol = domain === 'noise' ? { key: 'zone_type', label: 'Zone' }
     : (domain === 'top_soil' || domain === 'bottom_soil') ? { key: 'texture', label: 'Texture' }
     : null;
+
+  const filtersOn = Object.values(filters).some(Boolean);
+  const domainLabel = DOMAINS.find(d => d.key === domain)?.label;
 
   function openAdd() {
     setSampleModal({ ...emptySample, period: periods[periods.length - 1] || '' });
@@ -155,227 +164,207 @@ export default function EnvMonitoring({ user }) {
   }
 
   return (
-    <div className="min-h-screen" style={{ background: '#fff9ec' }}>
-      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
-
-        {/* ── HEADER ── */}
-        <div className="bg-white rounded-xl shadow-sm border border-[#ebdcc0] p-4 mb-5">
-          <div className="flex flex-wrap items-center gap-4">
-            <div className="mr-4">
-              <h1 className="text-xl font-black text-[#152238]">Environmental Monitoring</h1>
-              <p className="text-xs text-gray-400">Indicator readings per station — baseline, quarterly campaigns and limits</p>
-            </div>
-
-            {/* Filters */}
-            <div className="flex flex-wrap gap-2 flex-1">
-              <select value={filters.project_id} onChange={e => setFilters(f => ({ ...f, project_id: e.target.value, sub_section_id: '' }))}
-                className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#152238] min-w-[140px]">
-                <option value="">Project — All</option>
-                {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
-              <select value={filters.sub_section_id} onChange={e => setFilters(f => ({ ...f, sub_section_id: e.target.value }))}
-                className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#152238] min-w-[140px]">
-                <option value="">Sub Section — All</option>
-                {allSubSections.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select>
-              <select value={filters.period} onChange={e => setFilters(f => ({ ...f, period: e.target.value }))}
-                className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#152238] min-w-[130px]">
-                <option value="">Period — All</option>
-                {periods.map(p => <option key={p} value={p}>{p}</option>)}
-              </select>
-              <select value={filters.station} onChange={e => setFilters(f => ({ ...f, station: e.target.value }))}
-                className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#152238] min-w-[140px]">
-                <option value="">Station — All</option>
-                {stations.map(s => <option key={s} value={s}>{s}</option>)}
-              </select>
-              {Object.values(filters).some(Boolean) && (
-                <button onClick={() => setFilters({ project_id: '', sub_section_id: '', period: '', station: '' })}
-                  className="px-3 py-2 text-xs font-semibold text-red-600 border border-red-200 rounded-lg hover:bg-red-50 transition-colors">
-                  Clear Filters
-                </button>
-              )}
-            </div>
-
-            {/* Actions */}
-            {isAdmin && (
-              <div className="flex gap-2">
-                <button onClick={() => setParamsModal(true)}
-                  className="px-3 py-2 text-xs font-medium text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors">
-                  Parameters
-                </button>
-                <button onClick={openAdd}
-                  className="px-3 py-2 text-xs font-semibold bg-[#152238] text-white rounded-lg hover:bg-[#1d2e49] transition-colors">
-                  + Add Reading
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* ── DOMAIN TABS + VIEW TOGGLE ── */}
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-          <div className="flex gap-1 bg-white/80 rounded-xl p-1 border border-[#ebdcc0] w-fit shadow-sm">
-            {DOMAINS.map(d => (
-              <button key={d.key} onClick={() => setDomain(d.key)}
-                className={`px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors ${
-                  domain === d.key ? 'bg-[#152238] text-white shadow-sm' : 'text-gray-500 hover:text-[#152238]'
-                }`}>
-                {d.label}
-              </button>
-            ))}
-          </div>
-          <div className="flex gap-1 bg-white/80 rounded-xl p-1 border border-[#ebdcc0] w-fit shadow-sm">
-            {[{ key: 'trends', label: 'Evolution' }, { key: 'table', label: 'Table' }].map(v => (
-              <button key={v.key} onClick={() => setView(v.key)}
-                className={`px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors ${
-                  view === v.key ? 'bg-[#152238] text-white shadow-sm' : 'text-gray-500 hover:text-[#152238]'
-                }`}>
-                {v.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* ── EXCEEDANCE BANNER ── */}
-        {!loading && hasLimits && (
-          <div className={`mb-4 px-4 py-2.5 rounded-xl text-sm font-semibold border ${
-            exceedCount > 0 ? 'bg-red-50 border-red-200 text-red-700' : 'bg-green-50 border-green-200 text-green-700'
-          }`}>
-            {exceedCount > 0
-              ? `${exceedCount} value${exceedCount !== 1 ? 's' : ''} above the limit in the current view`
-              : 'All displayed values are within the limits'}
-          </div>
+    <Page wide>
+      <PageHeader title="Environmental Monitoring"
+        subtitle="Indicator readings per station — baseline, quarterly campaigns and the compliance limit">
+        {isAdmin && (
+          <>
+            <Btn onClick={() => setParamsModal(true)} icon={ICON.doc}>Parameters</Btn>
+            <Btn tone="primary" onClick={openAdd} icon={ICON.plus}>Add Reading</Btn>
+          </>
         )}
+      </PageHeader>
 
-        {/* ── EVOLUTION (TRENDS) ── */}
-        {view === 'trends' && !loading && (() => {
-          // Charts ignore the period filter (the whole point is seeing all periods)
-          // but respect the station filter: one station's curve, or the average.
-          const trendSamples = samples.filter(s => !filters.station || s.station === filters.station);
-          const allPeriods = [...new Set(trendSamples.map(s => s.period))].sort((a, b) => periodRank(a) - periodRank(b));
-          const trendFor = p => allPeriods.map(per => {
-            const vals = trendSamples.filter(s => s.period === per)
-              .map(s => s.values[p.id]).filter(v => typeof v === 'number');
-            return {
-              period: per.replace(/ESIA\s*/i, ''),
-              value: vals.length ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 100) / 100 : null,
-            };
-          });
-          return (
-            <div>
-              {allPeriods.length <= 1 && (
-                <div className="mb-4 px-4 py-3 rounded-xl bg-blue-50 border border-blue-200 text-sm text-blue-800">
-                  Only <b>{allPeriods[0] || 'the baseline'}</b> is recorded for this tab so far.
-                  Each new quarterly campaign you enter adds a point to every curve — that is how the evolution builds up over time.
-                </div>
-              )}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                {params.map(p => {
-                  const data = trendFor(p);
-                  const hasAny = data.some(d => d.value != null);
-                  const latest = [...data].reverse().find(d => d.value != null);
-                  const over = latest && isExceedance(latest.value, p.limit_value);
-                  return (
-                    <div key={p.id} className="bg-white rounded-xl border border-[#ebdcc0] shadow-sm p-4">
-                      <div className="flex items-center justify-between mb-0.5">
-                        <p className="text-sm font-bold text-gray-800">{p.name}</p>
-                        <div className="flex items-center gap-2">
-                          {over && <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-red-100 text-red-700">above limit</span>}
-                          {p.limit_value != null && <span className="text-xs font-semibold text-amber-600">limit {p.limit_value}</span>}
-                        </div>
+      {/* ── DOMAIN TABS + VIEW TOGGLE ── */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Tabs tabs={DOMAINS.map(d => ({ key: d.key, label: d.label }))} active={domain} onChange={setDomain} />
+        <Segmented options={[['trends', 'Evolution'], ['table', 'Table']]} value={view} onChange={setView} />
+      </div>
+
+      {/* ── FILTERS ── */}
+      <Toolbar right={<span className="text-[12px]" style={{ color: C.muted }}>
+        {displayed.length} reading{displayed.length !== 1 ? 's' : ''} in view
+      </span>}>
+        <span className="text-[10px] font-bold uppercase tracking-wider mr-1" style={{ color: C.muted }}>Filters</span>
+        <select value={filters.project_id} className={selectCls}
+          onChange={e => setFilters(f => ({ ...f, project_id: e.target.value, sub_section_id: '' }))}>
+          <option value="">All Projects</option>
+          {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+        <select value={filters.sub_section_id} className={selectCls}
+          onChange={e => setFilters(f => ({ ...f, sub_section_id: e.target.value }))}>
+          <option value="">All Sub-sections</option>
+          {allSubSections.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+        </select>
+        <select value={filters.period} className={selectCls}
+          onChange={e => setFilters(f => ({ ...f, period: e.target.value }))}>
+          <option value="">All Campaigns</option>
+          {periods.map(p => <option key={p} value={p}>{p}</option>)}
+        </select>
+        <select value={filters.station} className={selectCls}
+          onChange={e => setFilters(f => ({ ...f, station: e.target.value }))}>
+          <option value="">All Stations</option>
+          {stations.map(s => <option key={s} value={s}>{s}</option>)}
+        </select>
+        {filtersOn && (
+          <Btn tone="danger" onClick={() => setFilters({ project_id: '', sub_section_id: '', period: '', station: '' })}>
+            Clear
+          </Btn>
+        )}
+      </Toolbar>
+
+      {/* ── FIGURES ── */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <Stat label="Stations" value={stationCount} tone="navy" icon={ICON.map}
+          sub={`${domainLabel} monitoring points`} />
+        <Stat label="Campaigns" value={periods.length} tone="blue" icon={ICON.clock}
+          sub={periods.length ? `Latest ${periods[periods.length - 1]}` : 'Nothing recorded yet'} />
+        <Stat label="Readings" value={displayed.length} tone="navy" icon={ICON.beaker}
+          sub={filtersOn ? 'Matching the filters above' : 'All readings on this tab'} />
+        <Stat label="Above Limit" value={exceedCount} tone={exceedCount > 0 ? 'red' : 'green'} icon={ICON.shield}
+          sub={!hasLimits ? 'No limit set on this tab'
+            : exceedCount > 0 ? 'Values over the compliance limit' : 'Everything within the limits'} />
+      </div>
+
+      {/* ── EVOLUTION (TRENDS) ── */}
+      {view === 'trends' && !loading && (() => {
+        // Charts ignore the period filter (the whole point is seeing all periods)
+        // but respect the station filter: one station's curve, or the average.
+        const trendSamples = samples.filter(s => !filters.station || s.station === filters.station);
+        const allPeriods = [...new Set(trendSamples.map(s => s.period))].sort((a, b) => periodRank(a) - periodRank(b));
+        const trendFor = p => allPeriods.map(per => {
+          const vals = trendSamples.filter(s => s.period === per)
+            .map(s => s.values[p.id]).filter(v => typeof v === 'number');
+          return {
+            period: per.replace(/ESIA\s*/i, ''),
+            value: vals.length ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 100) / 100 : null,
+          };
+        });
+        return (
+          <div className="space-y-4">
+            {allPeriods.length <= 1 && (
+              <Note tone="blue" title={`Only ${allPeriods[0] || 'the baseline'} is recorded on this tab so far`}>
+                Each new quarterly campaign you enter adds a point to every curve — that is how the evolution builds up over time.
+              </Note>
+            )}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+              {params.map(p => {
+                const data = trendFor(p);
+                const hasAny = data.some(d => d.value != null);
+                const latest = [...data].reverse().find(d => d.value != null);
+                const over = latest && isExceedance(latest.value, p.limit_value);
+                return (
+                  <Card key={p.id}>
+                    <CardHead title={p.name} right={
+                      <div className="flex items-center gap-2">
+                        {over && <Pill tone="red">above limit</Pill>}
+                        {p.limit_value != null && <Pill tone="amber">limit {p.limit_value}</Pill>}
                       </div>
-                      <p className="text-[11px] text-gray-400 mb-2">
+                    } />
+                    <div className="px-4 pt-3 pb-4">
+                      <p className="text-[12px] mb-2" style={{ color: C.muted }}>
                         {filters.station || 'Average of all stations in view'}
+                        {latest ? ` · latest ${latest.value}${p.unit ? ` ${p.unit}` : ''}` : ''}
                       </p>
                       {!hasAny ? (
-                        <div className="h-[160px] flex items-center justify-center text-xs text-gray-300">No data yet</div>
+                        <div className="h-[160px] flex items-center justify-center text-[13px]" style={{ color: C.faint }}>
+                          No data yet
+                        </div>
                       ) : (
                         <ResponsiveContainer width="100%" height={160}>
                           <LineChart data={data} margin={{ left: 0, right: 16, top: 8, bottom: 0 }}>
-                            <XAxis dataKey="period" tick={{ fontSize: 10 }} />
-                            <YAxis tick={{ fontSize: 10 }} width={44}
+                            <CartesianGrid vertical={false} stroke={C.line} />
+                            <XAxis dataKey="period" tick={{ fontSize: 11, fill: C.muted }}
+                              axisLine={{ stroke: C.line }} tickLine={false} />
+                            <YAxis tick={{ fontSize: 11, fill: C.muted }} width={44}
+                              axisLine={false} tickLine={false}
                               domain={[0, dataMax => {
                                 const top = Math.max(dataMax || 0, p.limit_value ?? 0);
                                 return top > 0 ? Math.ceil(top * 1.15 * 100) / 100 : 1;
                               }]} />
-                            <Tooltip formatter={v => [v, p.unit || p.name]} />
+                            <Tooltip formatter={v => [v, p.unit || p.name]}
+                              contentStyle={{ borderRadius: 8, border: `1px solid ${C.line}`, fontSize: 12 }} />
                             {p.limit_value != null && (
                               <ReferenceLine y={p.limit_value} stroke="#dc2626" strokeDasharray="5 4" strokeWidth={1.5} />
                             )}
-                            <Line type="monotone" dataKey="value" stroke="#152238" strokeWidth={2}
-                              connectNulls dot={{ r: 3.5, fill: '#152238' }} />
+                            <Line type="monotone" dataKey="value" stroke={C.navy} strokeWidth={2}
+                              connectNulls dot={{ r: 3.5, fill: C.navy }} />
                           </LineChart>
                         </ResponsiveContainer>
                       )}
                     </div>
-                  );
-                })}
-              </div>
+                  </Card>
+                );
+              })}
             </div>
-          );
-        })()}
-
-        {/* ── READINGS TABLE ── */}
-        {view === 'table' && (
-        <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-sm overflow-hidden">
-          <div className="px-5 py-3 border-b border-gray-100 flex items-center justify-between">
-            <span className="text-sm font-semibold text-gray-700">
-              {displayed.length} reading{displayed.length !== 1 ? 's' : ''}
-            </span>
-            <span className="text-xs text-gray-400">Values above the limit are shown in red</span>
           </div>
+        );
+      })()}
+
+      {/* ── READINGS TABLE ── */}
+      {view === 'table' && (
+        <Card>
+          <CardHead title={`${displayed.length} reading${displayed.length !== 1 ? 's' : ''} · ${domainLabel}`}
+            right={<span className="text-[12px]" style={{ color: C.muted }}>Values above the limit are shown in red</span>} />
           <div className="overflow-x-auto">
             <table className="min-w-full text-sm">
               <thead>
-                <tr className="bg-gray-50/80 border-b border-gray-100 text-left">
-                  <th className="px-4 py-3 text-xs font-bold text-gray-400 uppercase tracking-wider whitespace-nowrap sticky left-0 bg-gray-50">Station</th>
-                  <th className="px-4 py-3 text-xs font-bold text-gray-400 uppercase tracking-wider whitespace-nowrap">Period</th>
-                  {extraCol && <th className="px-4 py-3 text-xs font-bold text-gray-400 uppercase tracking-wider whitespace-nowrap">{extraCol.label}</th>}
-                  {params.map(p => (
-                    <th key={p.id} className="px-3 py-3 text-xs font-bold text-gray-400 uppercase tracking-wider whitespace-nowrap">{p.name}</th>
-                  ))}
-                  {isAdmin && <th className="px-4 py-3 text-xs font-bold text-gray-400 uppercase tracking-wider whitespace-nowrap">Actions</th>}
+                <tr>
+                  <Th className="sticky left-0 z-10 whitespace-nowrap">Station</Th>
+                  <Th className="whitespace-nowrap">Campaign</Th>
+                  {extraCol && <Th className="whitespace-nowrap">{extraCol.label}</Th>}
+                  {params.map(p => <Th key={p.id} className="whitespace-nowrap">{p.name}</Th>)}
+                  {isAdmin && <Th className="whitespace-nowrap">Actions</Th>}
                 </tr>
                 {hasLimits && (
-                  <tr className="bg-amber-50/70 border-b border-[#ebdcc0] text-left">
-                    <th className="px-4 py-2 text-xs font-black text-amber-700 whitespace-nowrap sticky left-0 bg-amber-50">LIMIT</th>
-                    <th className="px-4 py-2" />
-                    {extraCol && <th className="px-4 py-2" />}
+                  <tr>
+                    <th className="px-4 py-2 text-left text-[11px] font-bold whitespace-nowrap sticky left-0 z-10"
+                      style={{ background: '#fffbeb', color: '#b45309' }}>LIMIT</th>
+                    <th className="px-4 py-2" style={{ background: '#fffbeb' }} />
+                    {extraCol && <th className="px-4 py-2" style={{ background: '#fffbeb' }} />}
                     {params.map(p => (
-                      <th key={p.id} className="px-3 py-2 text-xs font-bold text-amber-700 whitespace-nowrap">
+                      <th key={p.id} className="px-3 py-2 text-left text-[11px] font-bold whitespace-nowrap"
+                        style={{ background: '#fffbeb', color: '#b45309' }}>
                         {p.limit_value != null ? p.limit_value : '—'}
                       </th>
                     ))}
-                    {isAdmin && <th className="px-4 py-2" />}
+                    {isAdmin && <th className="px-4 py-2" style={{ background: '#fffbeb' }} />}
                   </tr>
                 )}
               </thead>
-              <tbody className="divide-y divide-gray-50">
-                {loading && <tr><td colSpan={99} className="px-4 py-10 text-center text-gray-400 text-sm">Loading...</td></tr>}
+              <tbody className="divide-y" style={{ borderColor: C.line2 }}>
+                {loading && (
+                  <tr><td colSpan={99} className="px-4 py-10 text-center text-sm" style={{ color: C.muted }}>Loading…</td></tr>
+                )}
                 {!loading && displayed.length === 0 && (
-                  <tr><td colSpan={99} className="px-4 py-10 text-center text-gray-400 text-sm">
-                    No readings yet for this tab.{isAdmin ? ' Use "+ Add Reading", or import the Excel template.' : ''}
+                  <tr><td colSpan={99} className="px-4 py-10 text-center text-sm" style={{ color: C.muted }}>
+                    No readings yet for this tab.{isAdmin ? ' Use "Add Reading", or import the Excel template.' : ''}
                   </td></tr>
                 )}
                 {displayed.map(s => (
-                  <tr key={s.id} className="hover:bg-amber-50/20 transition-colors">
-                    <td className="px-4 py-2.5 text-xs font-bold text-[#152238] whitespace-nowrap sticky left-0 bg-white">
+                  <tr key={s.id} className="hover:bg-[#faf3e0]/50 transition-colors">
+                    <td className="px-4 py-2.5 text-[13px] font-bold whitespace-nowrap sticky left-0 z-10 bg-white"
+                      style={{ color: C.navy }}>
                       {s.station}
-                      <p className="text-[10px] font-normal text-gray-400">{s.project_name}{s.sub_section_name ? ` — ${s.sub_section_name}` : ''}</p>
+                      <p className="text-[11px] font-normal" style={{ color: C.muted }}>
+                        {s.project_name}{s.sub_section_name ? ` — ${s.sub_section_name}` : ''}
+                      </p>
                     </td>
-                    <td className="px-4 py-2.5 text-xs text-gray-600 whitespace-nowrap font-semibold">
-                      {/baseline/i.test(s.period)
-                        ? <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 font-bold">{s.period}</span>
-                        : s.period}
+                    <td className="px-4 py-2.5 text-[13px] whitespace-nowrap font-medium" style={{ color: C.ink }}>
+                      {/baseline/i.test(s.period) ? <Pill tone="blue">{s.period}</Pill> : s.period}
                     </td>
-                    {extraCol && <td className="px-4 py-2.5 text-xs text-gray-500 whitespace-nowrap">{s[extraCol.key] || '—'}</td>}
+                    {extraCol && (
+                      <td className="px-4 py-2.5 text-[13px] whitespace-nowrap" style={{ color: C.muted }}>
+                        {s[extraCol.key] || '—'}
+                      </td>
+                    )}
                     {params.map(p => {
                       const v = s.values[p.id];
                       const over = isExceedance(v, p.limit_value);
                       return (
-                        <td key={p.id} className={`px-3 py-2.5 text-xs whitespace-nowrap ${
-                          over ? 'bg-red-50 text-red-700 font-black' : v === undefined ? 'text-gray-300' : 'text-gray-700'
-                        }`}>
+                        <td key={p.id} className="px-3 py-2.5 text-[13px] whitespace-nowrap"
+                          style={over ? { background: '#fee2e2', color: '#b91c1c', fontWeight: 800 }
+                            : { color: v === undefined ? C.faint : C.ink }}>
                           {v === undefined ? '—' : String(v)}
                         </td>
                       );
@@ -383,14 +372,8 @@ export default function EnvMonitoring({ user }) {
                     {isAdmin && (
                       <td className="px-4 py-2.5 whitespace-nowrap">
                         <div className="flex gap-1.5">
-                          <button onClick={() => openEdit(s)}
-                            className="px-2 py-1 text-xs bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors">
-                            Edit
-                          </button>
-                          <button onClick={() => deleteSample(s.id)}
-                            className="px-2 py-1 text-xs bg-red-50 text-red-600 rounded-lg hover:bg-red-100 transition-colors">
-                            Del
-                          </button>
+                          <Btn tone="sand" onClick={() => openEdit(s)}>Edit</Btn>
+                          <Btn tone="danger" onClick={() => deleteSample(s.id)}>Del</Btn>
                         </div>
                       </td>
                     )}
@@ -399,24 +382,26 @@ export default function EnvMonitoring({ user }) {
               </tbody>
             </table>
           </div>
-        </div>
-        )}
-      </div>
+        </Card>
+      )}
 
       {/* ── ADD / EDIT READING MODAL ── */}
       {sampleModal && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setSampleModal(null)}>
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-            <div className="px-6 pt-5 pb-4 border-b border-gray-100">
-              <p className="text-base font-black text-[#152238]">
-                {sampleModal.id ? 'Edit Reading' : 'Add Reading'} — {DOMAINS.find(d => d.key === domain)?.label}
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto border"
+            style={{ borderColor: C.line }} onClick={e => e.stopPropagation()}>
+            <div className="px-6 pt-5 pb-4 border-b" style={{ borderColor: C.line2 }}>
+              <p className="text-base font-bold" style={{ color: C.navy }}>
+                {sampleModal.id ? 'Edit Reading' : 'Add Reading'} — {domainLabel}
               </p>
-              <p className="text-xs text-gray-400 mt-0.5">One station, one period. Leave a value empty if it was not measured.</p>
+              <p className="text-[12px] mt-0.5" style={{ color: C.muted }}>
+                One station, one campaign. Leave a value empty if it was not measured.
+              </p>
             </div>
             <div className="px-6 py-5 space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className={labelCls}>Period <span className="text-red-500">*</span></label>
+                  <label className={labelCls}>Campaign <span className="text-red-500">*</span></label>
                   <input type="text" value={sampleModal.period} placeholder="e.g. Q1 2026 or ESIA Baseline" list="env-periods"
                     onChange={e => { setSampleModal(m => ({ ...m, period: e.target.value })); setSampleError(''); }} className={inputCls} />
                   <datalist id="env-periods">{periods.map(p => <option key={p} value={p} />)}</datalist>
@@ -441,7 +426,9 @@ export default function EnvMonitoring({ user }) {
                       });
                       setSampleError('');
                     }} className={inputCls} />
-                  <p className="text-[10px] text-gray-400 mt-1">Pick an existing station to reuse its coordinates, or type a new name and set them below.</p>
+                  <p className="text-[11px] mt-1" style={{ color: C.muted }}>
+                    Pick an existing station to reuse its coordinates, or type a new name and set them below.
+                  </p>
                   <datalist id="env-stations">{stations.map(s => <option key={s} value={s} />)}</datalist>
                 </div>
               </div>
@@ -450,7 +437,7 @@ export default function EnvMonitoring({ user }) {
                   <label className={labelCls}>Project</label>
                   <select value={sampleModal.project_id}
                     onChange={e => setSampleModal(m => ({ ...m, project_id: e.target.value, sub_section_id: '' }))}
-                    className={`${inputCls} bg-white`}>
+                    className={inputCls}>
                     <option value="">— None —</option>
                     {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                   </select>
@@ -459,7 +446,7 @@ export default function EnvMonitoring({ user }) {
                   <label className={labelCls}>Sub Section</label>
                   <select value={sampleModal.sub_section_id}
                     onChange={e => setSampleModal(m => ({ ...m, sub_section_id: e.target.value }))}
-                    className={`${inputCls} bg-white`}>
+                    className={inputCls}>
                     <option value="">— None —</option>
                     {projects.flatMap(p => (p.grv_sub_sections || []).map(s => ({ ...s, projectId: p.id })))
                       .filter(s => !sampleModal.project_id || s.projectId === parseInt(sampleModal.project_id))
@@ -501,32 +488,30 @@ export default function EnvMonitoring({ user }) {
                 )}
               </div>
 
-              <div>
-                <p className="text-xs font-bold text-gray-500 uppercase tracking-widest mb-2 pt-1 border-t border-gray-100">Measured values</p>
+              <div className="pt-1 border-t" style={{ borderColor: C.line2 }}>
+                <p className="text-[11px] font-bold uppercase tracking-wider mb-2 mt-3" style={{ color: C.muted }}>
+                  Measured values
+                </p>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                   {params.map(p => (
                     <div key={p.id}>
-                      <label className="block text-[11px] font-semibold text-gray-500 mb-1">
+                      <label className="block text-[11px] font-semibold mb-1" style={{ color: C.muted }}>
                         {p.name}{p.limit_value != null && <span className="text-amber-600"> · limit {p.limit_value}</span>}
                       </label>
                       <input type="text" value={sampleModal.values[p.id] ?? ''}
                         onChange={e => setSampleModal(m => ({ ...m, values: { ...m.values, [p.id]: e.target.value } }))}
-                        className="w-full px-2.5 py-1.5 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#152238]" />
+                        className={inputCls} />
                     </div>
                   ))}
                 </div>
               </div>
-              {sampleError && <p className="text-xs text-red-600">{sampleError}</p>}
+              {sampleError && <p className="text-[13px] text-red-600">{sampleError}</p>}
             </div>
-            <div className="px-6 pb-5 flex gap-3 justify-end">
-              <button onClick={() => setSampleModal(null)}
-                className="px-4 py-2 text-sm font-semibold text-gray-600 border border-gray-200 rounded-xl hover:bg-gray-50">
-                Cancel
-              </button>
-              <button onClick={saveSample} disabled={saving}
-                className="px-4 py-2 text-sm font-bold bg-[#152238] text-white rounded-xl hover:bg-[#1d2e49] transition-colors disabled:opacity-50">
-                {saving ? 'Saving...' : 'Save Reading'}
-              </button>
+            <div className="px-6 pb-5 flex gap-2 justify-end">
+              <Btn onClick={() => setSampleModal(null)}>Cancel</Btn>
+              <Btn tone="primary" onClick={saveSample} disabled={saving}>
+                {saving ? 'Saving…' : 'Save Reading'}
+              </Btn>
             </div>
           </div>
         </div>
@@ -535,46 +520,40 @@ export default function EnvMonitoring({ user }) {
       {/* ── MANAGE PARAMETERS MODAL ── */}
       {paramsModal && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setParamsModal(false)}>
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg max-h-[85vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-            <div className="px-6 pt-5 pb-4 border-b border-gray-100">
-              <p className="text-base font-black text-[#152238]">Parameters — {DOMAINS.find(d => d.key === domain)?.label}</p>
-              <p className="text-xs text-gray-400 mt-0.5">The measured indicators of this tab and their compliance limit. Add new ones as the template evolves.</p>
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg max-h-[85vh] overflow-y-auto border"
+            style={{ borderColor: C.line }} onClick={e => e.stopPropagation()}>
+            <div className="px-6 pt-5 pb-4 border-b" style={{ borderColor: C.line2 }}>
+              <p className="text-base font-bold" style={{ color: C.navy }}>Parameters — {domainLabel}</p>
+              <p className="text-[12px] mt-0.5" style={{ color: C.muted }}>
+                The measured indicators of this tab and their compliance limit. Add new ones as the template evolves.
+              </p>
             </div>
             <div className="px-6 py-4 space-y-2">
               {params.map(p => (
-                <div key={p.id} className="flex items-center gap-2 py-1 border-b border-gray-50">
-                  <span className="flex-1 text-sm text-gray-700">{p.name}</span>
+                <div key={p.id} className="flex items-center gap-2 py-1 border-b" style={{ borderColor: C.line2 }}>
+                  <span className="flex-1 text-[13px]" style={{ color: C.ink }}>{p.name}</span>
                   <input type="number" step="any" defaultValue={p.limit_value ?? ''} placeholder="limit"
                     onBlur={e => { if (String(p.limit_value ?? '') !== e.target.value) updateParamLimit(p, e.target.value); }}
-                    className="w-24 px-2 py-1 text-xs border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#152238]" />
-                  <button onClick={() => deleteParam(p)}
-                    className="px-2 py-1 text-xs bg-red-50 text-red-600 rounded-lg hover:bg-red-100 transition-colors">
-                    Del
-                  </button>
+                    className={`${inputCls} w-24`} />
+                  <Btn tone="danger" onClick={() => deleteParam(p)}>Del</Btn>
                 </div>
               ))}
               <div className="flex items-center gap-2 pt-3">
-                <input type="text" value={newParam.name} placeholder="New parameter, e.g. Pb (µg/m³)"
+                <input type="text" value={newParam.name} placeholder="New parameter, e.g. Pb (ug/m3)"
                   onChange={e => setNewParam(n => ({ ...n, name: e.target.value }))}
-                  className="flex-1 px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#152238]" />
+                  className={`${inputCls} flex-1`} />
                 <input type="number" step="any" value={newParam.limit_value} placeholder="limit"
                   onChange={e => setNewParam(n => ({ ...n, limit_value: e.target.value }))}
-                  className="w-24 px-2 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#152238]" />
-                <button onClick={addParam}
-                  className="px-3 py-2 text-xs font-semibold bg-[#152238] text-white rounded-lg hover:bg-[#1d2e49] transition-colors">
-                  Add
-                </button>
+                  className={`${inputCls} w-24`} />
+                <Btn tone="primary" onClick={addParam}>Add</Btn>
               </div>
             </div>
             <div className="px-6 pb-5 flex justify-end">
-              <button onClick={() => setParamsModal(false)}
-                className="px-4 py-2 text-sm font-semibold text-gray-600 border border-gray-200 rounded-xl hover:bg-gray-50">
-                Close
-              </button>
+              <Btn onClick={() => setParamsModal(false)}>Close</Btn>
             </div>
           </div>
         </div>
       )}
-    </div>
+    </Page>
   );
 }

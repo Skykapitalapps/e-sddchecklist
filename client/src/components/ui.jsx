@@ -71,10 +71,13 @@ export function Glyph({ d, className = '', style, stroke = 1.75 }) {
 }
 
 // ── Layout ──────────────────────────────────────────────────────────────────
-export function Page({ children }) {
+// `wide` for the screens carrying a wide table (the check-list's item list,
+// the monitoring matrix) so they get the extra room without each page
+// inventing its own container.
+export function Page({ children, wide = false }) {
   return (
     <div className="min-h-screen" style={{ background: C.page }}>
-      <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-4">
+      <div className={`${wide ? 'max-w-[1600px]' : 'max-w-[1400px]'} mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-4`}>
         {children}
       </div>
     </div>
@@ -199,6 +202,21 @@ export function Segmented({ options, value, onChange }) {
 // Sand-tinted so controls read as controls against the white cards.
 export const selectCls = 'px-3 py-1.5 text-[13px] font-medium rounded-md border bg-[#faf3e0] border-[#d9ccb2] text-[#1e1c10] focus:outline-none focus:ring-1 focus:ring-[#152238]';
 export const inputCls  = 'px-3 py-1.5 text-[13px] rounded-md border bg-[#faf3e0] border-[#d9ccb2] text-[#1e1c10] placeholder:text-[#9a9384] focus:outline-none focus:ring-1 focus:ring-[#152238]';
+
+// A banner: a result, a warning, or a note explaining what a screen is doing.
+// One treatment everywhere instead of each page picking its own greens.
+export function Note({ tone = 'blue', title, children, right }) {
+  const t = TONE[tone] || TONE.blue;
+  return (
+    <div className="rounded-xl border px-4 py-3 flex flex-wrap items-center gap-x-3 gap-y-1"
+      style={{ background: t.bg, borderColor: t.border }}>
+      <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: t.accent }} />
+      {title && <span className="text-[13px] font-bold" style={{ color: t.value }}>{title}</span>}
+      {children && <span className="text-[13px]" style={{ color: C.ink }}>{children}</span>}
+      {right && <span className="ml-auto">{right}</span>}
+    </div>
+  );
+}
 
 export function Empty({ title, hint }) {
   return (
