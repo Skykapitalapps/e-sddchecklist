@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Page, PageHeader, Card, Note, Btn, C, ICON } from '../components/ui';
 
 // The dashboard itself is a self-contained static page (d3 + its own small
@@ -15,9 +15,48 @@ import { Page, PageHeader, Card, Note, Btn, C, ICON } from '../components/ui';
 // so the data stays behind the login even though the page does not.
 const DASH_URL = '/esg-dashboard/index.html';
 
+// Tall enough to look deliberate before the real height is known, and the
+// fallback if measuring the frame ever fails.
+const FALLBACK_HEIGHT = 900;
+
 export default function GlobalDashboard() {
   const frame = useRef(null);
   const [loaded, setLoaded] = useState(false);
+  const [height, setHeight] = useState(FALLBACK_HEIGHT);
+
+  // The frame is same-origin, so its height can simply be read and followed.
+  // One page scrolls instead of a frame scrolling inside a scrolling page,
+  // and switching dashboard tabs resizes it rather than clipping it.
+  // Measuring the frame's own document does not work: its html, body and
+  // #dash-root all carry a min-height of 100vh, which inside a frame means
+  // "the frame's height". Read any of them and the measurement is whatever we
+  // last set, so the frame ratchets taller every tick and never shrinks back.
+  // The height of the CONTENT -- how far the children of #dash-root actually
+  // reach -- is the one figure that does not depend on the frame.
+  const measure = useCallback(() => {
+    try {
+      const doc = frame.current?.contentDocument;
+      const root = doc?.getElementById('dash-root') || doc?.body;
+      const kids = root ? [...root.children].filter(el => el.tagName !== 'SCRIPT') : [];
+      if (!kids.length) return;
+      const top = root.getBoundingClientRect().top;
+      const h = Math.ceil(Math.max(...kids.map(el => el.getBoundingClientRect().bottom - top)));
+      // Only on a real change, so a one-pixel wobble cannot loop
+      if (h > 200) setHeight(prev => (Math.abs(prev - (h + 8)) > 2 ? h + 8 : prev));
+    } catch { /* keep the fallback height */ }
+  }, []);
+
+  const onLoad = useCallback(() => { setLoaded(true); measure(); }, [measure]);
+
+  // A plain poll rather than a ResizeObserver: an observer created in the
+  // frame's own realm never fired here (not even its first callback) while the
+  // body was demonstrably growing, so switching a dashboard tab would have left
+  // the frame the wrong height. Reading one scrollHeight twice a second costs
+  // nothing and cannot be throttled out of existence.
+  useEffect(() => {
+    const t = setInterval(measure, 500);
+    return () => clearInterval(t);
+  }, [measure]);
 
   return (
     <Page wide>
@@ -27,6 +66,7 @@ export default function GlobalDashboard() {
           // Reload the frame rather than the whole app
           if (frame.current) frame.current.src = DASH_URL;
           setLoaded(false);
+          setHeight(FALLBACK_HEIGHT);
         }}>
           Refresh
         </Btn>
@@ -56,9 +96,10 @@ export default function GlobalDashboard() {
           ref={frame}
           title="Skykapital Operational ESG Dashboard"
           src={DASH_URL}
-          onLoad={() => setLoaded(true)}
+          onLoad={onLoad}
+          scrolling="no"
           className="w-full block"
-          style={{ height: 'calc(100vh - 290px)', minHeight: 620, border: 0 }}
+          style={{ height, border: 0 }}
         />
       </Card>
     </Page>
