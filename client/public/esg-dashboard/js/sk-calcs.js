@@ -465,20 +465,26 @@ dash.calc('community_nature', {
 
 dash.calc('community_sites', {
   title: 'Community grievances: by site',
-  description: 'For each site of the organisation chosen: grievances received in the period, and open, overdue and escalated on the as-of date.',
+  description: 'For each site with community grievances: those received in the period, and open, overdue and escalated on the as-of date. Most received first.',
   inputs: ['dd_grievances', 'erp_sites', 'period'],
   fn: (grievances, sites, period) => {
     const cur = (period || []).find((w) => w.window === 'current');
     if (!cur) return [];
     const { org } = dash.params();
     const asOf = sites.length ? sites[0].as_of : '';
-    return sites.filter((s) => !org || s.org === org).map((s) => {
-      const rs = grievances.filter((r) => r.site === s.site);
+    // Grouped by the sites that actually have grievances, rather than walked
+    // down the ERP's site register: the grievances come from the E&S DD
+    // Tracker, which is organised by project section, so a register built
+    // elsewhere would list sites that can never match and hide the ones that do.
+    const rows = grievances.filter((r) => !org || r.org === org);
+    return d3.groups(rows, (r) => r.site).map(([code, rs]) => {
+      const meta = sites.find((s) => s.site === code) || {};
       const open = rs.filter((r) => r.status === 'open');
-      return { site: s.site, site_name: s.site_name, site_type: s.site_type,
+      return { site: code, site_name: meta.site_name || code, site_type: meta.site_type || '',
         received: rs.filter((r) => r.received_on.slice(0, 7) >= cur.from && r.received_on.slice(0, 7) <= cur.to).length,
-        open: open.length, overdue: open.filter((r) => r.deadline < asOf).length, escalated: open.filter((r) => +r.escalation_level >= 3).length };
-    });
+        open: open.length, overdue: open.filter((r) => r.deadline && r.deadline < asOf).length,
+        escalated: open.filter((r) => +r.escalation_level >= 3).length };
+    }).sort((a, b) => d3.descending(a.received, b.received) || d3.ascending(a.site_name, b.site_name));
   },
 });
 

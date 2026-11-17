@@ -256,8 +256,28 @@
   });
 
   /* ---------------------------------------------------------------- filters */
+  // What can be filtered on: the ERP's own sites, plus any site the community
+  // grievances belong to. Those come from the E&S DD Tracker, which is
+  // organised by project and section and does not necessarily cover the same
+  // sites as the ERP; without the union a real project could never be picked
+  // from these dropdowns. `dd_sites` is simply absent when the page is opened
+  // on its own, and then this is the ERP list exactly as before.
+  const filterSites = () => {
+    const erp = SK.rows('erp_sites');
+    const dd = SK.rows('dd_sites');
+    const seen = new Set();
+    const rows = [];
+    [...erp.rows, ...dd.rows].forEach((r) => {
+      const key = r.org + '|' + r.site;
+      if (seen.has(key)) return;
+      seen.add(key);
+      rows.push(r);
+    });
+    return { status: erp.status === 'ok' || dd.status === 'ok' ? 'ok' : erp.status, rows };
+  };
+
   dash.draw('f_org', (sel) => {
-    const { status, rows } = SK.rows('erp_sites');
+    const { status, rows } = filterSites();
     const orgs = d3.groups(rows, (r) => r.org).map(([org, rs]) => ({ org, name: rs[0].org_name }));
     sel.replaceChildren(new Option('All organisations', ''), ...orgs.map((o) => new Option(o.name, o.org)));
     sel.value = dash.params().org || '';
@@ -265,7 +285,7 @@
     sel.onchange = () => dash.setParams({ org: sel.value || null, site: null });
   });
   dash.draw('f_site', (sel) => {
-    const { status, rows } = SK.rows('erp_sites');
+    const { status, rows } = filterSites();
     const org = dash.params().org || '';
     const sites = rows.filter((r) => !org || r.org === org);
     sel.replaceChildren(new Option('All sites', ''), ...sites.map((s) => new Option(s.site_name, s.site)));

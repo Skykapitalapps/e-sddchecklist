@@ -76,6 +76,7 @@ app.use('/api/users',        require('../server/routes/users'));
 app.use('/api/esg-activities', require('../server/routes/esg-activities'));
 app.use('/api/env-monitoring', require('../server/routes/env-monitoring'));
 app.use('/api/esg-checklist', require('../server/routes/esg-checklist'));
+app.use('/api/esg-dashboard', require('../server/routes/esg-dashboard'));
 app.use('/api/map',          require('../server/routes/map'));
 app.use('/api/chat',         require('../server/routes/chat'));
 
