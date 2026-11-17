@@ -617,16 +617,10 @@ export default function ExternalGrievances({ user, embedded = false }) {
           <div className="flex flex-wrap items-center gap-4">
             {/* Logo + title */}
             <div className="flex items-center gap-3 mr-4">
-              <svg width="56" height="56" viewBox="0 0 56 56" className="flex-shrink-0 rounded-lg" xmlns="http://www.w3.org/2000/svg">
-                {/* Yellow background */}
-                <rect width="56" height="56" fill="#FFD700"/>
-                {/* Red border */}
-                <rect x="2" y="2" width="52" height="52" fill="none" stroke="#CC0000" strokeWidth="4"/>
-                {/* HITECH text */}
-                <text x="28" y="14" textAnchor="middle" fill="#CC0000" fontFamily="Arial Black, sans-serif" fontWeight="900" fontSize="9" letterSpacing="0.5">HITECH</text>
-                {/* Big H */}
-                <text x="28" y="46" textAnchor="middle" fill="#CC0000" fontFamily="Arial Black, sans-serif" fontWeight="900" fontSize="34">H</text>
-              </svg>
+              {/* The real mark, not the hand-drawn approximation that stood in
+                  for it: client/public/hitech-logo.png */}
+              <img src="/hitech-logo.png" alt="Hitech" width="56" height="56"
+                className="flex-shrink-0 rounded-lg object-contain" />
               <div>
                 <h1 className="text-xl font-black text-[#152238]">Grievance Tracker</h1>
                 <p className="text-xs text-gray-400">{isAuditor ? `Audit view — ${auditScopeName || 'loading…'}` : 'All Projects — 2025 & 2026'}</p>

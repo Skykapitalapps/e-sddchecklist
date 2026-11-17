@@ -526,3 +526,8 @@
 .sk-chip-empty { color: var(--sk-faint); background: var(--sk-sand-2); }
 .sk-badge.sk-t-empty { display: none; }
 .sk-pillar.sk-t-empty { --acc: var(--sk-ctrl); }
+
+/* The client the dashboard reports on, beside the product's own mark:
+   Skykapital's dashboard, Hitech's figures. */
+.sk-client { display: flex; align-items: center; margin-left: 14px; padding-left: 14px; border-left: 1px solid rgba(255, 255, 255, .22); }
+.sk-client img { display: block; width: 34px; height: 34px; border-radius: 8px; object-fit: contain; background: #fff; }

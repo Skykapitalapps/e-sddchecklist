@@ -144,11 +144,18 @@ export default function GlobalDashboard({ user }) {
   return (
     <div className="min-h-screen" style={{ background: C.page }}>
       <div className={`${GUTTER} pt-5 pb-3 flex flex-wrap items-center justify-between gap-3`}>
-        <div className="min-w-0">
-          <h1 className="font-bold text-[22px] leading-tight" style={{ color: C.navy }}>Hitech Global ESG Dashboard</h1>
-          <p className="text-[12px] font-medium mt-0.5" style={{ color: C.muted }}>
-            Company-wide operational ESG — safety, health, environment, workforce and grievances
-          </p>
+        <div className="flex items-center gap-3 min-w-0">
+          {/* Whose figures these are. The app is Skykapital's; the company
+              being reported on is Hitech. */}
+          <img src="/hitech-logo.png" alt="Hitech" width="42" height="42"
+            className="flex-shrink-0 rounded-lg object-contain"
+            style={{ border: `1px solid ${C.line}`, background: '#fff' }} />
+          <div className="min-w-0">
+            <h1 className="font-bold text-[22px] leading-tight" style={{ color: C.navy }}>Hitech Global ESG Dashboard</h1>
+            <p className="text-[12px] font-medium mt-0.5" style={{ color: C.muted }}>
+              Company-wide operational ESG — safety, health, environment, workforce and grievances
+            </p>
+          </div>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           {/* Which figures are real, said in one line beside the title rather
