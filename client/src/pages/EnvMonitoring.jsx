@@ -255,7 +255,7 @@ export default function EnvMonitoring({ user }) {
                 const over = latest && isExceedance(latest.value, p.limit_value);
                 return (
                   <Card key={p.id}>
-                    <CardHead title={p.name} right={
+                    <CardHead plain title={p.name} right={
                       <div className="flex items-center gap-2">
                         {over && <Pill tone="red">above limit</Pill>}
                         {p.limit_value != null && <Pill tone="amber">limit {p.limit_value}</Pill>}

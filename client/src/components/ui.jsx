@@ -106,11 +106,15 @@ export function Card({ children, className = '', pad = false }) {
   );
 }
 
-export function CardHead({ title, right, className = '' }) {
+// `plain` for a head whose title is a name -- a parameter, a project, a
+// document. Small-caps is for labels; a name in capitals just shouts.
+export function CardHead({ title, right, className = '', plain = false }) {
   return (
     <div className={`px-5 py-3.5 border-b flex items-center justify-between gap-3 ${className}`}
       style={{ borderColor: C.line2 }}>
-      <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: C.muted }}>{title}</p>
+      {plain
+        ? <p className="text-[14px] font-bold truncate" style={{ color: C.navy }}>{title}</p>
+        : <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: C.muted }}>{title}</p>}
       {right}
     </div>
   );

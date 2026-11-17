@@ -1138,7 +1138,10 @@ export default function EsgChecklist({ user }) {
                   </td>
                 )}
                 <td className="px-4 py-3 font-mono text-sm font-bold text-[#152238] whitespace-nowrap align-top">{i.reference || '—'}</td>
-                <td className="px-4 py-3 max-w-[620px]">
+                {/* A min as well as a max: with eight other columns the
+                    browser would otherwise squeeze the wording to one word
+                    per line. */}
+                <td className="px-4 py-3 min-w-[340px] max-w-[620px]">
                   {/* The full action and the full requirement behind it — never clipped */}
                   <p className="text-[15px] leading-relaxed font-semibold text-[#1e1c10]">
                     {i.title}
@@ -1637,7 +1640,7 @@ export default function EsgChecklist({ user }) {
               const pct = t.total ? Math.round((t.complete / t.total) * 100) : 0;
               return (
                 <Card key={p.id}>
-                  <CardHead title={p.name} right={
+                  <CardHead plain title={p.name} right={
                     <div className="flex items-center gap-2">
                       {t.overdue > 0 && <Pill tone="red">{t.overdue} overdue</Pill>}
                       <span className="text-[12px]" style={{ color: C.muted }}>{t.complete}/{t.total}</span>
