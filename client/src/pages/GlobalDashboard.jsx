@@ -143,7 +143,7 @@ export default function GlobalDashboard({ user }) {
       {/* Which figures are real and which are not, in the app rather than
           inside the frame where scrolling could hide it. */}
       {live ? (
-        <Note tone="amber" title="Communities is real — the ERP modules are not connected">
+        <Note tone="amber" title="External Grievances is real — the ERP modules are not connected">
           Reporting {count} grievance{count !== 1 ? 's' : ''} from this tracker, as at {feed.as_of}
           {feed.dropped_without_date > 0 &&
             `, leaving out ${feed.dropped_without_date} with no date of receipt`}.
