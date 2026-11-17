@@ -5,7 +5,7 @@
 // `SK_DATA` object. Everything it ships with is invented sample data; this
 // route replaces the one dataset this app actually owns -- community
 // grievances -- with the real register, in the shape the dashboard's own
-// calculations expect (see client/public/esg-dashboard/README.md).
+// calculations expect (see client/public/esg-dash/README.md).
 //
 // Owner-only while the dashboard is being built, and read-only: it never
 // writes anything.

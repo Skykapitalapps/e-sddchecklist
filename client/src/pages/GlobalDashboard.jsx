@@ -4,7 +4,7 @@ import { Btn, C, ICON } from '../components/ui';
 import ExternalGrievances from './grv/ExternalGrievances';
 
 // The dashboard itself is a self-contained static page (d3 + its own small
-// runtime) served from client/public/esg-dashboard. It is shown in a frame so
+// runtime) served from client/public/esg-dash. It is shown in a frame so
 // its 34kB of stylesheet cannot leak into the rest of the app, and so it can
 // be fed from the API without being rewritten as React.
 //
@@ -12,10 +12,16 @@ import ExternalGrievances from './grv/ExternalGrievances';
 // one dataset this app actually owns -- community grievances -- is replaced
 // here with the real register, fetched from an authenticated endpoint and
 // handed to the frame. That matters for more than tidiness: everything under
-// /esg-dashboard is a STATIC file served to anyone who knows the URL, so real
+// /esg-dash is a STATIC file served to anyone who knows the URL, so real
 // figures must never be written into data/sample-data.js. They travel through
 // the API, behind the login, even though the page itself does not.
-const DASH_URL = '/esg-dashboard/index.html';
+// The folder is NOT called esg-dashboard, and must not be: that is this page's
+// own route, and Vercel serves a matching folder's index.html before it reaches
+// the app's router. Visiting /esg-dashboard then returned this file instead of
+// the app, and with no trailing slash its relative "css/sk.css" resolved to
+// /css/sk.css -- which the SPA rewrite answered with HTML, so the browser
+// refused it as a stylesheet and the page rendered with no CSS at all.
+const DASH_URL = '/esg-dash/index.html';
 
 // Tall enough to look deliberate before the real height is known, and the
 // fallback if measuring the frame ever fails.
