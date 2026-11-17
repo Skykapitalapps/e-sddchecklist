@@ -48,7 +48,9 @@ dash.calc('safety', {
     const { org, site } = dash.params();
     return (period || []).map((w) => {
       const rs = rows.filter((r) => (!org || r.org === org) && (!site || r.site === site) && r.month >= w.from && r.month <= w.to);
-      const sum = (f) => d3.sum(rs, (r) => +r[f] || 0);
+      // No rows in this window means the figure is unknown, not zero: a 0 here
+      // reads as "no fatalities" when it means "nothing reported".
+      const sum = (f) => (rs.length ? d3.sum(rs, (r) => +r[f] || 0) : null);
       const mh = sum('manhours');
       return {
         window: w.window, label: w.label, manhours: mh, lti: sum('lti'), tri: sum('tri'),
@@ -72,7 +74,9 @@ dash.calc('safety_months', {
     return d3.range(11, -1, -1).map((k) => {
       const mo = new Date(Date.UTC(y, m - 1 - k, 1)).toISOString().slice(0, 7);
       const rs = rows.filter((r) => r.month === mo && (!org || r.org === org) && (!site || r.site === site));
-      const sum = (f) => d3.sum(rs, (r) => +r[f] || 0);
+      // No rows in this window means the figure is unknown, not zero: a 0 here
+      // reads as "no fatalities" when it means "nothing reported".
+      const sum = (f) => (rs.length ? d3.sum(rs, (r) => +r[f] || 0) : null);
       const mh = sum('manhours');
       return {
         month: mo, manhours: mh, lti: sum('lti'), tri: sum('tri'),
@@ -132,10 +136,16 @@ dash.calc('health', {
     const scoped = rows.filter((r) => (!org || r.org === org) && (!site || r.site === site));
     return (period || []).map((w) => {
       const rs = scoped.filter((r) => r.month >= w.from && r.month <= w.to && r.ohs_status === 'approved');
-      const sum = (f) => d3.sum(rs, (r) => +r[f] || 0);
+      // No rows in this window means the figure is unknown, not zero: a 0 here
+      // reads as "no fatalities" when it means "nothing reported".
+      const sum = (f) => (rs.length ? d3.sum(rs, (r) => +r[f] || 0) : null);
       return {
         window: w.window, label: w.label, consultations: sum('ohs_consultations'), referrals: sum('ohs_referrals'),
-        recorded_injuries: sum('ohs_minor_injuries') + sum('ohs_major_injuries') + sum('ohs_fatalities'),
+        // Adding three nulls gives 0, which would put one measured-looking
+        // figure back on an otherwise empty card.
+        recorded_injuries: rs.length
+          ? sum('ohs_minor_injuries') + sum('ohs_major_injuries') + sum('ohs_fatalities')
+          : null,
         fatalities: sum('ohs_fatalities'), major_injuries: sum('ohs_major_injuries'), lost_working_days: sum('ohs_lost_working_days'),
         occupational_diseases: sum('ohs_occupational_diseases'),
         ambulance_items_nok: d3.sum(scoped.filter((r) => r.month === w.to && r.ohs_status !== 'missing'), (r) => +r.ohs_ambulance_items_nok || 0),
@@ -156,10 +166,16 @@ dash.calc('health_months', {
     return d3.range(11, -1, -1).map((k) => {
       const mo = new Date(Date.UTC(y, m - 1 - k, 1)).toISOString().slice(0, 7);
       const rs = rows.filter((r) => r.month === mo && r.ohs_status === 'approved' && (!org || r.org === org) && (!site || r.site === site));
-      const sum = (f) => d3.sum(rs, (r) => +r[f] || 0);
+      // No rows in this window means the figure is unknown, not zero: a 0 here
+      // reads as "no fatalities" when it means "nothing reported".
+      const sum = (f) => (rs.length ? d3.sum(rs, (r) => +r[f] || 0) : null);
       return {
         month: mo, consultations: sum('ohs_consultations'), referrals: sum('ohs_referrals'),
-        recorded_injuries: sum('ohs_minor_injuries') + sum('ohs_major_injuries') + sum('ohs_fatalities'), major_injuries: sum('ohs_major_injuries'),
+        // Adding three nulls gives 0, which would put one measured-looking
+        // figure back on an otherwise empty card.
+        recorded_injuries: rs.length
+          ? sum('ohs_minor_injuries') + sum('ohs_major_injuries') + sum('ohs_fatalities')
+          : null, major_injuries: sum('ohs_major_injuries'),
       };
     });
   },
@@ -195,12 +211,18 @@ dash.calc('environment', {
     const factor = (k) => +((refs.find((r) => r.key === k) || {}).value || 0);
     return (period || []).map((w) => {
       const rs = rows.filter((r) => (!org || r.org === org) && (!site || r.site === site) && r.month >= w.from && r.month <= w.to);
-      const sum = (f) => d3.sum(rs, (r) => +r[f] || 0);
+      // No rows in this window means the figure is unknown, not zero: a 0 here
+      // reads as "no fatalities" when it means "nothing reported".
+      const sum = (f) => (rs.length ? d3.sum(rs, (r) => +r[f] || 0) : null);
       const avg = (f) => (rs.length ? Math.round(d3.mean(rs, (r) => +r[f]) * 10) / 10 : null);
       return {
         window: w.window, label: w.label,
-        scope1: Math.round(sum('diesel_l') * factor('diesel_factor')), scope2: Math.round(sum('electricity_kwh') * factor('grid_factor')),
-        diesel_l: sum('diesel_l'), electricity_kwh: sum('electricity_kwh'), water_m3: Math.round(sum('water_l') / 1000),
+        // Math.round(null * x) is 0, so the derived figures need the same
+        // guard as the sums they are built from.
+        scope1: rs.length ? Math.round(sum('diesel_l') * factor('diesel_factor')) : null,
+        scope2: rs.length ? Math.round(sum('electricity_kwh') * factor('grid_factor')) : null,
+        diesel_l: sum('diesel_l'), electricity_kwh: sum('electricity_kwh'),
+        water_m3: rs.length ? Math.round(sum('water_l') / 1000) : null,
         haz_waste_kg: sum('haz_waste_kg'), nonhaz_waste_kg: sum('nonhaz_waste_kg'), effluent_m3: sum('effluent_m3'),
         vegetation_m2: sum('vegetation_m2'), noise_db: avg('noise_db'), dust_pm: avg('dust_pm'),
       };
@@ -221,7 +243,9 @@ dash.calc('environment_months', {
     return d3.range(11, -1, -1).map((k) => {
       const mo = new Date(Date.UTC(y, m - 1 - k, 1)).toISOString().slice(0, 7);
       const rs = rows.filter((r) => r.month === mo && (!org || r.org === org) && (!site || r.site === site));
-      const sum = (f) => d3.sum(rs, (r) => +r[f] || 0);
+      // No rows in this window means the figure is unknown, not zero: a 0 here
+      // reads as "no fatalities" when it means "nothing reported".
+      const sum = (f) => (rs.length ? d3.sum(rs, (r) => +r[f] || 0) : null);
       return {
         month: mo, scope1: Math.round(sum('diesel_l') * factor('diesel_factor') * 10) / 10, scope2: Math.round(sum('electricity_kwh') * factor('grid_factor') * 10) / 10,
         diesel_l: sum('diesel_l'), electricity_kwh: sum('electricity_kwh'), water_m3: Math.round(sum('water_l') / 1000),
@@ -242,12 +266,18 @@ dash.calc('environment_sites', {
     const factor = (k) => +((refs.find((r) => r.key === k) || {}).value || 0);
     return sites.filter((s) => !org || s.org === org).map((s) => {
       const rs = rows.filter((r) => r.site === s.site && r.month >= cur.from && r.month <= cur.to);
-      const sum = (f) => d3.sum(rs, (r) => +r[f] || 0);
+      // No rows in this window means the figure is unknown, not zero: a 0 here
+      // reads as "no fatalities" when it means "nothing reported".
+      const sum = (f) => (rs.length ? d3.sum(rs, (r) => +r[f] || 0) : null);
       const avg = (f) => (rs.length ? Math.round(d3.mean(rs, (r) => +r[f]) * 10) / 10 : null);
       return {
         site: s.site, site_name: s.site_name, site_type: s.site_type,
-        scope1: Math.round(sum('diesel_l') * factor('diesel_factor')), scope2: Math.round(sum('electricity_kwh') * factor('grid_factor')),
-        diesel_l: sum('diesel_l'), electricity_kwh: sum('electricity_kwh'), water_m3: Math.round(sum('water_l') / 1000),
+        // Math.round(null * x) is 0, so the derived figures need the same
+        // guard as the sums they are built from.
+        scope1: rs.length ? Math.round(sum('diesel_l') * factor('diesel_factor')) : null,
+        scope2: rs.length ? Math.round(sum('electricity_kwh') * factor('grid_factor')) : null,
+        diesel_l: sum('diesel_l'), electricity_kwh: sum('electricity_kwh'),
+        water_m3: rs.length ? Math.round(sum('water_l') / 1000) : null,
         haz_waste_kg: sum('haz_waste_kg'), nonhaz_waste_kg: sum('nonhaz_waste_kg'), effluent_m3: sum('effluent_m3'),
         vegetation_m2: sum('vegetation_m2'), noise_db: avg('noise_db'), dust_pm: avg('dust_pm'),
       };
@@ -301,6 +331,8 @@ dash.calc('workforce', {
   fn: (people) => {
     const { org, site } = dash.params();
     const rs = people.filter((r) => (!org || r.org === org) && (!site || r.site === site));
+    // Nobody on the register is not the same as nobody on site.
+    if (!rs.length) return [{ active: null, subcontractors: null }];
     const sum = (x) => d3.sum(x, (r) => +r.headcount || 0);
     return [{ active: sum(rs), subcontractors: sum(rs.filter((r) => r.staff_category === 'Subcontractor')) }];
   },
@@ -332,6 +364,7 @@ dash.calc('hr_moves', {
     const { org, site } = dash.params();
     return (period || []).map((w) => {
       const rs = rows.filter((r) => (!org || r.org === org) && (!site || r.site === site) && r.month >= w.from && r.month <= w.to);
+      if (!rs.length) return { window: w.window, label: w.label, new_hires: null, resignations: null, terminations: null };
       return { window: w.window, label: w.label, new_hires: d3.sum(rs, (r) => +r.hr_new_hires || 0), resignations: d3.sum(rs, (r) => +r.hr_resignations || 0), terminations: d3.sum(rs, (r) => +r.hr_terminations || 0) };
     });
   },
@@ -365,6 +398,12 @@ dash.calc('worker_grievances', {
     const asOf = Date.parse(sites[0].as_of + 'T00:00:00Z');
     const age = (r) => (asOf - Date.parse(r.recorded_on + 'T00:00:00Z')) / 864e5;
     const open = rs.filter((r) => r.status !== 'closed');
+    // An empty register is not a register of none: counting rows that are not
+    // there gives 0, which reads as "no worker grievances open".
+    if (!rs.length) return (period || []).map((w) => ({
+      window: w.window, label: w.label,
+      raised: null, not_closed: null, not_acknowledged_5d: null, open_over_30d: null,
+    }));
     return (period || []).map((w) => ({
       window: w.window, label: w.label,
       raised: rs.filter((r) => r.recorded_on.slice(0, 7) >= w.from && r.recorded_on.slice(0, 7) <= w.to).length,
@@ -582,11 +621,30 @@ dash.calc('cards', {
 dash.calc('tab_flags', {
   title: 'Red and amber cards by tab',
   description: 'How many KPI cards are red or amber in each tab, for the filters.',
-  inputs: ['cards'],
-  fn: (cards) => ['safety', 'health', 'environment', 'workforce', 'communities'].map((tab) => {
-    const hot = (cards || []).filter((c) => c.tab === tab && (c.tone === 'bad' || c.tone === 'watch'));
-    return { tab, flagged: hot.length, badge: !hot.length ? 'none' : hot.some((c) => c.tone === 'bad') ? 'bad' : 'watch' };
-  }),
+  inputs: ['cards', 'erp_site_month', 'erp_workforce', 'dd_env_monitoring', 'dd_grievances'],
+  fn: (cards, erpMonths, workforce, readings, grievances) => {
+    // Nothing measured is not the same as nothing wrong. Summing an empty
+    // dataset gives 0, and a card reading 0 fatalities looks like a clean
+    // record rather than an absent one -- so the tab is judged on whether its
+    // source has any rows at all, not on the figures that fall out of it.
+    const rows = {
+      safety: (erpMonths || []).length,
+      health: (erpMonths || []).length,
+      environment: (erpMonths || []).length + (readings || []).length,
+      workforce: (erpMonths || []).length + (workforce || []).length,
+      communities: (grievances || []).length,
+    };
+    return ['safety', 'health', 'environment', 'workforce', 'communities'].map((tab) => {
+      const hot = (cards || []).filter((c) => c.tab === tab && (c.tone === 'bad' || c.tone === 'watch'));
+      return {
+        tab,
+        flagged: hot.length,
+        badge: !rows[tab] ? 'empty'
+          : !hot.length ? 'none'
+          : hot.some((c) => c.tone === 'bad') ? 'bad' : 'watch',
+      };
+    });
+  },
 });
 
 /* ------------------------------------------------------------------ overview: board briefing */

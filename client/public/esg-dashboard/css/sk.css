@@ -482,3 +482,47 @@
 .sk-pillar-top { flex-wrap: wrap; row-gap: 6px; }
 .sk-pillar-name { min-width: 7ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sk-pillar-ic { width: 30px; height: 30px; border-radius: 8px; }
+
+/* --- Running inside the app -------------------------------------------- */
+/* The host page carries the title, so embedded the dashboard loses its dark
+   top band entirely: the filters stay, on a plain white strip, and nothing is
+   boxed twice. The class "in-app" is set on the document by the host page. */
+.sk-main, .sk-top-in { max-width: none; }
+.in-app .sk-top {
+  background: var(--sk-card);
+  color: var(--color-fg);
+  border-bottom: 1px solid var(--sk-line);
+}
+.in-app .sk-brand { display: none; }
+.in-app .sk-top-in { padding-top: 10px; padding-bottom: 10px; }
+.in-app .sk { padding-bottom: 16px; }
+.in-app .sk-tabs { margin-top: 12px; }
+.in-app .sk-when { margin-top: 10px; }
+
+/* Room to breathe once the column cap is gone: cards that fill the width
+   without turning into a row of slivers on a wide screen. */
+.sk-kpis { grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); }
+.sk-kpis-lg { grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); }
+
+/* The period buttons were drawn white for the dark band, which left them
+   invisible once the strip went white. Back to the app's Segmented look. */
+.in-app .sk-seg-btn {
+  color: #44474b;
+  border-color: var(--sk-ctrl);
+  background: var(--sk-card);
+}
+.in-app .sk-seg-btn:hover { color: var(--sk-navy); border-color: var(--sk-navy); }
+.in-app .sk-seg-btn.is-on { background: var(--sk-navy); border-color: var(--sk-navy); color: #fff; }
+.in-app .sk-reset { color: var(--color-fg-muted); border-color: var(--sk-ctrl); }
+.in-app .sk-fld { background: var(--sk-sand); border: 1px solid var(--sk-ctrl); }
+
+/* A long pillar name wraps onto a second line rather than being cut: the
+   fifth one is "External Grievances", which no sensible width fits on one. */
+.sk-pillar-name { white-space: normal; overflow: visible; overflow-wrap: anywhere; line-height: 1.25; }
+
+/* "No data" — a tab with nothing measured in it. Neutral, so it reads as an
+   absence rather than as a pass; and the flag count beside the tab name is
+   dropped, since a zero there would say "nothing wrong" just as loudly. */
+.sk-chip-empty { color: var(--sk-faint); background: var(--sk-sand-2); }
+.sk-badge.sk-t-empty { display: none; }
+.sk-pillar.sk-t-empty { --acc: var(--sk-ctrl); }

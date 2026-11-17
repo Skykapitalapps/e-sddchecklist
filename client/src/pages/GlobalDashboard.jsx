@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../api';
-import { Page, PageHeader, Card, Note, Btn, C, ICON } from '../components/ui';
+import { Btn, C, ICON } from '../components/ui';
 import ExternalGrievances from './grv/ExternalGrievances';
 
 // The dashboard itself is a self-contained static page (d3 + its own small
@@ -109,7 +109,13 @@ export default function GlobalDashboard({ user }) {
     } catch { /* keep the fallback height */ }
   }, []);
 
-  const onLoad = useCallback(() => { setLoaded(true); applyFeed(); measure(); }, [applyFeed, measure]);
+  const onLoad = useCallback(() => {
+    // Tells the dashboard it is running inside the app, so it drops its own
+    // title bar -- the page above already carries one -- and stops boxing
+    // itself inside a narrower column than the window.
+    try { frame.current?.contentDocument?.documentElement?.classList.add('in-app'); } catch { /* cosmetic only */ }
+    setLoaded(true); applyFeed(); measure();
+  }, [applyFeed, measure]);
 
   // A plain poll rather than a ResizeObserver: an observer created in the
   // frame's realm never fired here (not even its first callback) while the
@@ -130,40 +136,52 @@ export default function GlobalDashboard({ user }) {
   const live = feedState === 'live';
   const count = feed?.dd_grievances?.length || 0;
 
+  // Not <Page>: this screen is the dashboard, so it runs the full width of the
+  // window with one set of gutters instead of a card inside a centred column
+  // inside a page -- three frames around the same content.
+  const GUTTER = 'px-4 sm:px-6 lg:px-8';
+
   return (
-    <Page wide>
-      <PageHeader title="Global ESG Dashboard"
-        subtitle="Company-wide operational ESG across every organisation and site — safety, health, environment, workforce and communities">
-        <Btn icon={ICON.chart} onClick={reload}>Refresh</Btn>
-        <Btn tone="primary" icon={ICON.map} onClick={() => window.open(DASH_URL, '_blank', 'noopener')}>
-          Open full screen
-        </Btn>
-      </PageHeader>
+    <div className="min-h-screen" style={{ background: C.page }}>
+      <div className={`${GUTTER} pt-5 pb-3 flex flex-wrap items-center justify-between gap-3`}>
+        <div className="min-w-0">
+          <h1 className="font-bold text-[22px] leading-tight" style={{ color: C.navy }}>Hitech Global ESG Dashboard</h1>
+          <p className="text-[12px] font-medium mt-0.5" style={{ color: C.muted }}>
+            Company-wide operational ESG — safety, health, environment, workforce and grievances
+          </p>
+        </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          {/* Which figures are real, said in one line beside the title rather
+              than in a banner across the page. */}
+          {live && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold"
+              title={`${count} grievances from this tracker, as at ${feed.as_of}. `
+                + `Sites: ${feed.erp_sites?.length} Hitech yards`
+                + (feed.sites_complete === false
+                  ? ` (about ${Math.max(0, (feed.sites_estimated_total || 0) - (feed.erp_sites?.length || 0))} more were cut off the recording)`
+                  : '')
+                + '. Safety, Health, Environment and Workforce are empty until the ERP is connected.'}
+              style={{ background: '#ecfdf5', color: '#10b981', border: '1px solid #a7f3d0' }}>
+              <span className="w-1.5 h-1.5 rounded-full" style={{ background: '#10b981' }} />
+              Grievances live · ERP not connected
+            </span>
+          )}
+          {feedState === 'sample' && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold"
+              style={{ background: '#fee2e2', color: '#dc2626', border: '1px solid #fecaca' }}>
+              <span className="w-1.5 h-1.5 rounded-full" style={{ background: '#ef4444' }} />
+              Sample data — the register could not be read
+            </span>
+          )}
+          <Btn icon={ICON.chart} onClick={reload}>Refresh</Btn>
+          <Btn tone="primary" icon={ICON.map} onClick={() => window.open(DASH_URL, '_blank', 'noopener')}>
+            Open full screen
+          </Btn>
+        </div>
+      </div>
 
-      {/* Which figures are real and which are not, in the app rather than
-          inside the frame where scrolling could hide it. */}
-      {live ? (
-        <Note tone="amber" title="External Grievances is real — the ERP modules are not connected">
-          Reporting {count} grievance{count !== 1 ? 's' : ''} from this tracker, as at {feed.as_of}
-          {feed.dropped_without_date > 0 &&
-            `, leaving out ${feed.dropped_without_date} with no date of receipt`}.
-          The sites are Hitech's own {feed.erp_sites?.length} yards
-          {feed.sites_complete === false &&
-            ` (read off the screen recording, which cut off about ${Math.max(0, (feed.sites_estimated_total || 0) - (feed.erp_sites?.length || 0))} of them)`}.
-          Safety, Health, Environment and Workforce are empty on purpose: those figures come
-          from the ERP, and showing the dashboard's invented numbers under a real yard's name
-          would be worse than showing nothing.
-        </Note>
-      ) : (
-        <Note tone={feedState === 'loading' ? 'blue' : 'red'}
-          title={feedState === 'loading' ? 'Loading the real grievance figures…' : 'Sample data — not real figures'}>
-          {feedState === 'loading'
-            ? 'The dashboard opens once the grievance register has been read.'
-            : 'The grievance register could not be read, so every number below is the invented sample the dashboard ships with. Nothing here should be shown to a lender or quoted in a report.'}
-        </Note>
-      )}
-
-      <Card className="relative">
+      {/* Edge to edge, with a hairline above and below instead of a card. */}
+      <div className="relative" style={{ background: C.white, borderTop: `1px solid ${C.line}`, borderBottom: `1px solid ${C.line}` }}>
         {!loaded && (
           <div className="absolute inset-0 flex items-center justify-center text-[13px]"
             style={{ color: C.muted, background: C.white }}>
@@ -181,17 +199,17 @@ export default function GlobalDashboard({ user }) {
           className="w-full block"
           style={{ height, border: 0 }}
         />
+      </div>
 
-        {/* The Communities tab's content: the Grievance Tracker itself -- the
-            same header, KPI cards and Dashboard / All / Open / Closed tabs,
-            because it is literally the same component as the Grievances page
-            rather than a copy of it. */}
-        {tab === COMMUNITIES && (
-          <div className="px-4 pb-4" style={{ background: C.page }}>
-            <ExternalGrievances user={user} embedded />
-          </div>
-        )}
-      </Card>
-    </Page>
+      {/* The External Grievances tab's content: the Grievance Tracker itself --
+          the same header, KPI cards and Dashboard / All / Open / Closed tabs,
+          because it is literally the same component as the Grievances page
+          rather than a copy of it. */}
+      {tab === COMMUNITIES && (
+        <div className={`${GUTTER} pt-4 pb-8`}>
+          <ExternalGrievances user={user} embedded />
+        </div>
+      )}
+    </div>
   );
 }
