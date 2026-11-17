@@ -1,0 +1,679 @@
+/* Operational ESG KPIs from the catalogue: safety and health (ERP HSE, OHS), environment (ERP ESG rows, DD Tracker monitoring),
+   workforce (ERP HR) and communities (DD Tracker grievances). Filters: dash.params().org, .site (empty = all), .period. */
+
+dash.calc('period', {
+  title: 'Reporting window',
+  description: 'The months covered by the chosen period, and the window they are compared with. The latest month is the last month in the ERP monthly report.',
+  inputs: ['erp_site_month'],
+  fn: (erpMonths) => {
+    const period = dash.params().period || 'ytd';
+    const latest = d3.max(erpMonths, (r) => r.month);
+    if (!latest) return [];
+    const [y, m] = latest.split('-').map(Number);
+    const ym = (yy, mm) => new Date(Date.UTC(yy, mm - 1, 1)).toISOString().slice(0, 7);
+    const mon = (s) => d3.utcFormat('%b')(new Date(s + '-01T00:00:00Z'));
+    const label = (a, b) => (a === b ? `${mon(a)} ${a.slice(0, 4)}`
+      : a.slice(0, 4) === b.slice(0, 4) ? `${mon(a)}–${mon(b)} ${b.slice(0, 4)}` : `${mon(a)} ${a.slice(0, 4)}–${mon(b)} ${b.slice(0, 4)}`);
+    let cur, prev;
+    if (period === 'month') { cur = [latest, latest]; prev = [ym(y, m - 1), ym(y, m - 1)]; }
+    else if (period === 'quarter') { const e = m - (m % 3); cur = [ym(y, e - 2), ym(y, e)]; prev = [ym(y, e - 5), ym(y, e - 3)]; }
+    else if (period === 'r12') { cur = [ym(y, m - 11), latest]; prev = [ym(y, m - 23), ym(y, m - 12)]; }
+    else { cur = [ym(y, 1), latest]; prev = [ym(y - 1, 1), ym(y - 1, m)]; }
+    return [
+      { window: 'current', from: cur[0], to: cur[1], label: label(cur[0], cur[1]) },
+      { window: 'previous', from: prev[0], to: prev[1], label: label(prev[0], prev[1]) },
+    ];
+  },
+});
+
+dash.calc('scope', {
+  title: 'Snapshot date',
+  description: 'The as-of date of open items, workforce and open grievances.',
+  inputs: ['erp_sites'],
+  fn: (sites) => [{ as_of: sites.length ? sites[0].as_of : null }],
+});
+
+/* ------------------------------------------------------------------ safety (ERP HSE) */
+dash.calc('safety', {
+  title: 'Safety: period KPIs',
+  description: 'KPIs 1–5, 11–13, 25, 26 and 31 for the period and the comparison window. LTIFR = LTI × 1,000,000 ÷ manhours; TRIR = TRI × 200,000 ÷ manhours.',
+  inputs: ['erp_site_month', 'period'],
+  fn: (rows, period) => {
+    const { org, site } = dash.params();
+    return (period || []).map((w) => {
+      const rs = rows.filter((r) => (!org || r.org === org) && (!site || r.site === site) && r.month >= w.from && r.month <= w.to);
+      const sum = (f) => d3.sum(rs, (r) => +r[f] || 0);
+      const mh = sum('manhours');
+      return {
+        window: w.window, label: w.label, manhours: mh, lti: sum('lti'), tri: sum('tri'),
+        ltifr: mh ? Math.round((sum('lti') * 1e6 / mh) * 100) / 100 : null, trir: mh ? Math.round((sum('tri') * 2e5 / mh) * 100) / 100 : null,
+        fatalities: sum('fatalities'), near_misses: sum('near_misses'), hpi: sum('hpi'),
+        trainings: sum('trainings'), persons_trained: sum('persons_trained'), inspections: sum('inspections'),
+      };
+    });
+  },
+});
+
+dash.calc('safety_months', {
+  title: 'Safety: by month',
+  description: 'Safety KPIs for each of the 12 months to the end of the period. LTIFR and TRIR are the rates of each month.',
+  inputs: ['erp_site_month', 'period'],
+  fn: (rows, period) => {
+    const cur = (period || []).find((w) => w.window === 'current');
+    if (!cur) return [];
+    const { org, site } = dash.params();
+    const [y, m] = cur.to.split('-').map(Number);
+    return d3.range(11, -1, -1).map((k) => {
+      const mo = new Date(Date.UTC(y, m - 1 - k, 1)).toISOString().slice(0, 7);
+      const rs = rows.filter((r) => r.month === mo && (!org || r.org === org) && (!site || r.site === site));
+      const sum = (f) => d3.sum(rs, (r) => +r[f] || 0);
+      const mh = sum('manhours');
+      return {
+        month: mo, manhours: mh, lti: sum('lti'), tri: sum('tri'),
+        ltifr: mh ? Math.round((sum('lti') * 1e6 / mh) * 100) / 100 : null, trir: mh ? Math.round((sum('tri') * 2e5 / mh) * 100) / 100 : null,
+        fatalities: sum('fatalities'), near_misses: sum('near_misses'), hpi: sum('hpi'),
+        trainings: sum('trainings'), persons_trained: sum('persons_trained'), inspections: sum('inspections'),
+      };
+    });
+  },
+});
+
+dash.calc('safety_now', {
+  title: 'Safety: open items now',
+  description: 'KPIs 10, 17, 18, 20 and 21 on the as-of date. Days since last LTI count from the most recent LTI in the filters (or the site start where none is recorded).',
+  inputs: ['erp_sites'],
+  fn: (sites) => {
+    const { org, site } = dash.params();
+    const rs = sites.filter((s) => (!org || s.org === org) && (!site || s.site === site));
+    if (!rs.length) return [];
+    const day = (d) => Date.parse(d + 'T00:00:00Z');
+    return [{
+      days_since_lti: d3.min(rs, (s) => Math.round((day(s.as_of) - day(s.last_lti_date || s.site_start)) / 864e5)),
+      open_high_risk: d3.sum(rs, (s) => +s.open_high_risk || 0), grade_a_to_notify: d3.sum(rs, (s) => +s.grade_a_to_notify || 0),
+      ca_open: d3.sum(rs, (s) => +s.ca_open || 0), ca_overdue: d3.sum(rs, (s) => +s.ca_overdue || 0),
+    }];
+  },
+});
+
+dash.calc('safety_sites', {
+  title: 'Safety: by site',
+  description: 'For each site of the organisation chosen (all sites if none): LTIFR in the period, days since last LTI, and open items on the as-of date.',
+  inputs: ['erp_site_month', 'erp_sites', 'period'],
+  fn: (rows, sites, period) => {
+    const cur = (period || []).find((w) => w.window === 'current');
+    if (!cur) return [];
+    const { org } = dash.params();
+    const day = (d) => Date.parse(d + 'T00:00:00Z');
+    return sites.filter((s) => !org || s.org === org).map((s) => {
+      const rs = rows.filter((r) => r.site === s.site && r.month >= cur.from && r.month <= cur.to);
+      const mh = d3.sum(rs, (r) => +r.manhours || 0), lti = d3.sum(rs, (r) => +r.lti || 0);
+      return {
+        site: s.site, site_name: s.site_name, site_type: s.site_type, ltifr: mh ? Math.round((lti * 1e6 / mh) * 100) / 100 : null,
+        days_since_lti: Math.round((day(s.as_of) - day(s.last_lti_date || s.site_start)) / 864e5),
+        open_high_risk: +s.open_high_risk || 0, grade_a_to_notify: +s.grade_a_to_notify || 0, ca_overdue: +s.ca_overdue || 0, ca_open: +s.ca_open || 0,
+      };
+    });
+  },
+});
+
+/* ------------------------------------------------------------------ health (ERP OHS) */
+dash.calc('health', {
+  title: 'Health: period KPIs',
+  description: 'KPIs 41–45, 47 and 48 from approved monthly medical reports for the period and the comparison window; KPI 52 (ambulance items not OK) for the last month of each window.',
+  inputs: ['erp_site_month', 'period'],
+  fn: (rows, period) => {
+    const { org, site } = dash.params();
+    const scoped = rows.filter((r) => (!org || r.org === org) && (!site || r.site === site));
+    return (period || []).map((w) => {
+      const rs = scoped.filter((r) => r.month >= w.from && r.month <= w.to && r.ohs_status === 'approved');
+      const sum = (f) => d3.sum(rs, (r) => +r[f] || 0);
+      return {
+        window: w.window, label: w.label, consultations: sum('ohs_consultations'), referrals: sum('ohs_referrals'),
+        recorded_injuries: sum('ohs_minor_injuries') + sum('ohs_major_injuries') + sum('ohs_fatalities'),
+        fatalities: sum('ohs_fatalities'), major_injuries: sum('ohs_major_injuries'), lost_working_days: sum('ohs_lost_working_days'),
+        occupational_diseases: sum('ohs_occupational_diseases'),
+        ambulance_items_nok: d3.sum(scoped.filter((r) => r.month === w.to && r.ohs_status !== 'missing'), (r) => +r.ohs_ambulance_items_nok || 0),
+      };
+    });
+  },
+});
+
+dash.calc('health_months', {
+  title: 'Health: by month',
+  description: 'Clinic KPIs from approved medical reports for each of the 12 months to the end of the period.',
+  inputs: ['erp_site_month', 'period'],
+  fn: (rows, period) => {
+    const cur = (period || []).find((w) => w.window === 'current');
+    if (!cur) return [];
+    const { org, site } = dash.params();
+    const [y, m] = cur.to.split('-').map(Number);
+    return d3.range(11, -1, -1).map((k) => {
+      const mo = new Date(Date.UTC(y, m - 1 - k, 1)).toISOString().slice(0, 7);
+      const rs = rows.filter((r) => r.month === mo && r.ohs_status === 'approved' && (!org || r.org === org) && (!site || r.site === site));
+      const sum = (f) => d3.sum(rs, (r) => +r[f] || 0);
+      return {
+        month: mo, consultations: sum('ohs_consultations'), referrals: sum('ohs_referrals'),
+        recorded_injuries: sum('ohs_minor_injuries') + sum('ohs_major_injuries') + sum('ohs_fatalities'), major_injuries: sum('ohs_major_injuries'),
+      };
+    });
+  },
+});
+
+dash.calc('health_sites', {
+  title: 'Health: by site',
+  description: 'For each site of the organisation chosen: lost working days and suspected occupational diseases in the period (approved reports), and ambulance items not OK in its last month.',
+  inputs: ['erp_site_month', 'erp_sites', 'period'],
+  fn: (rows, sites, period) => {
+    const cur = (period || []).find((w) => w.window === 'current');
+    if (!cur) return [];
+    const { org } = dash.params();
+    return sites.filter((s) => !org || s.org === org).map((s) => {
+      const rs = rows.filter((r) => r.site === s.site && r.month >= cur.from && r.month <= cur.to && r.ohs_status === 'approved');
+      const last = rows.find((r) => r.site === s.site && r.month === cur.to && r.ohs_status !== 'missing');
+      return {
+        site: s.site, site_name: s.site_name, site_type: s.site_type,
+        lost_working_days: d3.sum(rs, (r) => +r.ohs_lost_working_days || 0), occupational_diseases: d3.sum(rs, (r) => +r.ohs_occupational_diseases || 0),
+        ambulance_items_nok: last ? +last.ohs_ambulance_items_nok || 0 : 0,
+      };
+    });
+  },
+});
+
+/* ------------------------------------------------------------------ environment (ERP ESG rows, DD Tracker monitoring) */
+dash.calc('environment', {
+  title: 'Environment: period KPIs',
+  description: 'Carbon footprint (KPIs 35 and 36: diesel × diesel factor, grid kWh × grid factor) and the ESG rows of the weekly HSE reports (KPI 37) for the period and the comparison window. Noise and dust are averaged.',
+  inputs: ['erp_site_month', 'period', 'targets_factors'],
+  fn: (rows, period, refs) => {
+    const { org, site } = dash.params();
+    const factor = (k) => +((refs.find((r) => r.key === k) || {}).value || 0);
+    return (period || []).map((w) => {
+      const rs = rows.filter((r) => (!org || r.org === org) && (!site || r.site === site) && r.month >= w.from && r.month <= w.to);
+      const sum = (f) => d3.sum(rs, (r) => +r[f] || 0);
+      const avg = (f) => (rs.length ? Math.round(d3.mean(rs, (r) => +r[f]) * 10) / 10 : null);
+      return {
+        window: w.window, label: w.label,
+        scope1: Math.round(sum('diesel_l') * factor('diesel_factor')), scope2: Math.round(sum('electricity_kwh') * factor('grid_factor')),
+        diesel_l: sum('diesel_l'), electricity_kwh: sum('electricity_kwh'), water_m3: Math.round(sum('water_l') / 1000),
+        haz_waste_kg: sum('haz_waste_kg'), nonhaz_waste_kg: sum('nonhaz_waste_kg'), effluent_m3: sum('effluent_m3'),
+        vegetation_m2: sum('vegetation_m2'), noise_db: avg('noise_db'), dust_pm: avg('dust_pm'),
+      };
+    });
+  },
+});
+
+dash.calc('environment_months', {
+  title: 'Environment: by month',
+  description: 'Scope 1 and 2 emissions and the main ESG rows for each of the 12 months to the end of the period.',
+  inputs: ['erp_site_month', 'period', 'targets_factors'],
+  fn: (rows, period, refs) => {
+    const cur = (period || []).find((w) => w.window === 'current');
+    if (!cur) return [];
+    const { org, site } = dash.params();
+    const factor = (k) => +((refs.find((r) => r.key === k) || {}).value || 0);
+    const [y, m] = cur.to.split('-').map(Number);
+    return d3.range(11, -1, -1).map((k) => {
+      const mo = new Date(Date.UTC(y, m - 1 - k, 1)).toISOString().slice(0, 7);
+      const rs = rows.filter((r) => r.month === mo && (!org || r.org === org) && (!site || r.site === site));
+      const sum = (f) => d3.sum(rs, (r) => +r[f] || 0);
+      return {
+        month: mo, scope1: Math.round(sum('diesel_l') * factor('diesel_factor') * 10) / 10, scope2: Math.round(sum('electricity_kwh') * factor('grid_factor') * 10) / 10,
+        diesel_l: sum('diesel_l'), electricity_kwh: sum('electricity_kwh'), water_m3: Math.round(sum('water_l') / 1000),
+        haz_waste_kg: sum('haz_waste_kg'), nonhaz_waste_kg: sum('nonhaz_waste_kg'),
+      };
+    });
+  },
+});
+
+dash.calc('environment_sites', {
+  title: 'Environment: ESG rows by site (KPI 37)',
+  description: 'Every ESG row of the weekly HSE reports for each site of the organisation chosen, in the period: quantities added up, noise and dust averaged; carbon from the catalogue factors.',
+  inputs: ['erp_site_month', 'erp_sites', 'period', 'targets_factors'],
+  fn: (rows, sites, period, refs) => {
+    const cur = (period || []).find((w) => w.window === 'current');
+    if (!cur) return [];
+    const { org } = dash.params();
+    const factor = (k) => +((refs.find((r) => r.key === k) || {}).value || 0);
+    return sites.filter((s) => !org || s.org === org).map((s) => {
+      const rs = rows.filter((r) => r.site === s.site && r.month >= cur.from && r.month <= cur.to);
+      const sum = (f) => d3.sum(rs, (r) => +r[f] || 0);
+      const avg = (f) => (rs.length ? Math.round(d3.mean(rs, (r) => +r[f]) * 10) / 10 : null);
+      return {
+        site: s.site, site_name: s.site_name, site_type: s.site_type,
+        scope1: Math.round(sum('diesel_l') * factor('diesel_factor')), scope2: Math.round(sum('electricity_kwh') * factor('grid_factor')),
+        diesel_l: sum('diesel_l'), electricity_kwh: sum('electricity_kwh'), water_m3: Math.round(sum('water_l') / 1000),
+        haz_waste_kg: sum('haz_waste_kg'), nonhaz_waste_kg: sum('nonhaz_waste_kg'), effluent_m3: sum('effluent_m3'),
+        vegetation_m2: sum('vegetation_m2'), noise_db: avg('noise_db'), dust_pm: avg('dust_pm'),
+      };
+    }).filter((r) => r.diesel_l || r.electricity_kwh || r.water_m3);
+  },
+});
+
+dash.calc('monitoring', {
+  title: 'Environment: monitoring campaigns (KPI 123)',
+  description: 'Readings outside their limit values in each monitoring campaign up to the end of the period, for the filters. The last campaign is marked latest, the one before it before.',
+  inputs: ['dd_env_monitoring', 'period'],
+  fn: (readings, period) => {
+    const cur = (period || []).find((w) => w.window === 'current');
+    if (!cur) return [];
+    const { org, site } = dash.params();
+    const end = new Date(Date.UTC(+cur.to.slice(0, 4), +cur.to.slice(5, 7), 0)).toISOString().slice(0, 10);
+    const rs = readings.filter((r) => (!org || r.org === org) && (!site || r.site === site) && r.campaign_date <= end);
+    const outside = (r) => (r.limit_max !== null && +r.value > +r.limit_max) || (r.limit_min !== null && +r.value < +r.limit_min);
+    const camps = d3.groups(rs, (r) => r.campaign_date).sort((a, b) => d3.ascending(a[0], b[0]));
+    return camps.map(([date, g], i) => ({
+      campaign_date: date, readings: g.length, exceedances: g.filter(outside).length,
+      latest: i === camps.length - 1 ? 'yes' : i === camps.length - 2 ? 'before' : 'no',
+    }));
+  },
+});
+
+dash.calc('monitoring_exceedances', {
+  title: 'Environment: readings outside limits, latest campaign',
+  description: 'Each reading of the latest campaign up to the end of the period that is outside its limit value.',
+  inputs: ['dd_env_monitoring', 'period'],
+  fn: (readings, period) => {
+    const cur = (period || []).find((w) => w.window === 'current');
+    if (!cur) return [];
+    const { org, site } = dash.params();
+    const end = new Date(Date.UTC(+cur.to.slice(0, 4), +cur.to.slice(5, 7), 0)).toISOString().slice(0, 10);
+    const rs = readings.filter((r) => (!org || r.org === org) && (!site || r.site === site) && r.campaign_date <= end);
+    const latest = d3.max(rs, (r) => r.campaign_date);
+    const outside = (r) => (r.limit_max !== null && +r.value > +r.limit_max) || (r.limit_min !== null && +r.value < +r.limit_min);
+    return rs.filter((r) => r.campaign_date === latest && outside(r)).map((r) => ({
+      key: r.station + ' · ' + r.parameter, parameter: r.parameter, station: r.station, value: +r.value,
+      limit: r.limit_min !== null ? `${r.limit_min}–${r.limit_max} ${r.unit}` : `≤ ${r.limit_max} ${r.unit}`, unit: r.unit,
+    }));
+  },
+});
+
+/* ------------------------------------------------------------------ workforce (ERP HR) */
+dash.calc('workforce', {
+  title: 'Workforce now',
+  description: 'Active employees on the as-of date (KPI 55) and subcontractor workers among them (KPI 57).',
+  inputs: ['erp_workforce'],
+  fn: (people) => {
+    const { org, site } = dash.params();
+    const rs = people.filter((r) => (!org || r.org === org) && (!site || r.site === site));
+    const sum = (x) => d3.sum(x, (r) => +r.headcount || 0);
+    return [{ active: sum(rs), subcontractors: sum(rs.filter((r) => r.staff_category === 'Subcontractor')) }];
+  },
+});
+
+dash.calc('workforce_by', {
+  title: 'Headcount by site, department and division (KPI 59)',
+  description: 'Active employees on the as-of date by site (all sites of the organisation chosen), by department and by division (site type), split into own staff and subcontractors.',
+  inputs: ['erp_workforce', 'erp_sites'],
+  fn: (people, sites) => {
+    const { org, site } = dash.params();
+    const sum = (x) => d3.sum(x, (r) => +r.headcount || 0);
+    const split = (x) => ({ own_staff: sum(x.filter((r) => r.staff_category !== 'Subcontractor')), subcontractors: sum(x.filter((r) => r.staff_category === 'Subcontractor')), total: sum(x) });
+    const inOrg = people.filter((r) => !org || r.org === org);
+    const inScope = inOrg.filter((r) => !site || r.site === site);
+    const out = [];
+    sites.filter((s) => !org || s.org === org).forEach((s) => out.push({ dim: 'site', key: s.site, label: s.site_name, site_type: s.site_type, ...split(inOrg.filter((r) => r.site === s.site)) }));
+    d3.groups(inScope, (r) => r.department).forEach(([d, g]) => out.push({ dim: 'department', key: d, label: d, ...split(g) }));
+    d3.groups(inScope, (r) => r.site_type).forEach(([d, g]) => out.push({ dim: 'division', key: d, label: d, ...split(g) }));
+    return out;
+  },
+});
+
+dash.calc('hr_moves', {
+  title: 'Workforce movements: period KPIs',
+  description: 'New hires (KPI 61), resignations (62) and terminations (63) with an effective date in the period and the comparison window.',
+  inputs: ['erp_site_month', 'period'],
+  fn: (rows, period) => {
+    const { org, site } = dash.params();
+    return (period || []).map((w) => {
+      const rs = rows.filter((r) => (!org || r.org === org) && (!site || r.site === site) && r.month >= w.from && r.month <= w.to);
+      return { window: w.window, label: w.label, new_hires: d3.sum(rs, (r) => +r.hr_new_hires || 0), resignations: d3.sum(rs, (r) => +r.hr_resignations || 0), terminations: d3.sum(rs, (r) => +r.hr_terminations || 0) };
+    });
+  },
+});
+
+dash.calc('hr_moves_months', {
+  title: 'Workforce movements: by month',
+  description: 'New hires, resignations and terminations in each of the 12 months to the end of the period.',
+  inputs: ['erp_site_month', 'period'],
+  fn: (rows, period) => {
+    const cur = (period || []).find((w) => w.window === 'current');
+    if (!cur) return [];
+    const { org, site } = dash.params();
+    const [y, m] = cur.to.split('-').map(Number);
+    return d3.range(11, -1, -1).map((k) => {
+      const mo = new Date(Date.UTC(y, m - 1 - k, 1)).toISOString().slice(0, 7);
+      const rs = rows.filter((r) => r.month === mo && (!org || r.org === org) && (!site || r.site === site));
+      return { month: mo, new_hires: d3.sum(rs, (r) => +r.hr_new_hires || 0), resignations: d3.sum(rs, (r) => +r.hr_resignations || 0), terminations: d3.sum(rs, (r) => +r.hr_terminations || 0) };
+    });
+  },
+});
+
+dash.calc('worker_grievances', {
+  title: 'Worker grievances: KPIs 70–73',
+  description: 'Grievances raised in the period and the comparison window (70); on the as-of date, not closed (71), still unacknowledged after 5 days (72) and open for over 30 days (73).',
+  inputs: ['erp_worker_grievances', 'erp_sites', 'period'],
+  fn: (grievances, sites, period) => {
+    if (!sites.length) return [];
+    const { org, site } = dash.params();
+    const rs = grievances.filter((r) => (!org || r.org === org) && (!site || r.site === site));
+    const asOf = Date.parse(sites[0].as_of + 'T00:00:00Z');
+    const age = (r) => (asOf - Date.parse(r.recorded_on + 'T00:00:00Z')) / 864e5;
+    const open = rs.filter((r) => r.status !== 'closed');
+    return (period || []).map((w) => ({
+      window: w.window, label: w.label,
+      raised: rs.filter((r) => r.recorded_on.slice(0, 7) >= w.from && r.recorded_on.slice(0, 7) <= w.to).length,
+      not_closed: open.length, not_acknowledged_5d: open.filter((r) => r.status === 'open' && age(r) > 5).length, open_over_30d: open.filter((r) => age(r) > 30).length,
+    }));
+  },
+});
+
+dash.calc('worker_grievance_months', {
+  title: 'Worker grievances: by month',
+  description: 'Worker grievances raised in each of the 12 months to the end of the period.',
+  inputs: ['erp_worker_grievances', 'period'],
+  fn: (grievances, period) => {
+    const cur = (period || []).find((w) => w.window === 'current');
+    if (!cur) return [];
+    const { org, site } = dash.params();
+    const rs = grievances.filter((r) => (!org || r.org === org) && (!site || r.site === site));
+    const [y, m] = cur.to.split('-').map(Number);
+    return d3.range(11, -1, -1).map((k) => {
+      const mo = new Date(Date.UTC(y, m - 1 - k, 1)).toISOString().slice(0, 7);
+      return { month: mo, raised: rs.filter((r) => r.recorded_on.slice(0, 7) === mo).length };
+    });
+  },
+});
+
+dash.calc('worker_grievance_sites', {
+  title: 'Worker grievances: by site',
+  description: 'For each site of the organisation chosen: grievances raised in the period, and not closed on the as-of date.',
+  inputs: ['erp_worker_grievances', 'erp_sites', 'period'],
+  fn: (grievances, sites, period) => {
+    const cur = (period || []).find((w) => w.window === 'current');
+    if (!cur) return [];
+    const { org } = dash.params();
+    return sites.filter((s) => !org || s.org === org).map((s) => {
+      const rs = grievances.filter((r) => r.site === s.site);
+      const open = rs.filter((r) => r.status !== 'closed');
+      const age = (r) => (Date.parse(s.as_of + 'T00:00:00Z') - Date.parse(r.recorded_on + 'T00:00:00Z')) / 864e5;
+      return { site: s.site, site_name: s.site_name, site_type: s.site_type,
+        raised: rs.filter((r) => r.recorded_on.slice(0, 7) >= cur.from && r.recorded_on.slice(0, 7) <= cur.to).length,
+        not_closed: open.length, not_ack_5d: open.filter((r) => r.status === 'open' && age(r) > 5).length, open_30d: open.filter((r) => age(r) > 30).length };
+    });
+  },
+});
+
+/* ------------------------------------------------------------------ communities (DD Tracker grievances) */
+dash.calc('community', {
+  title: 'Community grievances: period KPIs',
+  description: 'Grievances received (KPI 101) and closed (103) by date of receipt, and the closure rate (104: closed ÷ received; catalogue target 80%), for the period and the comparison window.',
+  inputs: ['dd_grievances', 'period'],
+  fn: (grievances, period) => {
+    const { org, site } = dash.params();
+    const rs = grievances.filter((r) => (!org || r.org === org) && (!site || r.site === site));
+    return (period || []).map((w) => {
+      const got = rs.filter((r) => r.received_on.slice(0, 7) >= w.from && r.received_on.slice(0, 7) <= w.to);
+      const closed = got.filter((r) => r.status === 'closed').length;
+      return { window: w.window, label: w.label, received: got.length, closed, closure_rate: got.length ? Math.round((closed / got.length) * 1000) / 10 : null };
+    });
+  },
+});
+
+dash.calc('community_now', {
+  title: 'Community grievances now',
+  description: 'On the as-of date: open (KPI 102), overdue (105: open past the deadline) and escalated (107: open at level 3 or above, L3–L5).',
+  inputs: ['dd_grievances', 'erp_sites'],
+  fn: (grievances, sites) => {
+    const { org, site } = dash.params();
+    const asOf = sites.length ? sites[0].as_of : '';
+    const open = grievances.filter((r) => (!org || r.org === org) && (!site || r.site === site) && r.status === 'open');
+    return [{ open: open.length, overdue: open.filter((r) => r.deadline < asOf).length, escalated: open.filter((r) => +r.escalation_level >= 3).length }];
+  },
+});
+
+dash.calc('community_months', {
+  title: 'Community grievances: monthly trend',
+  description: 'Grievances received in each of the 12 months to the end of the period, and how many of them are now closed.',
+  inputs: ['dd_grievances', 'period'],
+  fn: (grievances, period) => {
+    const cur = (period || []).find((w) => w.window === 'current');
+    if (!cur) return [];
+    const { org, site } = dash.params();
+    const rs = grievances.filter((r) => (!org || r.org === org) && (!site || r.site === site));
+    const [y, m] = cur.to.split('-').map(Number);
+    return d3.range(11, -1, -1).map((k) => {
+      const mo = new Date(Date.UTC(y, m - 1 - k, 1)).toISOString().slice(0, 7);
+      const got = rs.filter((r) => r.received_on.slice(0, 7) === mo);
+      return { month: mo, received: got.length, closed: got.filter((r) => r.status === 'closed').length };
+    });
+  },
+});
+
+dash.calc('community_nature', {
+  title: 'Community grievances by nature (KPI 110)',
+  description: 'Grievances received in the period, by nature, largest first, with their share of the total.',
+  inputs: ['dd_grievances', 'period'],
+  fn: (grievances, period) => {
+    const cur = (period || []).find((w) => w.window === 'current');
+    if (!cur) return [];
+    const { org, site } = dash.params();
+    const rs = grievances.filter((r) => (!org || r.org === org) && (!site || r.site === site) && r.received_on.slice(0, 7) >= cur.from && r.received_on.slice(0, 7) <= cur.to);
+    return d3.groups(rs, (r) => r.nature).map(([nature, g]) => ({ nature, received: g.length, share_pct: Math.round((g.length / rs.length) * 1000) / 10 }))
+      .sort((a, b) => b.received - a.received);
+  },
+});
+
+dash.calc('community_sites', {
+  title: 'Community grievances: by site',
+  description: 'For each site of the organisation chosen: grievances received in the period, and open, overdue and escalated on the as-of date.',
+  inputs: ['dd_grievances', 'erp_sites', 'period'],
+  fn: (grievances, sites, period) => {
+    const cur = (period || []).find((w) => w.window === 'current');
+    if (!cur) return [];
+    const { org } = dash.params();
+    const asOf = sites.length ? sites[0].as_of : '';
+    return sites.filter((s) => !org || s.org === org).map((s) => {
+      const rs = grievances.filter((r) => r.site === s.site);
+      const open = rs.filter((r) => r.status === 'open');
+      return { site: s.site, site_name: s.site_name, site_type: s.site_type,
+        received: rs.filter((r) => r.received_on.slice(0, 7) >= cur.from && r.received_on.slice(0, 7) <= cur.to).length,
+        open: open.length, overdue: open.filter((r) => r.deadline < asOf).length, escalated: open.filter((r) => +r.escalation_level >= 3).length };
+    });
+  },
+});
+
+dash.calc('community_priority', {
+  title: 'Priority action: community grievances',
+  description: 'Open grievances escalated to level 3 or above, or past their deadline: highest escalation first, then the oldest deadline. The 15 most urgent.',
+  inputs: ['dd_grievances', 'erp_sites'],
+  fn: (grievances, sites) => {
+    const { org, site } = dash.params();
+    const asOf = sites.length ? sites[0].as_of : '';
+    const levels = { 1: 'L1 · Site team', 2: 'L2 · Project management', 3: 'L3 · Senior management', 4: 'L4 · External mediator', 5: 'L5 · Court' };
+    const siteName = (c) => (sites.find((s) => s.site === c) || {}).site_name || c;
+    const day = (d) => Date.parse(d + 'T00:00:00Z');
+    return grievances
+      .filter((r) => (!org || r.org === org) && (!site || r.site === site) && r.status === 'open' && (+r.escalation_level >= 3 || r.deadline < asOf))
+      .map((r) => ({ id: r.id, nature: r.nature, site_name: siteName(r.site), risk: r.risk, level: +r.escalation_level,
+        escalation: levels[+r.escalation_level] || 'L' + r.escalation_level, deadline: r.deadline, overdue: r.deadline < asOf ? 'yes' : 'no',
+        days_open: Math.round((day(asOf) - day(r.received_on)) / 864e5) }))
+      .sort((a, b) => b.level - a.level || d3.ascending(a.deadline, b.deadline))
+      .slice(0, 15);
+  },
+});
+
+/* ------------------------------------------------------------------ KPI cards */
+dash.calc('cards', {
+  title: 'KPI cards',
+  description: 'Each card’s value for the filters, its change on the comparison window, and its colour: red or amber only when the KPI itself calls for it (a fatality, an open risk or overdue item above zero, readings outside limits, or the 80% closure target in the catalogue).',
+  inputs: ['safety', 'safety_now', 'health', 'environment', 'monitoring', 'workforce', 'hr_moves', 'worker_grievances', 'community', 'community_now', 'targets_factors'],
+  fn: (safety, safetyNow, health, environment, monitoring, workforce, hrMoves, workerGrievances, community, communityNow, refs) => {
+    const cur = (rows) => (rows || []).find((r) => r.window === 'current') || {};
+    const prev = (rows) => (rows || []).find((r) => r.window === 'previous') || {};
+    const one = (rows) => (rows || [])[0] || {};
+    const latest = (monitoring || []).find((r) => r.latest === 'yes') || {};
+    const before = (monitoring || []).find((r) => r.latest === 'before') || {};
+    const target = +((refs.find((r) => r.key === 'grievance_closure_rate') || {}).value ?? NaN);
+    // [card, tab, value, previous, better (lower | higher), colour rule (red | amber | target), change in points]
+    const P = (rows, f, better, rule) => [cur(rows)[f], prev(rows)[f], better, rule];
+    const N = (rows, f, rule) => [one(rows)[f], undefined, null, rule];
+    const CARDS = {
+      manhours: ['safety', ...P(safety, 'manhours', null)], lti: ['safety', ...P(safety, 'lti', 'lower')], tri: ['safety', ...P(safety, 'tri', 'lower')],
+      ltifr: ['safety', ...P(safety, 'ltifr', 'lower')], trir: ['safety', ...P(safety, 'trir', 'lower')], days_since_lti: ['safety', ...N(safetyNow, 'days_since_lti')],
+      fatalities: ['safety', ...P(safety, 'fatalities', 'lower', 'red')], near_misses: ['safety', ...P(safety, 'near_misses', null)], hpi: ['safety', ...P(safety, 'hpi', 'lower')],
+      open_high_risk: ['safety', ...N(safetyNow, 'open_high_risk', 'red')], grade_a: ['safety', ...N(safetyNow, 'grade_a_to_notify', 'red')],
+      ca_open: ['safety', ...N(safetyNow, 'ca_open')], ca_overdue: ['safety', ...N(safetyNow, 'ca_overdue', 'red')],
+      trainings: ['safety', ...P(safety, 'trainings', 'higher')], persons_trained: ['safety', ...P(safety, 'persons_trained', 'higher')], inspections: ['safety', ...P(safety, 'inspections', 'higher')],
+      consultations: ['health', ...P(health, 'consultations', null)], referrals: ['health', ...P(health, 'referrals', 'lower')],
+      recorded_injuries: ['health', ...P(health, 'recorded_injuries', 'lower')], clinic_fatalities: ['health', ...P(health, 'fatalities', 'lower', 'red')],
+      major_injuries: ['health', ...P(health, 'major_injuries', 'lower')], lost_working_days: ['health', ...P(health, 'lost_working_days', 'lower')],
+      occupational_diseases: ['health', ...P(health, 'occupational_diseases', 'lower', 'amber')], ambulance: ['health', ...P(health, 'ambulance_items_nok', 'lower', 'amber')],
+      scope1: ['environment', ...P(environment, 'scope1', 'lower')], scope2: ['environment', ...P(environment, 'scope2', 'lower')],
+      exceedances: ['environment', latest.exceedances, before.exceedances, 'lower', 'red'],
+      diesel: ['environment', ...P(environment, 'diesel_l', 'lower')], electricity: ['environment', ...P(environment, 'electricity_kwh', 'lower')],
+      water: ['environment', ...P(environment, 'water_m3', 'lower')], haz_waste: ['environment', ...P(environment, 'haz_waste_kg', 'lower')],
+      nonhaz_waste: ['environment', ...P(environment, 'nonhaz_waste_kg', 'lower')], effluent: ['environment', ...P(environment, 'effluent_m3', 'lower')],
+      vegetation: ['environment', ...P(environment, 'vegetation_m2', 'lower')], noise: ['environment', ...P(environment, 'noise_db', 'lower')],
+      dust: ['environment', ...P(environment, 'dust_pm', 'lower')],
+      active: ['workforce', ...N(workforce, 'active')], subcontractors: ['workforce', ...N(workforce, 'subcontractors')],
+      new_hires: ['workforce', ...P(hrMoves, 'new_hires', null)], resignations: ['workforce', ...P(hrMoves, 'resignations', 'lower')],
+      terminations: ['workforce', ...P(hrMoves, 'terminations', 'lower')], wg_raised: ['workforce', ...P(workerGrievances, 'raised', 'lower')],
+      wg_open: ['workforce', cur(workerGrievances).not_closed, undefined, null], wg_not_ack: ['workforce', cur(workerGrievances).not_acknowledged_5d, undefined, null, 'red'],
+      wg_30d: ['workforce', cur(workerGrievances).open_over_30d, undefined, null, 'amber'],
+      received: ['communities', ...P(community, 'received', null)], closed: ['communities', ...P(community, 'closed', 'higher')],
+      closure_rate: ['communities', ...P(community, 'closure_rate', 'higher', 'target'), true],
+      open: ['communities', ...N(communityNow, 'open')], overdue: ['communities', ...N(communityNow, 'overdue', 'red')], escalated: ['communities', ...N(communityNow, 'escalated', 'red')],
+    };
+    return Object.entries(CARDS).map(([key, [tab, value, previous, better, rule, pts]]) => {
+      const v = value ?? null, p = previous ?? null;
+      let dir = 'none', abs = null;
+      if (v !== null && p !== null) {
+        const diff = v - p;
+        abs = diff === 0 ? 0 : pts ? Math.round(Math.abs(diff) * 10) / 10 : p !== 0 ? Math.round(Math.abs(diff / p) * 100) : null;
+        dir = abs === null ? 'none' : abs === 0 ? 'flat' : diff > 0 ? 'up' : 'down';
+      }
+      let tone = 'none';
+      if (v !== null) {
+        if (rule === 'red') tone = v > 0 ? 'bad' : 'ok';
+        else if (rule === 'amber') tone = v > 0 ? 'watch' : 'ok';
+        else if (rule === 'target' && !isNaN(target)) tone = v >= target ? 'ok' : 'bad';
+      }
+      return {
+        key, tab, value: v, previous: p, change_abs: abs, change_dir: dir,
+        change_tone: (dir === 'up' || dir === 'down') && better ? ((better === 'lower') === (dir === 'down') ? 'good' : 'bad') : 'neutral',
+        tone, target: rule === 'target' && !isNaN(target) ? target : null,
+      };
+    });
+  },
+});
+
+dash.calc('tab_flags', {
+  title: 'Red and amber cards by tab',
+  description: 'How many KPI cards are red or amber in each tab, for the filters.',
+  inputs: ['cards'],
+  fn: (cards) => ['safety', 'health', 'environment', 'workforce', 'communities'].map((tab) => {
+    const hot = (cards || []).filter((c) => c.tab === tab && (c.tone === 'bad' || c.tone === 'watch'));
+    return { tab, flagged: hot.length, badge: !hot.length ? 'none' : hot.some((c) => c.tone === 'bad') ? 'bad' : 'watch' };
+  }),
+});
+
+/* ------------------------------------------------------------------ overview: board briefing */
+dash.calc('safety_rolling', {
+  title: 'Safety trajectory: rolling 12 months',
+  description: 'LTIFR and TRIR over the 12 months ending each of the 12 months to the end of the period. One incident swings a single month, so boards usually follow the rolling rate.',
+  inputs: ['erp_site_month', 'period'],
+  fn: (rows, period) => {
+    const cur = (period || []).find((w) => w.window === 'current');
+    if (!cur) return [];
+    const { org, site } = dash.params();
+    const byMonth = d3.rollup(rows.filter((r) => (!org || r.org === org) && (!site || r.site === site)),
+      (v) => ({ mh: d3.sum(v, (r) => +r.manhours || 0), lti: d3.sum(v, (r) => +r.lti || 0), tri: d3.sum(v, (r) => +r.tri || 0) }), (r) => r.month);
+    const months = [...new Set(rows.map((r) => r.month))].sort();
+    const end = months.indexOf(cur.to);
+    const zero = { mh: 0, lti: 0, tri: 0 };
+    const out = [];
+    for (let i = Math.max(11, end - 11); i <= end; i++) {
+      const win = months.slice(i - 11, i + 1).map((mo) => byMonth.get(mo) || zero);
+      const mh = d3.sum(win, (d) => d.mh), lti = d3.sum(win, (d) => d.lti), tri = d3.sum(win, (d) => d.tri);
+      out.push({ month: months[i], ltifr: mh ? Math.round((lti * 1e6 / mh) * 100) / 100 : null, trir: mh ? Math.round((tri * 2e5 / mh) * 100) / 100 : null, lti, tri, manhours: mh });
+    }
+    return out;
+  },
+});
+
+dash.calc('monitoring_sites', {
+  title: 'Environment: readings over limits by site',
+  description: 'Readings outside their limit values in the latest campaign up to the end of the period, for each site of the organisation chosen.',
+  inputs: ['dd_env_monitoring', 'erp_sites', 'period'],
+  fn: (readings, sites, period) => {
+    const cur = (period || []).find((w) => w.window === 'current');
+    if (!cur) return [];
+    const { org } = dash.params();
+    const end = new Date(Date.UTC(+cur.to.slice(0, 4), +cur.to.slice(5, 7), 0)).toISOString().slice(0, 10);
+    const rs = readings.filter((r) => (!org || r.org === org) && r.campaign_date <= end);
+    const latest = d3.max(rs, (r) => r.campaign_date);
+    const outside = (r) => (r.limit_max !== null && +r.value > +r.limit_max) || (r.limit_min !== null && +r.value < +r.limit_min);
+    return sites.filter((s) => !org || s.org === org).map((s) => ({ site: s.site, site_name: s.site_name, exceedances: rs.filter((r) => r.site === s.site && r.campaign_date === latest && outside(r)).length }));
+  },
+});
+
+dash.calc('site_matrix', {
+  title: 'Site risk heatmap',
+  description: 'For each site of the organisation chosen: LTIFR, lost working days and suspected occupational diseases in the period; open high-risk incidents, overdue corrective actions, overdue and escalated community grievances and worker grievances not closed on the as-of date; readings over limits in the latest campaign.',
+  inputs: ['safety_sites', 'health_sites', 'community_sites', 'worker_grievance_sites', 'monitoring_sites'],
+  fn: (safety, health, community, workers, monitoring) => (safety || []).map((s) => {
+    const at = (rows) => (rows || []).find((r) => r.site === s.site) || {};
+    const h = at(health), c = at(community), w = at(workers), m = at(monitoring);
+    return {
+      site: s.site, site_name: s.site_name, site_type: s.site_type, ltifr: s.ltifr, open_high_risk: s.open_high_risk, ca_overdue: s.ca_overdue,
+      lost_working_days: h.lost_working_days ?? 0, occupational_diseases: h.occupational_diseases ?? 0, exceedances: m.exceedances ?? 0,
+      griev_overdue: c.overdue ?? 0, griev_escalated: c.escalated ?? 0, wg_open: w.not_closed ?? 0,
+    };
+  }),
+});
+
+dash.calc('yoy', {
+  title: 'What improved, what got worse',
+  description: 'Percentage change of the main period KPIs on the comparison window. Green when the KPI moved the right way, red when it moved the wrong way, grey when neither direction is better.',
+  inputs: ['cards'],
+  fn: (cards) => [
+    ['ltifr', 'LTIFR'], ['trir', 'TRIR'], ['lti', 'Lost time injuries'], ['tri', 'Recordable injuries'], ['hpi', 'High-potential incidents'],
+    ['near_misses', 'Near misses reported'], ['lost_working_days', 'Lost working days'], ['recorded_injuries', 'Clinic injuries'],
+    ['occupational_diseases', 'Occupational diseases'], ['inspections', 'HSE inspections'], ['persons_trained', 'Persons trained'],
+    ['wg_raised', 'Worker grievances'], ['received', 'Community grievances'], ['resignations', 'Resignations'],
+  ].map(([key, label]) => {
+    const c = (cards || []).find((r) => r.key === key);
+    if (!c || c.value === null || c.previous === null || c.previous === 0) return null;
+    return { key, label, change_pct: Math.round(((c.value - c.previous) / c.previous) * 100), tone: c.change_tone, value: c.value, previous: c.previous };
+  }).filter(Boolean),
+});
+
+dash.calc('attention', {
+  title: 'Board attention',
+  description: 'The KPIs that are red or amber for the filters, most serious first, with the site where each one is most concentrated.',
+  inputs: ['cards', 'safety_sites', 'health_sites', 'community_sites', 'worker_grievance_sites', 'monitoring_sites'],
+  fn: (cards, safetySites, healthSites, communitySites, workerSites, monitoringSites) => {
+    const { site } = dash.params();
+    const ISSUES = [
+      ['fatalities', 'critical'], ['grade_a', 'critical', safetySites, 'grade_a_to_notify'], ['open_high_risk', 'high', safetySites, 'open_high_risk'],
+      ['ca_overdue', 'high', safetySites, 'ca_overdue'], ['escalated', 'high', communitySites, 'escalated'], ['overdue', 'medium', communitySites, 'overdue'],
+      ['closure_rate', 'medium'], ['exceedances', 'medium', monitoringSites, 'exceedances'], ['wg_not_ack', 'medium', workerSites, 'not_ack_5d'],
+      ['wg_30d', 'medium', workerSites, 'open_30d'], ['occupational_diseases', 'medium', healthSites, 'occupational_diseases'], ['ambulance', 'low', healthSites, 'ambulance_items_nok'],
+    ];
+    return ISSUES.map(([key, severity, siteRows, field]) => {
+      const c = (cards || []).find((r) => r.key === key) || {};
+      const pool = (siteRows || []).filter((r) => !site || r.site === site);
+      const top = field ? pool.slice().sort((a, b) => (+b[field] || 0) - (+a[field] || 0))[0] : null;
+      const hot = top && +top[field] > 0;
+      return { key, severity, value: c.value ?? null, flagged: c.tone === 'bad' || c.tone === 'watch' ? 'yes' : 'no',
+        hotspot: hot ? top.site_name : null, hotspot_count: hot ? +top[field] : null };
+    });
+  },
+});
+
+dash.calc('attention_summary', {
+  title: 'Board attention: count',
+  description: 'How many KPIs need board attention for the filters.',
+  inputs: ['attention'],
+  fn: (attention) => [{ flagged: (attention || []).filter((a) => a.flagged === 'yes').length }],
+});

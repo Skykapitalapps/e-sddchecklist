@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import api from '../api';
+import { OWNER } from '../owner';
 
 // Chat nav tab with an unread badge (full chat lives on the /chat page)
 function ChatNavLink({ user }) {
@@ -93,7 +94,6 @@ function DropdownMenu({ label, items, basePath }) {
   );
 }
 
-const OWNER = 'rudy.choufani@skykapital.com';
 
 function ProfileMenu({ user, initials, roleLabel, onLogout }) {
   const [open, setOpen] = useState(false);
@@ -262,6 +262,8 @@ export default function NavBar({ user, onLogout }) {
               ) : (
                 <>
                   <ChatNavLink user={user} />
+                  {/* Owner only while the global dashboard is being built */}
+                  {user?.username === OWNER && navLink('/esg-dashboard', 'ESG Dashboard')}
                   {user?.role === 'admin' && navLink('/construction', 'Construction Progress')}
                   {navLink('/monitoring', 'Monitoring')}
                   <DropdownMenu

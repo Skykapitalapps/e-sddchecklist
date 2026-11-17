@@ -14,7 +14,9 @@ import MapPage from './pages/MapPage';
 import FieldCapture from './pages/FieldCapture';
 import ChatPage from './pages/ChatPage';
 import AdminPanel from './pages/AdminPanel';
+import GlobalDashboard from './pages/GlobalDashboard';
 import NavBar from './components/NavBar';
+import { isOwner } from './owner';
 
 export default function App() {
   const [user, setUser] = useState(() => {
@@ -106,6 +108,10 @@ export default function App() {
                 <Route path="/settings"              element={<Settings user={user} />} />
                 <Route path="/user-access"           element={<UserAccess user={user} />} />
                 <Route path="/admin"                 element={<AdminPanel user={user} />} />
+                {/* Owner only while it is being built. Anyone else who types
+                    the URL is sent home rather than shown a half-built page. */}
+                <Route path="/esg-dashboard"
+                  element={isOwner(user) ? <GlobalDashboard /> : <Navigate to="/" />} />
                 <Route path="/login"           element={<Navigate to="/" />} />
                 <Route path="*"               element={<Navigate to="/" />} />
               </>

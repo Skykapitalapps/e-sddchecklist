@@ -1,0 +1,1154 @@
+[
+ {
+  "id": "WG-0006",
+  "org": "B",
+  "site": "B1",
+  "recorded_on": "2024-11-05",
+  "nature": "Accommodation & welfare",
+  "status": "closed",
+  "closed_on": "2024-11-28"
+ },
+ {
+  "id": "WG-0001",
+  "org": "A",
+  "site": "A2",
+  "recorded_on": "2024-11-06",
+  "nature": "Working hours & overtime",
+  "status": "closed",
+  "closed_on": "2024-11-29"
+ },
+ {
+  "id": "WG-0003",
+  "org": "A",
+  "site": "A3",
+  "recorded_on": "2024-11-08",
+  "nature": "Wages & benefits",
+  "status": "closed",
+  "closed_on": "2024-12-04"
+ },
+ {
+  "id": "WG-0002",
+  "org": "A",
+  "site": "A3",
+  "recorded_on": "2024-11-09",
+  "nature": "Wages & benefits",
+  "status": "closed",
+  "closed_on": "2024-11-25"
+ },
+ {
+  "id": "WG-0004",
+  "org": "A",
+  "site": "A3",
+  "recorded_on": "2024-11-22",
+  "nature": "Contract & documentation",
+  "status": "closed",
+  "closed_on": "2024-12-16"
+ },
+ {
+  "id": "WG-0005",
+  "org": "A",
+  "site": "A3",
+  "recorded_on": "2024-11-24",
+  "nature": "Wages & benefits",
+  "status": "closed",
+  "closed_on": "2024-12-06"
+ },
+ {
+  "id": "WG-0009",
+  "org": "A",
+  "site": "A3",
+  "recorded_on": "2024-12-07",
+  "nature": "Accommodation & welfare",
+  "status": "closed",
+  "closed_on": "2024-12-22"
+ },
+ {
+  "id": "WG-0007",
+  "org": "A",
+  "site": "A1",
+  "recorded_on": "2024-12-10",
+  "nature": "Wages & benefits",
+  "status": "closed",
+  "closed_on": "2025-01-04"
+ },
+ {
+  "id": "WG-0008",
+  "org": "A",
+  "site": "A2",
+  "recorded_on": "2024-12-20",
+  "nature": "Wages & benefits",
+  "status": "closed",
+  "closed_on": "2025-01-06"
+ },
+ {
+  "id": "WG-0012",
+  "org": "A",
+  "site": "A3",
+  "recorded_on": "2025-01-02",
+  "nature": "Accommodation & welfare",
+  "status": "closed",
+  "closed_on": "2025-01-25"
+ },
+ {
+  "id": "WG-0011",
+  "org": "A",
+  "site": "A3",
+  "recorded_on": "2025-01-08",
+  "nature": "Accommodation & welfare",
+  "status": "closed",
+  "closed_on": "2025-01-23"
+ },
+ {
+  "id": "WG-0010",
+  "org": "A",
+  "site": "A2",
+  "recorded_on": "2025-01-21",
+  "nature": "Working hours & overtime",
+  "status": "closed",
+  "closed_on": "2025-02-09"
+ },
+ {
+  "id": "WG-0013",
+  "org": "B",
+  "site": "B2",
+  "recorded_on": "2025-01-29",
+  "nature": "Wages & benefits",
+  "status": "closed",
+  "closed_on": "2025-02-12"
+ },
+ {
+  "id": "WG-0015",
+  "org": "A",
+  "site": "A2",
+  "recorded_on": "2025-02-03",
+  "nature": "Wages & benefits",
+  "status": "closed",
+  "closed_on": "2025-02-11"
+ },
+ {
+  "id": "WG-0014",
+  "org": "A",
+  "site": "A1",
+  "recorded_on": "2025-02-09",
+  "nature": "Other",
+  "status": "closed",
+  "closed_on": "2025-02-14"
+ },
+ {
+  "id": "WG-0016",
+  "org": "A",
+  "site": "A3",
+  "recorded_on": "2025-02-20",
+  "nature": "Harassment",
+  "status": "closed",
+  "closed_on": "2025-03-01"
+ },
+ {
+  "id": "WG-0017",
+  "org": "B",
+  "site": "B1",
+  "recorded_on": "2025-02-21",
+  "nature": "Wages & benefits",
+  "status": "closed",
+  "closed_on": "2025-03-17"
+ },
+ {
+  "id": "WG-0019",
+  "org": "B",
+  "site": "B1",
+  "recorded_on": "2025-03-07",
+  "nature": "Accommodation & welfare",
+  "status": "closed",
+  "closed_on": "2025-03-21"
+ },
+ {
+  "id": "WG-0021",
+  "org": "B",
+  "site": "B2",
+  "recorded_on": "2025-03-11",
+  "nature": "Accommodation & welfare",
+  "status": "closed",
+  "closed_on": "2025-04-03"
+ },
+ {
+  "id": "WG-0018",
+  "org": "A",
+  "site": "A2",
+  "recorded_on": "2025-03-20",
+  "nature": "Wages & benefits",
+  "status": "closed",
+  "closed_on": "2025-04-08"
+ },
+ {
+  "id": "WG-0020",
+  "org": "B",
+  "site": "B2",
+  "recorded_on": "2025-03-28",
+  "nature": "Occupational health & safety",
+  "status": "closed",
+  "closed_on": "2025-04-11"
+ },
+ {
+  "id": "WG-0022",
+  "org": "A",
+  "site": "A1",
+  "recorded_on": "2025-04-12",
+  "nature": "Contract & documentation",
+  "status": "closed",
+  "closed_on": "2025-05-08"
+ },
+ {
+  "id": "WG-0023",
+  "org": "A",
+  "site": "A2",
+  "recorded_on": "2025-04-13",
+  "nature": "Accommodation & welfare",
+  "status": "closed",
+  "closed_on": "2025-05-09"
+ },
+ {
+  "id": "WG-0025",
+  "org": "A",
+  "site": "A3",
+  "recorded_on": "2025-04-24",
+  "nature": "Accommodation & welfare",
+  "status": "closed",
+  "closed_on": "2025-05-18"
+ },
+ {
+  "id": "WG-0024",
+  "org": "A",
+  "site": "A3",
+  "recorded_on": "2025-04-30",
+  "nature": "Harassment",
+  "status": "closed",
+  "closed_on": "2025-05-25"
+ },
+ {
+  "id": "WG-0026",
+  "org": "A",
+  "site": "A2",
+  "recorded_on": "2025-05-02",
+  "nature": "Harassment",
+  "status": "closed",
+  "closed_on": "2025-05-23"
+ },
+ {
+  "id": "WG-0030",
+  "org": "B",
+  "site": "B1",
+  "recorded_on": "2025-05-13",
+  "nature": "Working hours & overtime",
+  "status": "closed",
+  "closed_on": "2025-06-03"
+ },
+ {
+  "id": "WG-0027",
+  "org": "A",
+  "site": "A2",
+  "recorded_on": "2025-05-21",
+  "nature": "Contract & documentation",
+  "status": "closed",
+  "closed_on": "2025-05-31"
+ },
+ {
+  "id": "WG-0029",
+  "org": "B",
+  "site": "B1",
+  "recorded_on": "2025-05-24",
+  "nature": "Wages & benefits",
+  "status": "closed",
+  "closed_on": "2025-06-11"
+ },
+ {
+  "id": "WG-0028",
+  "org": "A",
+  "site": "A3",
+  "recorded_on": "2025-05-25",
+  "nature": "Wages & benefits",
+  "status": "closed",
+  "closed_on": "2025-06-03"
+ },
+ {
+  "id": "WG-0033",
+  "org": "A",
+  "site": "A2",
+  "recorded_on": "2025-06-14",
+  "nature": "Wages & benefits",
+  "status": "closed",
+  "closed_on": "2025-07-01"
+ },
+ {
+  "id": "WG-0035",
+  "org": "B",
+  "site": "B1",
+  "recorded_on": "2025-06-17",
+  "nature": "Occupational health & safety",
+  "status": "closed",
+  "closed_on": "2025-06-24"
+ },
+ {
+  "id": "WG-0036",
+  "org": "B",
+  "site": "B1",
+  "recorded_on": "2025-06-20",
+  "nature": "Harassment",
+  "status": "closed",
+  "closed_on": "2025-07-05"
+ },
+ {
+  "id": "WG-0031",
+  "org": "A",
+  "site": "A1",
+  "recorded_on": "2025-06-23",
+  "nature": "Wages & benefits",
+  "status": "closed",
+  "closed_on": "2025-07-06"
+ },
+ {
+  "id": "WG-0032",
+  "org": "A",
+  "site": "A2",
+  "recorded_on": "2025-06-23",
+  "nature": "Harassment",
+  "status": "closed",
+  "closed_on": "2025-07-18"
+ },
+ {
+  "id": "WG-0034",
+  "org": "A",
+  "site": "A3",
+  "recorded_on": "2025-06-27",
+  "nature": "Occupational health & safety",
+  "status": "closed",
+  "closed_on": "2025-07-14"
+ },
+ {
+  "id": "WG-0037",
+  "org": "A",
+  "site": "A2",
+  "recorded_on": "2025-07-22",
+  "nature": "Working hours & overtime",
+  "status": "closed",
+  "closed_on": "2025-07-30"
+ },
+ {
+  "id": "WG-0038",
+  "org": "A",
+  "site": "A2",
+  "recorded_on": "2025-07-22",
+  "nature": "Occupational health & safety",
+  "status": "closed",
+  "closed_on": "2025-07-31"
+ },
+ {
+  "id": "WG-0039",
+  "org": "B",
+  "site": "B1",
+  "recorded_on": "2025-07-28",
+  "nature": "Discrimination",
+  "status": "closed",
+  "closed_on": "2025-08-18"
+ },
+ {
+  "id": "WG-0042",
+  "org": "A",
+  "site": "A2",
+  "recorded_on": "2025-08-02",
+  "nature": "Working hours & overtime",
+  "status": "closed",
+  "closed_on": "2025-08-10"
+ },
+ {
+  "id": "WG-0044",
+  "org": "A",
+  "site": "A3",
+  "recorded_on": "2025-08-04",
+  "nature": "Working hours & overtime",
+  "status": "closed",
+  "closed_on": "2025-08-11"
+ },
+ {
+  "id": "WG-0041",
+  "org": "A",
+  "site": "A1",
+  "recorded_on": "2025-08-10",
+  "nature": "Wages & benefits",
+  "status": "closed",
+  "closed_on": "2025-08-27"
+ },
+ {
+  "id": "WG-0040",
+  "org": "A",
+  "site": "A1",
+  "recorded_on": "2025-08-19",
+  "nature": "Accommodation & welfare",
+  "status": "closed",
+  "closed_on": "2025-09-01"
+ },
+ {
+  "id": "WG-0043",
+  "org": "A",
+  "site": "A2",
+  "recorded_on": "2025-08-21",
+  "nature": "Accommodation & welfare",
+  "status": "closed",
+  "closed_on": "2025-09-07"
+ },
+ {
+  "id": "WG-0045",
+  "org": "B",
+  "site": "B2",
+  "recorded_on": "2025-08-29",
+  "nature": "Harassment",
+  "status": "closed",
+  "closed_on": "2025-09-11"
+ },
+ {
+  "id": "WG-0048",
+  "org": "A",
+  "site": "A2",
+  "recorded_on": "2025-09-09",
+  "nature": "Contract & documentation",
+  "status": "closed",
+  "closed_on": "2025-09-30"
+ },
+ {
+  "id": "WG-0046",
+  "org": "A",
+  "site": "A1",
+  "recorded_on": "2025-09-12",
+  "nature": "Wages & benefits",
+  "status": "closed",
+  "closed_on": "2025-09-28"
+ },
+ {
+  "id": "WG-0050",
+  "org": "B",
+  "site": "B2",
+  "recorded_on": "2025-09-15",
+  "nature": "Occupational health & safety",
+  "status": "closed",
+  "closed_on": "2025-09-27"
+ },
+ {
+  "id": "WG-0047",
+  "org": "A",
+  "site": "A2",
+  "recorded_on": "2025-09-26",
+  "nature": "Wages & benefits",
+  "status": "closed",
+  "closed_on": "2025-10-19"
+ },
+ {
+  "id": "WG-0049",
+  "org": "B",
+  "site": "B1",
+  "recorded_on": "2025-09-30",
+  "nature": "Discrimination",
+  "status": "closed",
+  "closed_on": "2025-10-24"
+ },
+ {
+  "id": "WG-0055",
+  "org": "B",
+  "site": "B2",
+  "recorded_on": "2025-10-02",
+  "nature": "Accommodation & welfare",
+  "status": "closed",
+  "closed_on": "2025-10-24"
+ },
+ {
+  "id": "WG-0056",
+  "org": "B",
+  "site": "B2",
+  "recorded_on": "2025-10-03",
+  "nature": "Accommodation & welfare",
+  "status": "closed",
+  "closed_on": "2025-10-21"
+ },
+ {
+  "id": "WG-0051",
+  "org": "A",
+  "site": "A1",
+  "recorded_on": "2025-10-11",
+  "nature": "Harassment",
+  "status": "closed",
+  "closed_on": "2025-10-21"
+ },
+ {
+  "id": "WG-0053",
+  "org": "A",
+  "site": "A2",
+  "recorded_on": "2025-10-21",
+  "nature": "Occupational health & safety",
+  "status": "closed",
+  "closed_on": "2025-11-13"
+ },
+ {
+  "id": "WG-0052",
+  "org": "A",
+  "site": "A2",
+  "recorded_on": "2025-10-24",
+  "nature": "Occupational health & safety",
+  "status": "closed",
+  "closed_on": "2025-10-29"
+ },
+ {
+  "id": "WG-0054",
+  "org": "A",
+  "site": "A3",
+  "recorded_on": "2025-10-30",
+  "nature": "Wages & benefits",
+  "status": "closed",
+  "closed_on": "2025-11-20"
+ },
+ {
+  "id": "WG-0057",
+  "org": "A",
+  "site": "A3",
+  "recorded_on": "2025-11-11",
+  "nature": "Occupational health & safety",
+  "status": "closed",
+  "closed_on": "2025-11-21"
+ },
+ {
+  "id": "WG-0058",
+  "org": "A",
+  "site": "A3",
+  "recorded_on": "2025-11-25",
+  "nature": "Occupational health & safety",
+  "status": "closed",
+  "closed_on": "2025-11-30"
+ },
+ {
+  "id": "WG-0060",
+  "org": "B",
+  "site": "B1",
+  "recorded_on": "2025-12-13",
+  "nature": "Other",
+  "status": "closed",
+  "closed_on": "2025-12-18"
+ },
+ {
+  "id": "WG-0059",
+  "org": "B",
+  "site": "B1",
+  "recorded_on": "2025-12-14",
+  "nature": "Wages & benefits",
+  "status": "closed",
+  "closed_on": "2026-01-02"
+ },
+ {
+  "id": "WG-0061",
+  "org": "B",
+  "site": "B1",
+  "recorded_on": "2025-12-30",
+  "nature": "Discrimination",
+  "status": "closed",
+  "closed_on": "2026-01-15"
+ },
+ {
+  "id": "WG-0063",
+  "org": "A",
+  "site": "A3",
+  "recorded_on": "2026-01-02",
+  "nature": "Working hours & overtime",
+  "status": "closed",
+  "closed_on": "2026-01-20"
+ },
+ {
+  "id": "WG-0062",
+  "org": "A",
+  "site": "A2",
+  "recorded_on": "2026-01-10",
+  "nature": "Contract & documentation",
+  "status": "closed",
+  "closed_on": "2026-01-17"
+ },
+ {
+  "id": "WG-0064",
+  "org": "C",
+  "site": "C1",
+  "recorded_on": "2026-01-20",
+  "nature": "Working hours & overtime",
+  "status": "closed",
+  "closed_on": "2026-02-12"
+ },
+ {
+  "id": "WG-0069",
+  "org": "A",
+  "site": "A3",
+  "recorded_on": "2026-02-02",
+  "nature": "Wages & benefits",
+  "status": "closed",
+  "closed_on": "2026-02-09"
+ },
+ {
+  "id": "WG-0070",
+  "org": "B",
+  "site": "B1",
+  "recorded_on": "2026-02-02",
+  "nature": "Working hours & overtime",
+  "status": "closed",
+  "closed_on": "2026-02-23"
+ },
+ {
+  "id": "WG-0065",
+  "org": "A",
+  "site": "A1",
+  "recorded_on": "2026-02-09",
+  "nature": "Wages & benefits",
+  "status": "closed",
+  "closed_on": "2026-02-28"
+ },
+ {
+  "id": "WG-0071",
+  "org": "C",
+  "site": "C1",
+  "recorded_on": "2026-02-12",
+  "nature": "Wages & benefits",
+  "status": "closed",
+  "closed_on": "2026-02-19"
+ },
+ {
+  "id": "WG-0067",
+  "org": "A",
+  "site": "A1",
+  "recorded_on": "2026-02-13",
+  "nature": "Harassment",
+  "status": "closed",
+  "closed_on": "2026-03-04"
+ },
+ {
+  "id": "WG-0066",
+  "org": "A",
+  "site": "A1",
+  "recorded_on": "2026-02-19",
+  "nature": "Wages & benefits",
+  "status": "closed",
+  "closed_on": "2026-03-08"
+ },
+ {
+  "id": "WG-0068",
+  "org": "A",
+  "site": "A1",
+  "recorded_on": "2026-02-23",
+  "nature": "Occupational health & safety",
+  "status": "closed",
+  "closed_on": "2026-03-06"
+ },
+ {
+  "id": "WG-0072",
+  "org": "C",
+  "site": "C1",
+  "recorded_on": "2026-02-24",
+  "nature": "Occupational health & safety",
+  "status": "closed",
+  "closed_on": "2026-03-03"
+ },
+ {
+  "id": "WG-0073",
+  "org": "A",
+  "site": "A2",
+  "recorded_on": "2026-03-08",
+  "nature": "Wages & benefits",
+  "status": "closed",
+  "closed_on": "2026-03-26"
+ },
+ {
+  "id": "WG-0075",
+  "org": "C",
+  "site": "C1",
+  "recorded_on": "2026-03-12",
+  "nature": "Wages & benefits",
+  "status": "closed",
+  "closed_on": "2026-03-30"
+ },
+ {
+  "id": "WG-0074",
+  "org": "C",
+  "site": "C1",
+  "recorded_on": "2026-03-25",
+  "nature": "Accommodation & welfare",
+  "status": "closed",
+  "closed_on": "2026-04-13"
+ },
+ {
+  "id": "WG-0079",
+  "org": "B",
+  "site": "B1",
+  "recorded_on": "2026-04-01",
+  "nature": "Other",
+  "status": "closed",
+  "closed_on": "2026-04-18"
+ },
+ {
+  "id": "WG-0076",
+  "org": "A",
+  "site": "A2",
+  "recorded_on": "2026-04-05",
+  "nature": "Wages & benefits",
+  "status": "closed",
+  "closed_on": "2026-04-27"
+ },
+ {
+  "id": "WG-0081",
+  "org": "C",
+  "site": "C1",
+  "recorded_on": "2026-04-05",
+  "nature": "Accommodation & welfare",
+  "status": "closed",
+  "closed_on": "2026-04-15"
+ },
+ {
+  "id": "WG-0082",
+  "org": "C",
+  "site": "C1",
+  "recorded_on": "2026-04-05",
+  "nature": "Accommodation & welfare",
+  "status": "closed",
+  "closed_on": "2026-04-14"
+ },
+ {
+  "id": "WG-0084",
+  "org": "C",
+  "site": "C1",
+  "recorded_on": "2026-04-06",
+  "nature": "Working hours & overtime",
+  "status": "closed",
+  "closed_on": "2026-04-23"
+ },
+ {
+  "id": "WG-0083",
+  "org": "C",
+  "site": "C1",
+  "recorded_on": "2026-04-12",
+  "nature": "Accommodation & welfare",
+  "status": "closed",
+  "closed_on": "2026-05-06"
+ },
+ {
+  "id": "WG-0077",
+  "org": "A",
+  "site": "A2",
+  "recorded_on": "2026-04-21",
+  "nature": "Wages & benefits",
+  "status": "closed",
+  "closed_on": "2026-04-29"
+ },
+ {
+  "id": "WG-0078",
+  "org": "A",
+  "site": "A3",
+  "recorded_on": "2026-04-22",
+  "nature": "Working hours & overtime",
+  "status": "closed",
+  "closed_on": "2026-04-26"
+ },
+ {
+  "id": "WG-0080",
+  "org": "B",
+  "site": "B2",
+  "recorded_on": "2026-04-23",
+  "nature": "Accommodation & welfare",
+  "status": "closed",
+  "closed_on": "2026-04-29"
+ },
+ {
+  "id": "WG-0089",
+  "org": "C",
+  "site": "C1",
+  "recorded_on": "2026-05-03",
+  "nature": "Working hours & overtime",
+  "status": "closed",
+  "closed_on": "2026-05-07"
+ },
+ {
+  "id": "WG-0087",
+  "org": "A",
+  "site": "A3",
+  "recorded_on": "2026-05-13",
+  "nature": "Harassment",
+  "status": "closed",
+  "closed_on": "2026-06-01"
+ },
+ {
+  "id": "WG-0088",
+  "org": "A",
+  "site": "A3",
+  "recorded_on": "2026-05-16",
+  "nature": "Working hours & overtime",
+  "status": "closed",
+  "closed_on": "2026-05-23"
+ },
+ {
+  "id": "WG-0086",
+  "org": "A",
+  "site": "A3",
+  "recorded_on": "2026-05-17",
+  "nature": "Occupational health & safety",
+  "status": "closed",
+  "closed_on": "2026-06-09"
+ },
+ {
+  "id": "WG-0085",
+  "org": "A",
+  "site": "A1",
+  "recorded_on": "2026-05-22",
+  "nature": "Working hours & overtime",
+  "status": "closed",
+  "closed_on": "2026-06-15"
+ },
+ {
+  "id": "WG-0090",
+  "org": "C",
+  "site": "C1",
+  "recorded_on": "2026-05-26",
+  "nature": "Wages & benefits",
+  "status": "closed",
+  "closed_on": "2026-06-06"
+ },
+ {
+  "id": "WG-0095",
+  "org": "B",
+  "site": "B1",
+  "recorded_on": "2026-06-04",
+  "nature": "Wages & benefits",
+  "status": "closed",
+  "closed_on": "2026-06-15"
+ },
+ {
+  "id": "WG-0097",
+  "org": "C",
+  "site": "C1",
+  "recorded_on": "2026-06-04",
+  "nature": "Wages & benefits",
+  "status": "closed",
+  "closed_on": "2026-06-30"
+ },
+ {
+  "id": "WG-0091",
+  "org": "A",
+  "site": "A2",
+  "recorded_on": "2026-06-06",
+  "nature": "Wages & benefits",
+  "status": "closed",
+  "closed_on": "2026-06-20"
+ },
+ {
+  "id": "WG-0092",
+  "org": "A",
+  "site": "A2",
+  "recorded_on": "2026-06-07",
+  "nature": "Other",
+  "status": "closed",
+  "closed_on": "2026-06-23"
+ },
+ {
+  "id": "WG-0096",
+  "org": "B",
+  "site": "B2",
+  "recorded_on": "2026-06-12",
+  "nature": "Occupational health & safety",
+  "status": "closed",
+  "closed_on": "2026-06-19"
+ },
+ {
+  "id": "WG-0093",
+  "org": "A",
+  "site": "A3",
+  "recorded_on": "2026-06-13",
+  "nature": "Wages & benefits",
+  "status": "closed",
+  "closed_on": "2026-07-04"
+ },
+ {
+  "id": "WG-0098",
+  "org": "C",
+  "site": "C1",
+  "recorded_on": "2026-06-25",
+  "nature": "Discrimination",
+  "status": "closed",
+  "closed_on": "2026-07-06"
+ },
+ {
+  "id": "WG-0094",
+  "org": "A",
+  "site": "A3",
+  "recorded_on": "2026-06-30",
+  "nature": "Working hours & overtime",
+  "status": "closed",
+  "closed_on": "2026-07-26"
+ },
+ {
+  "id": "WG-0100",
+  "org": "A",
+  "site": "A3",
+  "recorded_on": "2026-07-23",
+  "nature": "Wages & benefits",
+  "status": "closed",
+  "closed_on": "2026-08-18"
+ },
+ {
+  "id": "WG-0101",
+  "org": "C",
+  "site": "C1",
+  "recorded_on": "2026-07-27",
+  "nature": "Wages & benefits",
+  "status": "closed",
+  "closed_on": "2026-08-19"
+ },
+ {
+  "id": "WG-0099",
+  "org": "A",
+  "site": "A3",
+  "recorded_on": "2026-07-31",
+  "nature": "Wages & benefits",
+  "status": "closed",
+  "closed_on": "2026-08-19"
+ },
+ {
+  "id": "WG-0102",
+  "org": "A",
+  "site": "A2",
+  "recorded_on": "2026-08-03",
+  "nature": "Working hours & overtime",
+  "status": "closed",
+  "closed_on": "2026-08-26"
+ },
+ {
+  "id": "WG-0104",
+  "org": "A",
+  "site": "A2",
+  "recorded_on": "2026-08-06",
+  "nature": "Wages & benefits",
+  "status": "closed",
+  "closed_on": "2026-08-28"
+ },
+ {
+  "id": "WG-0106",
+  "org": "B",
+  "site": "B2",
+  "recorded_on": "2026-08-08",
+  "nature": "Accommodation & welfare",
+  "status": "closed",
+  "closed_on": "2026-08-15"
+ },
+ {
+  "id": "WG-0107",
+  "org": "C",
+  "site": "C1",
+  "recorded_on": "2026-08-08",
+  "nature": "Wages & benefits",
+  "status": "closed",
+  "closed_on": "2026-09-03"
+ },
+ {
+  "id": "WG-0108",
+  "org": "C",
+  "site": "C1",
+  "recorded_on": "2026-08-10",
+  "nature": "Sexual harassment / SEA",
+  "status": "closed",
+  "closed_on": "2026-09-01"
+ },
+ {
+  "id": "WG-0105",
+  "org": "B",
+  "site": "B1",
+  "recorded_on": "2026-08-11",
+  "nature": "Wages & benefits",
+  "status": "closed",
+  "closed_on": "2026-09-02"
+ },
+ {
+  "id": "WG-0103",
+  "org": "A",
+  "site": "A2",
+  "recorded_on": "2026-08-22",
+  "nature": "Wages & benefits",
+  "status": "closed",
+  "closed_on": "2026-09-17"
+ },
+ {
+  "id": "WG-0112",
+  "org": "B",
+  "site": "B1",
+  "recorded_on": "2026-09-09",
+  "nature": "Wages & benefits",
+  "status": "closed",
+  "closed_on": "2026-09-23"
+ },
+ {
+  "id": "WG-0127",
+  "org": "A",
+  "site": "A1",
+  "recorded_on": "2026-09-15",
+  "nature": "Wages & benefits",
+  "status": "in_progress",
+  "closed_on": null
+ },
+ {
+  "id": "WG-0111",
+  "org": "A",
+  "site": "A2",
+  "recorded_on": "2026-09-16",
+  "nature": "Accommodation & welfare",
+  "status": "closed",
+  "closed_on": "2026-10-11"
+ },
+ {
+  "id": "WG-0114",
+  "org": "C",
+  "site": "C2",
+  "recorded_on": "2026-09-21",
+  "nature": "Occupational health & safety",
+  "status": "closed",
+  "closed_on": "2026-10-14"
+ },
+ {
+  "id": "WG-0113",
+  "org": "C",
+  "site": "C2",
+  "recorded_on": "2026-09-26",
+  "nature": "Occupational health & safety",
+  "status": "closed",
+  "closed_on": "2026-10-05"
+ },
+ {
+  "id": "WG-0126",
+  "org": "C",
+  "site": "C2",
+  "recorded_on": "2026-09-28",
+  "nature": "Harassment",
+  "status": "in_progress",
+  "closed_on": null
+ },
+ {
+  "id": "WG-0109",
+  "org": "A",
+  "site": "A2",
+  "recorded_on": "2026-09-29",
+  "nature": "Wages & benefits",
+  "status": "closed",
+  "closed_on": "2026-10-12"
+ },
+ {
+  "id": "WG-0110",
+  "org": "A",
+  "site": "A2",
+  "recorded_on": "2026-09-30",
+  "nature": "Occupational health & safety",
+  "status": "closed",
+  "closed_on": "2026-10-19"
+ },
+ {
+  "id": "WG-0128",
+  "org": "B",
+  "site": "B2",
+  "recorded_on": "2026-10-02",
+  "nature": "Working hours & overtime",
+  "status": "in_progress",
+  "closed_on": null
+ },
+ {
+  "id": "WG-0116",
+  "org": "A",
+  "site": "A2",
+  "recorded_on": "2026-10-09",
+  "nature": "Working hours & overtime",
+  "status": "closed",
+  "closed_on": "2026-11-04"
+ },
+ {
+  "id": "WG-0117",
+  "org": "B",
+  "site": "B1",
+  "recorded_on": "2026-10-09",
+  "nature": "Occupational health & safety",
+  "status": "closed",
+  "closed_on": "2026-10-18"
+ },
+ {
+  "id": "WG-0125",
+  "org": "A",
+  "site": "A2",
+  "recorded_on": "2026-10-21",
+  "nature": "Wages & benefits",
+  "status": "in_progress",
+  "closed_on": null
+ },
+ {
+  "id": "WG-0124",
+  "org": "C",
+  "site": "C1",
+  "recorded_on": "2026-10-24",
+  "nature": "Contract & documentation",
+  "status": "in_progress",
+  "closed_on": null
+ },
+ {
+  "id": "WG-0118",
+  "org": "B",
+  "site": "B1",
+  "recorded_on": "2026-10-27",
+  "nature": "Sexual harassment / SEA",
+  "status": "closed",
+  "closed_on": "2026-11-02"
+ },
+ {
+  "id": "WG-0119",
+  "org": "C",
+  "site": "C2",
+  "recorded_on": "2026-10-27",
+  "nature": "Sexual harassment / SEA",
+  "status": "closed",
+  "closed_on": "2026-11-14"
+ },
+ {
+  "id": "WG-0123",
+  "org": "A",
+  "site": "A3",
+  "recorded_on": "2026-10-30",
+  "nature": "Accommodation & welfare",
+  "status": "in_progress",
+  "closed_on": null
+ },
+ {
+  "id": "WG-0115",
+  "org": "A",
+  "site": "A1",
+  "recorded_on": "2026-10-31",
+  "nature": "Wages & benefits",
+  "status": "closed",
+  "closed_on": "2026-11-05"
+ },
+ {
+  "id": "WG-0122",
+  "org": "B",
+  "site": "B1",
+  "recorded_on": "2026-11-03",
+  "nature": "Occupational health & safety",
+  "status": "open",
+  "closed_on": null
+ },
+ {
+  "id": "WG-0121",
+  "org": "C",
+  "site": "C1",
+  "recorded_on": "2026-11-06",
+  "nature": "Wages & benefits",
+  "status": "open",
+  "closed_on": null
+ },
+ {
+  "id": "WG-0120",
+  "org": "A",
+  "site": "A2",
+  "recorded_on": "2026-11-13",
+  "nature": "Working hours & overtime",
+  "status": "open",
+  "closed_on": null
+ }
+]

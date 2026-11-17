@@ -42,12 +42,15 @@ const CSP = [
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
-  "frame-ancestors 'none'",
+  // 'self', not 'none': the Global ESG Dashboard is a self-contained static
+  // page under /esg-dashboard shown in a frame inside the app. Other origins
+  // still cannot frame us, so this is no weaker against clickjacking.
+  "frame-ancestors 'self'",
 ].join('; ');
 
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('X-XSS-Protection', '1; mode=block');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   // Allow geolocation for our own origin (field-capture GPS); block camera/mic

@@ -1,0 +1,788 @@
+/* Skykapital ESG dashboard: shared helpers, generic drawings, filters, tabs and charts. */
+(function () {
+  const SK = (window.SK = window.SK || {});
+
+  /* ---------------------------------------------------------------- formatting */
+  const f0 = d3.format(',.0f'), f1 = d3.format(',.1f'), f2 = d3.format(',.2f');
+  const fDay = d3.utcFormat('%-d %b %Y'), fMonth = d3.utcFormat('%b %Y'), fMon = d3.utcFormat('%b %y');
+  SK.parseDay = (s) => (s ? new Date(String(s).slice(0, 10) + 'T00:00:00Z') : null);
+  SK.parseMonth = (s) => (s ? new Date(String(s).slice(0, 7) + '-01T00:00:00Z') : null);
+  const plain = (v, digits) => {               // ASCII minus, so a negative reads the same everywhere
+    const s = (digits === 0 ? f0 : digits === 1 ? f1 : f2)(Math.abs(v));
+    return v < 0 ? '-' + s : s;
+  };
+  SK.format = (v, fmt) => {
+    if (v === null || v === undefined || v === '' || (typeof v === 'number' && !isFinite(v))) return '—';
+    switch (fmt) {
+      case 'int': return plain(+v, 0);
+      case 'd1': return plain(+v, 1);
+      case 'd2': return plain(+v, 2);
+      case 'pct0': return plain(+v, 0) + '%';
+      case 'pct1': return plain(+v, 1) + '%';
+      case 'signed': return (+v > 0 ? '+' : '') + plain(+v, 0);
+      case 'date': return fDay(SK.parseDay(v));
+      case 'month': return fMonth(SK.parseMonth(v));
+      case 'raw': return String(v);
+      case 'text': return String(v);
+      default: return typeof v === 'number' ? plain(v, Number.isInteger(v) ? 0 : 2) : String(v);
+    }
+  };
+  SK.monthShort = (m) => fMon(SK.parseMonth(m));
+  SK.dayShort = (d) => d3.utcFormat('%-d %b')(SK.parseDay(d));
+  SK.axisFmt = (v) => (Math.abs(v) >= 1e4 ? d3.format('~s')(v) : d3.format(',~f')(v));
+  SK.pctAxis = (v) => d3.format('~f')(v) + '%';
+
+  /* ---------------------------------------------------------------- rows */
+  SK.findRow = (rows, where, rowIndex) => {
+    if (!Array.isArray(rows)) return undefined;
+    if (rowIndex !== undefined && rowIndex !== null && rowIndex !== '') return rows[+rowIndex];
+    if (!where) return rows[0];
+    const conds = where.split('&').map((p) => {
+      const i = p.indexOf('=');
+      return [decodeURIComponent(p.slice(0, i)), decodeURIComponent(p.slice(i + 1))];
+    });
+    return rows.find((r) => conds.every(([k, val]) => r[k] !== null && r[k] !== undefined && String(r[k]) === val));
+  };
+  SK.rows = (id) => {
+    const d = dash.data(id);
+    return { status: d.status, rows: d.status === 'ok' && Array.isArray(d.data) ? d.data : [] };
+  };
+
+  /* ---------------------------------------------------------------- icons */
+  const NS = 'http://www.w3.org/2000/svg';
+  SK.icon = (name, cls) => {
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('class', 'sk-ic' + (cls ? ' ' + cls : ''));
+    ((window.SK_ICONS || {})[name] || []).forEach(([tag, attrs]) => {
+      const n = document.createElementNS(NS, tag);
+      Object.keys(attrs).forEach((k) => n.setAttribute(k, attrs[k]));
+      svg.appendChild(n);
+    });
+    return svg;
+  };
+  const ICON_MAPS = {
+    nature: {
+      'Dust & noise': 'wind', 'Land access & compensation': 'map', 'Local employment': 'briefcase', 'Road safety & traffic': 'truck',
+      'Water supply & quality': 'droplet', "Workers' conduct": 'useralert', 'Blasting & vibration damage': 'zap',
+      'Sexual exploitation, abuse & harassment': 'shield', Other: 'dots',
+    },
+    ps: { PS1: 'clipboard', PS2: 'hardhat', PS3: 'leaf', PS4: 'home', PS5: 'map', PS6: 'tree', PS7: 'users', PS8: 'landmark' },
+    sitetype: { 'Camp & plant': 'home', 'Road section': 'cone', Quarry: 'hardhat', 'Processing plant': 'factory', 'Power plant (construction)': 'zap', 'Grid connection': 'pulse' },
+    dept: {
+      'Batching plant': 'factory', 'Workshop & maintenance': 'wrench', 'Logistics & stores': 'truck', 'Camp services': 'home', HSE: 'shieldcheck',
+      Administration: 'file', Earthworks: 'cone', Paving: 'layers', 'Drainage & structures': 'droplet', 'Plant operators': 'hardhat', 'Survey & QA': 'target',
+      'Drilling & blasting': 'zap', 'Loading & hauling': 'truck', 'Crushing & screening': 'factory', 'Dispatch & weighbridge': 'gauge', 'Civil works': 'cone',
+      'Mechanical installation': 'wrench', 'Electrical installation': 'zap', 'Site management': 'clipboard', 'Line construction': 'pulse', 'Substation works': 'zap',
+    },
+  };
+  SK.iconFor = (map, value) => {
+    if (map === 'param') {
+      const v = String(value || '');
+      return v.startsWith('Noise') ? 'volume' : v.startsWith('PM') ? 'wind' : v.includes('pH') ? 'droplet' : 'factory';
+    }
+    const m = ICON_MAPS[map] || {};
+    return m[value] || (map === 'ps' ? 'clipboard' : map === 'sitetype' ? 'pin' : map === 'dept' ? 'briefcase' : 'dots');
+  };
+  SK.palette = ['brown', 'ink', 'blue', 'ochre', 'red', 'pink', 'slate', 'purple', 'teal', 'green', 'orange', 'amber'].map((c) => `var(--sk-${c})`);
+
+  // Colours a card, banner or badge from data: adds sk-t-<tone> to the element named by data-scope (or the parent).
+  dash.draw('tone', (el) => {
+    const target = el.dataset.scope ? el.closest(el.dataset.scope) : el.parentElement;
+    if (!target) return;
+    const res = dash.data(el.dataset.source);
+    if (res.status === 'loading') return;
+    const row = res.status === 'ok' && Array.isArray(res.data) ? SK.findRow(res.data, el.dataset.where) : undefined;
+    const raw = row ? row[el.dataset.field] : undefined;
+    let tone = 'none';
+    if (raw !== undefined && raw !== null && raw !== '') {
+      const mode = el.dataset.mode || 'value';
+      if (mode === 'badpos') tone = +raw > 0 ? 'bad' : 'ok';
+      else if (mode === 'warnpos') tone = +raw > 0 ? 'watch' : 'ok';
+      else tone = String(raw).toLowerCase().replace(/[^a-z0-9-]/g, '');
+    }
+    [...target.classList].filter((c) => c.startsWith('sk-t-')).forEach((c) => target.classList.remove(c));
+    target.classList.add('sk-t-' + tone);
+  });
+
+  /* ---------------------------------------------------------------- generic drawings */
+  // A single value: data-source, data-field, data-where (or data-row) and data-fmt say what to show.
+  dash.draw('v', (el) => {
+    const res = dash.data(el.dataset.source);
+    if (res.status === 'loading') return;
+    el.classList.remove('dash-skeleton');
+    if (res.status !== 'ok' || !Array.isArray(res.data)) { el.textContent = '—'; return; }
+    const row = SK.findRow(res.data, el.dataset.where, el.dataset.row);
+    el.textContent = SK.format(row ? row[el.dataset.field] : null, el.dataset.fmt);
+  });
+
+  // Shows the sibling [data-value] that matches the field's value and hides the others.
+  dash.draw('pick', (el) => {
+    const parent = el.parentElement;
+    if (!parent) return;
+    const res = dash.data(el.dataset.source);
+    const row = res.status === 'ok' && Array.isArray(res.data) ? SK.findRow(res.data, el.dataset.where) : undefined;
+    const raw = row ? row[el.dataset.field] : undefined;
+    let key = null;
+    if (res.status === 'ok') {
+      if (el.dataset.mode === 'plural') key = +raw === 1 ? 'one' : 'many';
+      else if (el.dataset.mode === 'positive') key = +raw > 0 ? 'yes' : 'no';
+      else key = raw === null || raw === undefined || raw === '' ? 'none' : String(raw);
+    }
+    parent.querySelectorAll(':scope > [data-value]').forEach((o) => { o.hidden = o.dataset.value !== key; });
+    if (el.dataset.tone) {
+      const t = row ? row[el.dataset.tone] : null;
+      parent.classList.toggle('sk-good', t === 'good');
+      parent.classList.toggle('sk-bad', t === 'bad');
+      parent.classList.toggle('sk-neutral', t !== 'good' && t !== 'bad');
+    }
+  });
+
+  SK.flagTone = (flag, v, r) => {
+    if (!flag || v === null || v === undefined) return null;
+    if (flag === 'pos') return +v > 0 ? 'bad' : null;
+    if (flag === 'zero') return +v === 0 ? 'bad' : null;
+    if (flag === 'status') {
+      if (v === 'missing' || v === 'bad' || v === 'mismatch') return 'bad';
+      if (v === 'submitted' || v === 'watch' || v === 'processing') return 'warn';
+      if (v === 'approved' || v === 'ok' || v === 'completed' || v === 'active') return 'good';
+      return null;
+    }
+    if (flag.startsWith('field:')) {
+      const t = r[flag.slice(6)];
+      return t === 'bad' ? 'bad' : t === 'watch' ? 'warn' : t === 'ok' ? 'good' : null;
+    }
+    return null;
+  };
+
+  // Table cells: data-kind on the <th> says how a cell looks (ref, title, pill, deadline, bar, count, count0).
+  const PILLS = {
+    risk: { high: 'red', medium: 'amber', low: 'green' },
+    status: { 'In progress': 'blue', 'Not started': 'outline', Complete: 'green', active: 'green', inactive: 'outline', open: 'amber', closed: 'green' },
+    report: { approved: 'green', submitted: 'amber', missing: 'red' },
+    esc: { 1: 'outline', 2: 'outline', 3: 'blue', 4: 'purple', 5: 'red' },
+    ltifr: { ok: 'green', watch: 'amber', bad: 'red' },
+  };
+  const PILL_ICONS = {
+    risk: { high: 'alert', medium: 'info', low: 'check' },
+    status: { 'In progress': 'clock', 'Not started': 'dots', Complete: 'check', active: 'check', inactive: 'minus', open: 'clock', closed: 'check' },
+    report: { approved: 'check', submitted: 'clock', missing: 'xcircle' },
+    esc: { 1: 'megaphone', 2: 'megaphone', 3: 'megaphone', 4: 'megaphone', 5: 'megaphone' },
+    ltifr: { ok: 'check', watch: 'alert', bad: 'xcircle' },
+  };
+  SK.cell = (td, th, r) => {
+    const kind = th.dataset.kind || '';
+    const val = th.dataset.field ? r[th.dataset.field] : null;
+    const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
+    if (kind === 'ref') { td.classList.add('sk-ref'); td.textContent = SK.format(val, 'text'); return; }
+    if (kind === 'title') {
+      const wrap = el('div', 'sk-cell-title');
+      const name = th.dataset.iconMap ? SK.iconFor(th.dataset.iconMap, r[th.dataset.iconField || th.dataset.field]) : th.dataset.icon;
+      if (name) { const ic = el('span', 'sk-cell-ic'); ic.appendChild(SK.icon(name)); wrap.appendChild(ic); }
+      const tx = el('div');
+      tx.appendChild(el('div', 'sk-cell-main', SK.format(val, th.dataset.fmt || 'text')));
+      if (th.dataset.sub) tx.appendChild(el('div', 'sk-cell-sub', SK.format(r[th.dataset.sub], th.dataset.subFmt || 'text')));
+      wrap.appendChild(tx);
+      td.appendChild(wrap);
+      return;
+    }
+    if (kind === 'pill') {
+      const key = th.dataset.pillField ? r[th.dataset.pillField] : val;
+      const color = ((PILLS[th.dataset.pill] || {})[key]) || 'outline';
+      const pill = el('span', 'sk-pill sk-pill-' + color);
+      const pic = (PILL_ICONS[th.dataset.pill] || {})[key];
+      if (pic) pill.appendChild(SK.icon(pic, 'sk-ic-xs'));
+      pill.append(SK.format(val, th.dataset.fmt || 'text'));
+      td.appendChild(pill);
+      return;
+    }
+    if (kind === 'deadline') {
+      const late = r[th.dataset.flagField || 'overdue'] === 'yes';
+      const wrap = el('span', 'sk-date' + (late ? ' sk-overdue' : ''));
+      wrap.appendChild(SK.icon(late ? 'alert' : 'calendar', 'sk-ic-xs'));
+      wrap.append((late ? 'Overdue · ' : '') + SK.format(val, 'date'));
+      td.appendChild(wrap);
+      return;
+    }
+    if (kind === 'bar') {
+      td.classList.add('sk-num');
+      const wrap = el('div', 'sk-cellbar');
+      const bar = el('span', 'sk-minibar');
+      const fill = el('i');
+      fill.style.width = Math.max(0, Math.min(100, +val || 0)) + '%';
+      bar.appendChild(fill);
+      wrap.append(el('span', '', SK.format(val, th.dataset.fmt || 'pct1')), bar);
+      td.appendChild(wrap);
+      return;
+    }
+    if (kind === 'count' || kind === 'count0') {
+      td.classList.add('sk-num');
+      const n = +val || 0;
+      const alarm = kind === 'count' ? n > 0 : n === 0;
+      if (alarm) {
+        const pill = el('span', 'sk-pill sk-pill-red');
+        pill.append(SK.icon(kind === 'count' ? 'alert' : 'xcircle', 'sk-ic-xs'), SK.format(val, 'int'));
+        td.appendChild(pill);
+      } else td.appendChild(el('span', 'sk-muted0', SK.format(val, 'int')));
+      return;
+    }
+    td.textContent = SK.format(val, th.dataset.fmt);
+    if (th.classList.contains('sk-num')) td.classList.add('sk-num');
+    if (th.classList.contains('sk-wrap')) td.classList.add('sk-wrap');
+    const tone = SK.flagTone(th.dataset.flag, val, r);
+    if (tone) td.classList.add('sk-cell-' + tone);
+  };
+  dash.draw('tbl', (tbody) => {
+    const table = tbody.closest('table');
+    if (!table) return;
+    const res = dash.data(table.dataset.source);
+    if (res.status === 'loading') return;
+    const box = table.closest('.sk-tablebox');
+    const empty = box ? box.querySelector('.sk-empty') : null;
+    const failed = box ? box.querySelector('.sk-failed') : null;
+    const ok = res.status === 'ok' && Array.isArray(res.data);
+    const rows = ok ? res.data : [];
+    if (failed) failed.hidden = ok || res.status === 'connect';
+    if (empty) empty.hidden = !ok || rows.length > 0;
+    const keys = (table.dataset.rowKey || '').split(',');
+    const ths = [...table.querySelectorAll('thead th')];
+    tbody.replaceChildren(...rows.map((r) => {
+      const tr = document.createElement('tr');
+      tr.dataset.key = keys.map((k) => encodeURIComponent(String(r[k] ?? ''))).join(',');
+      ths.forEach((th) => { const td = document.createElement('td'); SK.cell(td, th, r); tr.appendChild(td); });
+      return tr;
+    }));
+  });
+
+  /* ---------------------------------------------------------------- filters */
+  dash.draw('f_org', (sel) => {
+    const { status, rows } = SK.rows('erp_sites');
+    const orgs = d3.groups(rows, (r) => r.org).map(([org, rs]) => ({ org, name: rs[0].org_name }));
+    sel.replaceChildren(new Option('All organisations', ''), ...orgs.map((o) => new Option(o.name, o.org)));
+    sel.value = dash.params().org || '';
+    sel.disabled = status !== 'ok';
+    sel.onchange = () => dash.setParams({ org: sel.value || null, site: null });
+  });
+  dash.draw('f_site', (sel) => {
+    const { status, rows } = SK.rows('erp_sites');
+    const org = dash.params().org || '';
+    const sites = rows.filter((r) => !org || r.org === org);
+    sel.replaceChildren(new Option('All sites', ''), ...sites.map((s) => new Option(s.site_name, s.site)));
+    const cur = dash.params().site || '';
+    sel.value = sites.some((s) => s.site === cur) ? cur : '';
+    sel.disabled = status !== 'ok';
+    sel.onchange = () => dash.setParams({ site: sel.value || null });
+  });
+  const periodBtns = [...document.querySelectorAll('#dash-root .sk-seg-btn[data-period]')];
+  periodBtns.forEach((b) => b.addEventListener('click', () => dash.setParams({ period: b.dataset.period })));
+  const resetBtn = document.querySelector('#dash-root #sk-reset');
+  if (resetBtn) resetBtn.addEventListener('click', () => dash.resetParams());
+  dash.onData(() => {
+    const p = dash.params().period || 'ytd';
+    periodBtns.forEach((b) => {
+      const on = b.dataset.period === p;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  });
+
+  /* ---------------------------------------------------------------- tabs */
+  const panels = () => [...document.querySelectorAll('#dash-root .sk-panel')];
+  const tabs = () => [...document.querySelectorAll('#dash-root .sk-tab')];
+  SK.openTab = (id, focusTab) => {
+    const ps = panels();
+    if (!ps.some((p) => p.id === id)) return false;
+    ps.forEach((p) => { p.hidden = p.id !== id; });
+    tabs().forEach((t) => {
+      const on = t.getAttribute('aria-controls') === id;
+      t.setAttribute('aria-selected', on ? 'true' : 'false');
+      t.tabIndex = on ? 0 : -1;
+      if (on && focusTab) t.focus();
+    });
+    dash.setLink(id);
+    return true;
+  };
+  tabs().forEach((t) => {
+    t.addEventListener('click', () => SK.openTab(t.getAttribute('aria-controls')));
+    t.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      const all = tabs();
+      const i = all.indexOf(t);
+      const next = all[(i + (e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length];
+      e.preventDefault();
+      SK.openTab(next.getAttribute('aria-controls'), true);
+    });
+  });
+  document.querySelectorAll('#dash-root .sk-goto').forEach((a) => a.addEventListener('click', (e) => {
+    e.preventDefault();
+    if (SK.openTab(a.dataset.tab)) {
+      const nav = document.querySelector('#dash-root .sk-tabs');
+      if (nav && nav.scrollIntoView) nav.scrollIntoView({ block: 'start' });
+    }
+  }));
+  const bannerBtn = document.querySelector('#dash-root #sk-banner-go');
+  if (bannerBtn) bannerBtn.addEventListener('click', () => {
+    SK.openTab('esg-overview');
+    const box = document.querySelector('#dash-root #ov-alerts');
+    if (box && box.scrollIntoView) box.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  });
+  const fromHash = () => {
+    const h = decodeURIComponent((location.hash || '').slice(1));
+    if (h) SK.openTab(h);
+  };
+  fromHash();
+  window.addEventListener('hashchange', fromHash);
+
+  /* ---------------------------------------------------------------- charts */
+  SK.seriesColor = (spec, i) => {
+    if (spec === 'critical') return 'var(--cds-chart-status-critical)';
+    if (spec && isNaN(+spec)) return `var(--sk-${spec})`;
+    const n = (dash.colors && dash.colors.length) || 1;
+    const k = spec !== undefined && spec !== null && spec !== '' ? +spec : i;
+    return dash.colors[k % n];
+  };
+  // Series names live in the chart's legend in the HTML; the drawing reads them and colours the swatches.
+  SK.legend = (el) => {
+    const box = el.closest('.sk-chart');
+    const items = box ? [...box.querySelectorAll('.sk-legend [data-series]')] : [];
+    return items.map((li, i) => {
+      const color = SK.seriesColor(li.dataset.color, i);
+      return { key: li.dataset.series, label: li.textContent.trim(), color, negate: li.dataset.negate === 'true', ref: li.dataset.shape === 'dash', off: li.classList.contains('is-off') };
+    });
+  };
+  SK.shown = (series) => { const on = series.filter((x) => !x.off); return on.length ? on : series.slice(0, 1); };
+  document.querySelectorAll('#dash-root .sk-legend li[data-series]').forEach((li) => {
+    const toggle = () => {
+      li.classList.toggle('is-off');
+      li.setAttribute('aria-pressed', li.classList.contains('is-off') ? 'false' : 'true');
+      const plot = li.closest('.sk-chart') && li.closest('.sk-chart').querySelector('.sk-plot[data-draw]');
+      if (plot) dash.draw(plot.dataset.draw);
+    };
+    li.addEventListener('click', toggle);
+    li.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
+  });
+  // View switches on a chart: the chosen view is kept per chart and the chart redraws.
+  SK.views = {};
+  SK.viewOf = (el) => {
+    const card = el.closest('.sk-chart');
+    if (!card) return null;
+    if (SK.views[card.id]) return SK.views[card.id];
+    const first = card.querySelector('.sk-view');
+    return first ? first.dataset.view : null;
+  };
+  document.querySelectorAll('#dash-root .sk-views').forEach((group) => {
+    const btns = [...group.querySelectorAll('.sk-view')];
+    btns.forEach((b) => b.addEventListener('click', () => {
+      btns.forEach((x) => { const on = x === b; x.classList.toggle('is-on', on); x.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+      const card = group.closest('.sk-chart');
+      if (!card) return;
+      SK.views[card.id] = b.dataset.view;
+      const plot = card.querySelector('.sk-plot[data-draw]');
+      if (plot) dash.draw(plot.dataset.draw);
+    }));
+  });
+  // Clicking a site in a chart filters the whole dashboard to it; clicking it again clears the filter.
+  SK.siteClick = (r) => { const q = dash.params(); dash.setParams({ site: q.site === r.site ? null : r.site }); };
+  SK.siteActive = (r) => { const q = dash.params(); return !q.site || q.site === r.site; };
+  SK.aria = (el) => {
+    const box = el.closest('.sk-chart');
+    const h = box ? box.querySelector('.sk-h3') : null;
+    return h ? h.textContent.trim() : 'Chart';
+  };
+  SK.svg = (el, W, H) => d3.select(el).append('svg')
+    .attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', SK.aria(el));
+  SK.textWidth = (svg, texts, cls) => {
+    const g = svg.append('g').attr('class', cls || 'sk-axis').attr('visibility', 'hidden');
+    let w = 0;
+    texts.forEach((t) => {
+      const node = g.append('text').attr('class', cls === 'sk-val' || cls === 'sk-lab' ? cls : null).text(t).node();
+      const len = node.getComputedTextLength ? node.getComputedTextLength() : 0;
+      w = Math.max(w, len || String(t).length * 6.8);
+    });
+    g.remove();
+    return w;
+  };
+  SK.fitText = (node, maxW) => {
+    const full = node.textContent;
+    if (!node.getComputedTextLength || node.getComputedTextLength() <= maxW) return;
+    let lo = 0, hi = full.length;
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2);
+      node.textContent = full.slice(0, mid) + '…';
+      if (node.getComputedTextLength() <= maxW) lo = mid; else hi = mid - 1;
+    }
+    node.textContent = full.slice(0, lo) + '…';
+  };
+  SK.yAxis = (svg, y, ticks, x0, x1, fmt) => {
+    svg.append('g').attr('class', 'sk-grid').selectAll('line').data(ticks).join('line')
+      .attr('x1', x0).attr('x2', x1).attr('y1', (d) => y(d)).attr('y2', (d) => y(d));
+    svg.append('g').attr('class', 'sk-axis').selectAll('text').data(ticks).join('text')
+      .attr('x', x0 - 6).attr('y', (d) => y(d)).attr('dy', '0.32em').attr('text-anchor', 'end').text(fmt);
+  };
+  SK.xLabels = (svg, labels, xAt, yPos, step) => {
+    const w = SK.textWidth(svg, labels) + 10;
+    const every = Math.max(1, Math.ceil(w / Math.max(1, step)));
+    const n = labels.length;
+    const g = svg.append('g').attr('class', 'sk-axis');
+    labels.forEach((lab, i) => {
+      if ((n - 1 - i) % every === 0) g.append('text').attr('x', xAt(i)).attr('y', yPos).attr('text-anchor', 'middle').text(lab);
+    });
+  };
+  SK.tip = (box) => {
+    const tip = document.createElement('div');
+    tip.className = 'sk-tip';
+    tip.hidden = true;
+    box.appendChild(tip);
+    return {
+      show(title, lines, x, y) {
+        tip.replaceChildren();
+        const h = document.createElement('div');
+        h.className = 'sk-tip-h';
+        h.textContent = title;
+        tip.appendChild(h);
+        lines.forEach((l) => {
+          const row = document.createElement('div');
+          row.className = 'sk-tip-row';
+          if (l.color) {
+            const s = document.createElement('i');
+            s.className = 'sk-tsw';
+            s.style.background = l.color;
+            row.appendChild(s);
+          }
+          const a = document.createElement('span');
+          a.textContent = l.label;
+          const b = document.createElement('b');
+          b.textContent = l.value;
+          row.append(a, b);
+          tip.appendChild(row);
+        });
+        tip.hidden = false;
+        const bw = box.clientWidth, bh = box.clientHeight, tw = tip.offsetWidth, th = tip.offsetHeight;
+        let left = x + 14;
+        if (left + tw > bw) left = Math.max(0, x - tw - 14);
+        let top = y - th - 10;
+        if (top < 0) top = Math.min(Math.max(0, y + 14), Math.max(0, bh - th));
+        tip.style.left = left + 'px';
+        tip.style.top = top + 'px';
+      },
+      hide() { tip.hidden = true; },
+    };
+  };
+  // Pointer and touch: find the nearest column and show its tooltip.
+  SK.hover = (el, svg, o) => {
+    const tip = SK.tip(el);
+    const band = svg.append('rect').attr('class', 'sk-band').attr('y', o.top).attr('height', Math.max(0, o.bottom - o.top))
+      .attr('width', o.band).attr('visibility', 'hidden');
+    const overlay = svg.append('rect').attr('x', o.left).attr('y', o.top)
+      .attr('width', Math.max(0, o.right - o.left)).attr('height', Math.max(0, o.bottom - o.top))
+      .style('fill', 'transparent').style('cursor', 'crosshair');
+    const move = (event) => {
+      const [mx, my] = d3.pointer(event, svg.node());
+      const i = d3.minIndex(o.centers, (c) => Math.abs(c - mx));
+      if (i < 0) return;
+      band.attr('x', o.centers[i] - o.band / 2).attr('visibility', 'visible');
+      const t = o.tip(i);
+      const k = el.clientWidth / o.W;
+      tip.show(t.title, t.lines, o.centers[i] * k, my * k);
+    };
+    overlay.on('pointermove', move).on('pointerdown', move)
+      .on('pointerleave', () => { band.attr('visibility', 'hidden'); tip.hide(); });
+  };
+
+  // Vertical bars, stacked (with negatives below zero) or side by side.
+  SK.bars = (el, o) => {
+    const rows = o.rows, series = o.series.filter((s) => !s.ref);
+    el.replaceChildren();
+    const W = Math.max(240, Math.floor(el.clientWidth || 600)), H = o.height || 220;
+    const svg = SK.svg(el, W, H);
+    const val = (r, s) => { const x = +r[s.key] || 0; return s.negate ? -x : x; };
+    let lo = 0, hi = 0;
+    rows.forEach((r) => {
+      if (o.stacked) {
+        let pos = 0, neg = 0;
+        series.forEach((s) => { const x = val(r, s); if (x >= 0) pos += x; else neg += x; });
+        hi = Math.max(hi, pos); lo = Math.min(lo, neg);
+      } else series.forEach((s) => { const x = val(r, s); hi = Math.max(hi, x); lo = Math.min(lo, x); });
+    });
+    if (o.ref !== undefined && o.ref !== null) hi = Math.max(hi, o.ref);
+    if (hi === 0 && lo === 0) hi = 1;
+    const y = d3.scaleLinear().domain([lo, hi]).nice(4);
+    const counts = rows.every((r) => series.every((s) => Number.isInteger(+r[s.key] || 0)));
+    const ticks = counts ? y.ticks(Math.max(1, Math.min(4, Math.ceil(y.domain()[1] - y.domain()[0])))).filter(Number.isInteger) : y.ticks(4);
+    const fmt = o.fmt || SK.axisFmt;
+    const m = { t: 10, r: 6, b: 22, l: Math.ceil(SK.textWidth(svg, ticks.map(fmt))) + 10 };
+    y.range([H - m.b, m.t]);
+    const x = d3.scaleBand().domain(d3.range(rows.length)).range([m.l, W - m.r]).paddingInner(0.28).paddingOuter(0.12);
+    SK.yAxis(svg, y, ticks, m.l, W - m.r, fmt);
+    SK.xLabels(svg, rows.map(o.xLabel), (i) => x(i) + x.bandwidth() / 2, H - 5, x.step());
+    const g = svg.append('g');
+    rows.forEach((r, i) => {
+      if (o.stacked) {
+        let pos = 0, neg = 0;
+        series.forEach((s) => {
+          const v = val(r, s);
+          if (!v) return;
+          const y0 = v >= 0 ? pos : neg, y1 = y0 + v;
+          if (v >= 0) pos = y1; else neg = y1;
+          g.append('rect').attr('rx', 1.5).attr('x', x(i)).attr('width', x.bandwidth())
+            .attr('y', y(Math.max(y0, y1))).attr('height', Math.max(1, Math.abs(y(y0) - y(y1)))).style('fill', s.color);
+        });
+      } else {
+        const bw = x.bandwidth() / series.length;
+        series.forEach((s, j) => {
+          const v = val(r, s);
+          if (!v) return;
+          g.append('rect').attr('rx', 2).attr('x', x(i) + j * bw).attr('width', Math.max(1, bw - 2))
+            .attr('y', y(Math.max(0, v))).attr('height', Math.max(1, Math.abs(y(v) - y(0)))).style('fill', s.color);
+        });
+      }
+    });
+    svg.append('line').attr('class', 'sk-zero').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y(0)).attr('y2', y(0));
+    if (o.ref !== undefined && o.ref !== null) svg.append('line').attr('class', 'sk-ref').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y(o.ref)).attr('y2', y(o.ref));
+    SK.hover(el, svg, {
+      W, top: m.t, bottom: H - m.b, left: m.l, right: W - m.r, band: x.step(),
+      centers: rows.map((r, i) => x(i) + x.bandwidth() / 2), tip: (i) => o.tip(rows[i], series),
+    });
+  };
+
+  // Lines drawn point to point, with the latest value printed at the end of each line.
+  SK.lines = (el, o) => {
+    const rows = o.rows, series = o.series.filter((s) => !s.ref);
+    el.replaceChildren();
+    const W = Math.max(240, Math.floor(el.clientWidth || 600)), H = o.height || 220;
+    const svg = SK.svg(el, W, H);
+    const fmt = o.fmt || SK.axisFmt, vfmt = o.valueFmt || fmt;
+    const vals = [];
+    rows.forEach((r) => series.forEach((s) => { const v = r[s.key]; if (v !== null && v !== undefined && isFinite(v)) vals.push(+v); }));
+    (o.refs || []).forEach((v) => { if (v !== null && v !== undefined) vals.push(+v); });
+    const hi = o.max !== undefined ? o.max : (d3.max(vals) || 1);
+    const lo = o.min !== undefined ? o.min : Math.min(0, d3.min(vals) ?? 0);
+    const y = d3.scaleLinear().domain([lo, hi === lo ? lo + 1 : hi]).nice(4);
+    const ticks = y.ticks(4);
+    const ends = series.map((s) => {
+      for (let i = rows.length - 1; i >= 0; i--) {
+        const v = rows[i][s.key];
+        if (v !== null && v !== undefined && isFinite(v)) return { s, i, v: +v, text: vfmt(+v) };
+      }
+      return null;
+    }).filter(Boolean);
+    const m = { t: 12, b: 22, l: Math.ceil(SK.textWidth(svg, ticks.map(fmt))) + 10, r: Math.ceil(SK.textWidth(svg, ends.map((e) => e.text), 'sk-val')) + 12 };
+    y.range([H - m.b, m.t]);
+    const x = d3.scalePoint().domain(d3.range(rows.length)).range([m.l, W - m.r]).padding(0.25);
+    SK.yAxis(svg, y, ticks, m.l, W - m.r, fmt);
+    SK.xLabels(svg, rows.map(o.xLabel), (i) => x(i), H - 5, x.step());
+    (o.refs || []).forEach((v) => {
+      if (v === null || v === undefined) return;
+      svg.append('line').attr('class', 'sk-ref').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y(v)).attr('y2', y(v));
+    });
+    series.forEach((s) => {
+      const pts = rows.map((r, i) => ({ i, v: r[s.key] === null || r[s.key] === undefined ? null : +r[s.key] }));
+      const line = d3.line().defined((d) => d.v !== null && isFinite(d.v)).x((d) => x(d.i)).y((d) => y(d.v));
+      svg.append('path').attr('class', 'sk-line').attr('d', line(pts)).style('stroke', s.color);
+      svg.append('g').selectAll('circle').data(pts.filter((d) => d.v !== null && isFinite(d.v))).join('circle')
+        .attr('cx', (d) => x(d.i)).attr('cy', (d) => y(d.v)).attr('r', 2.6).style('fill', s.color);
+    });
+    const placed = ends.map((e) => ({ ...e, y: y(e.v) })).sort((a, b) => a.y - b.y);
+    for (let k = 1; k < placed.length; k++) if (placed[k].y - placed[k - 1].y < 13) placed[k].y = placed[k - 1].y + 13;
+    placed.forEach((e) => svg.append('text').attr('class', 'sk-val').attr('x', x(e.i) + 7).attr('y', e.y).attr('dy', '0.32em')
+      .style('fill', e.s.color).text(e.text));
+    SK.hover(el, svg, {
+      W, top: m.t, bottom: H - m.b, left: m.l, right: W - m.r, band: Math.max(8, x.step()),
+      centers: rows.map((r, i) => x(i)), tip: (i) => o.tip(rows[i], series),
+    });
+  };
+
+  // Horizontal bars, one row per item, stacked by series (or one colour per row), with an optional icon and the total at the end.
+  SK.hbars = (el, o) => {
+    const rows = o.rows, series = o.series.filter((s) => !s.ref);
+    el.replaceChildren();
+    const W = Math.max(240, Math.floor(el.clientWidth || 600));
+    const barH = o.barH || 15, gap = 11, top = 4, iconW = o.icon ? 22 : 0;
+    const H = top + rows.length * (barH + gap);
+    const svg = SK.svg(el, W, H);
+    const labels = rows.map(o.label);
+    const totals = rows.map((r) => d3.sum(series, (s) => +r[s.key] || 0));
+    const endText = rows.map((r, i) => (o.endLabel ? o.endLabel(r, totals[i]) : SK.format(totals[i], 'int')));
+    const labW = Math.min(W * 0.4, SK.textWidth(svg, labels, 'sk-lab'));
+    const endW = SK.textWidth(svg, endText, 'sk-val');
+    const m = { l: Math.ceil(labW) + iconW + 12, r: Math.ceil(endW) + 10 };
+    const x = d3.scaleLinear().domain([0, d3.max(totals) || 1]).range([m.l, Math.max(m.l + 20, W - m.r)]);
+    rows.forEach((r, i) => {
+      const y0 = top + i * (barH + gap);
+      const lab = svg.append('text').attr('class', 'sk-lab').attr('x', m.l - 10).attr('y', y0 + barH / 2).attr('dy', '0.32em')
+        .attr('text-anchor', 'end').text(labels[i]);
+      SK.fitText(lab.node(), labW);
+      if (o.icon) {
+        const tw = lab.node().getComputedTextLength ? lab.node().getComputedTextLength() : labW;
+        const ic = SK.icon(o.icon(r));
+        ic.setAttribute('x', Math.max(0, m.l - 10 - tw - 20));
+        ic.setAttribute('y', y0 + barH / 2 - 8);
+        ic.setAttribute('width', 16);
+        ic.setAttribute('height', 16);
+        ic.style.color = o.rowColors ? SK.palette[i % SK.palette.length] : 'var(--color-fg-muted)';
+        svg.node().appendChild(ic);
+      }
+      let acc = 0;
+      const dim = o.isActive && !o.isActive(r);
+      series.forEach((s) => {
+        const v = +r[s.key] || 0;
+        if (!v) return;
+        svg.append('rect').attr('x', x(acc)).attr('y', y0).attr('height', barH).attr('rx', 2).style('opacity', dim ? 0.28 : 1)
+          .attr('width', Math.max(1, x(acc + v) - x(acc))).style('fill', o.rowColors ? SK.palette[i % SK.palette.length] : s.color);
+        acc += v;
+      });
+      svg.append('text').attr('class', 'sk-val').attr('x', x(acc) + 6).attr('y', y0 + barH / 2).attr('dy', '0.32em').text(endText[i]);
+    });
+    const tip = SK.tip(el);
+    rows.forEach((r, i) => {
+      const y0 = top + i * (barH + gap) - gap / 2;
+      const show = (event) => {
+        const [mx, my] = d3.pointer(event, svg.node());
+        const t = o.tip(r, series, i);
+        const k = el.clientWidth / W;
+        tip.show(t.title, t.lines, mx * k, my * k);
+      };
+      const hit = svg.append('rect').attr('x', 0).attr('y', y0).attr('width', W).attr('height', barH + gap)
+        .style('fill', 'transparent').on('pointermove', show).on('pointerdown', show).on('pointerleave', () => tip.hide());
+      if (o.onClick && (!o.canClick || o.canClick(r))) hit.style('cursor', 'pointer').on('click', () => o.onClick(r));
+    });
+  };
+
+  // Registers a chart: waits for its sources, shows "No data" or "Failed to load", else draws.
+  SK.chart = (name, ids, build) => dash.draw(name, (el) => {
+    const res = ids.map((id) => dash.data(id));
+    if (res.some((r) => r.status === 'loading')) return;
+    const box = el.closest('.sk-chart');
+    const failed = box ? box.querySelector('.sk-failed') : null;
+    const empty = box ? box.querySelector('.sk-empty') : null;
+    el.classList.remove('dash-skeleton');
+    const bad = res.some((r) => r.status !== 'ok');
+    let drawn = false;
+    if (!bad) drawn = build(el, res.map((r) => (Array.isArray(r.data) ? r.data : []))) !== false;
+    if (failed) failed.hidden = !bad || res.every((r) => r.status === 'ok' || r.status === 'connect');
+    if (empty) empty.hidden = bad || drawn;
+    if (!drawn) el.replaceChildren();
+  });
+
+  /* ---------------------------------------------------------------- overview: board briefing */
+  // Pillar tiles open their tab.
+  document.querySelectorAll('#dash-root .sk-pillar[data-goto]').forEach((b) => b.addEventListener('click', () => {
+    if (SK.openTab(b.dataset.goto)) {
+      const nav = document.querySelector('#dash-root .sk-tabs');
+      if (nav && nav.scrollIntoView) nav.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }
+  }));
+
+  // Board attention: shows the flagged issues only, or the all-clear line.
+  dash.draw('attn_vis', (el) => {
+    const list = el.parentElement && el.parentElement.querySelector('.sk-alerts');
+    if (!list) return;
+    const res = dash.data('attention');
+    if (res.status === 'loading') return;
+    const rows = res.status === 'ok' && Array.isArray(res.data) ? res.data : [];
+    let shown = 0;
+    list.querySelectorAll(':scope > li[data-alert]').forEach((li) => {
+      if (li.dataset.alert === 'none') return;
+      const row = rows.find((r) => r.key === li.dataset.alert);
+      const on = !!row && row.flagged === 'yes';
+      li.hidden = !on;
+      if (on) shown += 1;
+    });
+    const none = list.querySelector(':scope > li[data-alert="none"]');
+    if (none) none.hidden = res.status !== 'ok' || shown > 0;
+  });
+
+  // Hotspot chip: the site where an issue is most concentrated.
+  dash.draw('hot', (el) => {
+    const res = dash.data('attention');
+    if (res.status === 'loading') return;
+    el.replaceChildren();
+    const row = res.status === 'ok' && Array.isArray(res.data) ? res.data.find((r) => r.key === el.dataset.key) : null;
+    if (!row || !row.hotspot) { el.hidden = true; return; }
+    el.hidden = false;
+    const name = document.createElement('span');
+    name.dataset.source = 'attention'; name.dataset.field = 'hotspot'; name.dataset.where = 'key=' + row.key;
+    name.textContent = row.hotspot;
+    const n = document.createElement('b');
+    n.dataset.source = 'attention'; n.dataset.field = 'hotspot_count'; n.dataset.where = 'key=' + row.key;
+    n.textContent = SK.format(row.hotspot_count, 'int');
+    el.append(SK.icon('pin', 'sk-ic-xs'), name, n);
+  });
+
+  // Site risk heatmap: each cell shaded by how it compares with the worst site; a click on a site filters everything.
+  dash.draw('heat', (tbody) => {
+    const table = tbody.closest('table');
+    if (!table) return;
+    const res = dash.data(table.dataset.source);
+    if (res.status === 'loading') return;
+    const rows = res.status === 'ok' && Array.isArray(res.data) ? res.data : [];
+    const ths = [...table.querySelectorAll('thead th')];
+    const max = {};
+    ths.forEach((th) => { if (th.dataset.kind === 'heat') max[th.dataset.field] = d3.max(rows, (r) => +r[th.dataset.field] || 0) || 0; });
+    const q = dash.params();
+    const hot = d3.interpolateRgb('#fbe3dd', '#d5544b');
+    tbody.replaceChildren(...rows.map((r) => {
+      const tr = document.createElement('tr');
+      tr.dataset.key = encodeURIComponent(r.site);
+      tr.className = q.site ? (q.site === r.site ? 'is-sel' : 'is-dim') : '';
+      ths.forEach((th) => {
+        const td = document.createElement('td');
+        if (th.dataset.kind === 'heat') {
+          const v = +r[th.dataset.field] || 0, m = max[th.dataset.field];
+          td.className = 'sk-heat sk-num';
+          td.textContent = SK.format(r[th.dataset.field], th.dataset.fmt || 'int');
+          if (v > 0 && m > 0) {
+            const k = v / m;
+            td.style.background = hot(0.15 + 0.85 * k);
+            td.style.color = k > 0.55 ? '#ffffff' : '#7a2620';
+            td.style.fontWeight = '700';
+          } else td.classList.add('sk-heat-zero');
+        } else SK.cell(td, th, r);
+        tr.appendChild(td);
+      });
+      tr.addEventListener('click', () => SK.siteClick(r));
+      return tr;
+    }));
+  });
+
+  // Diverging bars: change on the comparison window, coloured by whether it is good news.
+  SK.diverge = (el, o) => {
+    const rows = o.rows;
+    el.replaceChildren();
+    const W = Math.max(260, Math.floor(el.clientWidth || 600));
+    const barH = 15, gap = 10, top = 6;
+    const H = top + rows.length * (barH + gap);
+    const svg = SK.svg(el, W, H);
+    const labW = Math.min(W * 0.36, SK.textWidth(svg, rows.map((r) => r.label), 'sk-lab'));
+    const vals = rows.map((r) => (r.change_pct > 0 ? '+' : '') + r.change_pct + '%');
+    const valW = SK.textWidth(svg, vals, 'sk-val') + 8;
+    const cap = o.cap || 100;
+    const x = d3.scaleLinear().domain([-cap, cap]).range([labW + 14 + valW, W - valW]).clamp(true);
+    const color = (t) => (t === 'good' ? 'var(--sk-green)' : t === 'bad' ? 'var(--sk-red)' : 'var(--sk-slate)');
+    svg.append('line').attr('class', 'sk-zero').attr('x1', x(0)).attr('x2', x(0)).attr('y1', 0).attr('y2', H);
+    const tip = SK.tip(el);
+    rows.forEach((r, i) => {
+      const y0 = top + i * (barH + gap);
+      const lab = svg.append('text').attr('class', 'sk-lab').attr('x', labW + 4).attr('y', y0 + barH / 2).attr('dy', '0.32em').attr('text-anchor', 'end').text(r.label);
+      SK.fitText(lab.node(), labW);
+      const x0 = x(0), x1 = x(r.change_pct);
+      svg.append('rect').attr('x', Math.min(x0, x1)).attr('y', y0).attr('width', Math.max(2, Math.abs(x1 - x0))).attr('height', barH).attr('rx', 3)
+        .style('fill', color(r.tone));
+      if (Math.abs(r.change_pct) > cap) {
+        svg.append('text').attr('class', 'sk-val').attr('x', r.change_pct > 0 ? x1 - 4 : x1 + 4).attr('y', y0 + barH / 2).attr('dy', '0.32em')
+          .attr('text-anchor', r.change_pct > 0 ? 'end' : 'start').style('fill', '#fff').text('»');
+      }
+      svg.append('text').attr('class', 'sk-val').attr('x', r.change_pct >= 0 ? x1 + 6 : x1 - 6).attr('y', y0 + barH / 2).attr('dy', '0.32em')
+        .attr('text-anchor', r.change_pct >= 0 ? 'start' : 'end').style('fill', color(r.tone)).text(vals[i]);
+      const show = (event) => {
+        const [mx, my] = d3.pointer(event, svg.node());
+        const t = o.tip(r);
+        const k = el.clientWidth / W;
+        tip.show(t.title, t.lines, mx * k, my * k);
+      };
+      svg.append('rect').attr('x', 0).attr('y', y0 - gap / 2).attr('width', W).attr('height', barH + gap).style('fill', 'transparent')
+        .on('pointermove', show).on('pointerdown', show).on('pointerleave', () => tip.hide());
+    });
+  };
+})();
