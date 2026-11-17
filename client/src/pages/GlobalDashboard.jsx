@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../api';
-import { Page, PageHeader, Card, CardHead, Note, Btn, C, ICON } from '../components/ui';
+import { Page, PageHeader, Card, Note, Btn, C, ICON } from '../components/ui';
 import ExternalGrievances from './grv/ExternalGrievances';
 
 // The dashboard itself is a self-contained static page (d3 + its own small
@@ -21,10 +21,15 @@ const DASH_URL = '/esg-dashboard/index.html';
 // fallback if measuring the frame ever fails.
 const FALLBACK_HEIGHT = 900;
 
+// The dashboard's own Communities panel. Its tab stays where it is; what the
+// tab opens is the Grievance Tracker itself.
+const COMMUNITIES = 'esg-communities';
+
 export default function GlobalDashboard({ user }) {
   const frame = useRef(null);
   const [loaded, setLoaded] = useState(false);
   const [height, setHeight] = useState(FALLBACK_HEIGHT);
+  const [tab, setTab] = useState('');
 
   // 'loading' -> 'live' (real grievances) or 'sample' (the fetch failed, the
   // page is showing what it shipped with).
@@ -62,29 +67,7 @@ export default function GlobalDashboard({ user }) {
     // targets_factors is left alone: the 80% closure target and the emission
     // factors are constants from the KPI catalogue, not invented measurements.
     try { win.dash?.setParams({}); } catch { /* the page will still show its own data */ }
-    hideCommunitiesTab();
   }, [feed]);
-
-  // The grievances are shown below as the Grievance Tracker itself, so the
-  // frame's own Communities tab would be a second, different rendering of the
-  // same thing. Hidden rather than deleted from the vendored page, so the
-  // dashboard still stands on its own if it is opened full screen.
-  function hideCommunitiesTab() {
-    try {
-      const doc = frame.current?.contentDocument;
-      if (!doc) return;
-      const tab = [...doc.querySelectorAll('.sk-tab')]
-        .find(t => /communities/i.test(t.textContent || ''));
-      if (!tab) return;
-      tab.style.display = 'none';
-      const id = tab.getAttribute('aria-controls') || tab.dataset.panel;
-      if (id) { const panel = doc.getElementById(id); if (panel) panel.hidden = true; }
-      if (tab.classList.contains('is-on')) {
-        const first = [...doc.querySelectorAll('.sk-tab')].find(t => t.style.display !== 'none');
-        first?.click();
-      }
-    } catch { /* leaving it visible is harmless */ }
-  }
 
   // Measuring the frame's own document does not work: its html, body and
   // #dash-root all carry a min-height of 100vh, which inside a frame means
@@ -96,9 +79,30 @@ export default function GlobalDashboard({ user }) {
     try {
       const doc = frame.current?.contentDocument;
       const root = doc?.getElementById('dash-root') || doc?.body;
-      const kids = root ? [...root.children].filter(el => el.tagName !== 'SCRIPT') : [];
-      if (!kids.length) return;
+      if (!root) return;
       const top = root.getBoundingClientRect().top;
+
+      // Which of the dashboard's own tabs is open. Read rather than wired to a
+      // click handler, so it is right however the tab was reached -- mouse,
+      // keyboard, or the #esg-communities link.
+      const open = doc.querySelector('.sk-tab[aria-selected="true"]');
+      const panel = open?.getAttribute('aria-controls') || '';
+      setTab(prev => (prev === panel ? prev : panel));
+
+      // On Communities the frame is cut just under its tab strip and the
+      // Grievance Tracker is rendered in its place, so the tracker IS that
+      // tab's content rather than a second thing below the dashboard.
+      if (panel === COMMUNITIES) {
+        const bar = doc.querySelector('.sk-tabs');
+        if (bar) {
+          const h = Math.ceil(bar.getBoundingClientRect().bottom - top) + 2;
+          if (h > 80) setHeight(prev => (Math.abs(prev - h) > 2 ? h : prev));
+          return;
+        }
+      }
+
+      const kids = [...root.children].filter(el => el.tagName !== 'SCRIPT');
+      if (!kids.length) return;
       const h = Math.ceil(Math.max(...kids.map(el => el.getBoundingClientRect().bottom - top)));
       // Only on a real change, so a one-pixel wobble cannot loop
       if (h > 200) setHeight(prev => (Math.abs(prev - (h + 8)) > 2 ? h + 8 : prev));
@@ -177,19 +181,16 @@ export default function GlobalDashboard({ user }) {
           className="w-full block"
           style={{ height, border: 0 }}
         />
-      </Card>
 
-      {/* The communities side, as the Grievance Tracker itself -- the same
-          header, KPI cards and Dashboard / All / Open / Closed tabs, because
-          it is literally the same component rather than a copy of it. */}
-      <Card>
-        <CardHead title="Community grievances"
-          right={<span className="text-[12px]" style={{ color: C.muted }}>
-            The Grievance Tracker in full — the same figures as the Grievances page
-          </span>} />
-        <div className="p-4">
-          <ExternalGrievances user={user} embedded />
-        </div>
+        {/* The Communities tab's content: the Grievance Tracker itself -- the
+            same header, KPI cards and Dashboard / All / Open / Closed tabs,
+            because it is literally the same component as the Grievances page
+            rather than a copy of it. */}
+        {tab === COMMUNITIES && (
+          <div className="px-4 pb-4" style={{ background: C.page }}>
+            <ExternalGrievances user={user} embedded />
+          </div>
+        )}
       </Card>
     </Page>
   );
