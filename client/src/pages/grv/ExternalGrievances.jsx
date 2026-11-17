@@ -306,7 +306,7 @@ function NatureBreakdown({ data }) {
   );
 }
 
-export default function ExternalGrievances({ user }) {
+export default function ExternalGrievances({ user, embedded = false }) {
   const navigate = useNavigate();
   const isAdmin = user?.role === 'admin';
   const isAuditor = user?.role === 'auditor';
@@ -596,9 +596,21 @@ export default function ExternalGrievances({ user }) {
     projects.reduce((n, p) => n + (p.grv_sub_sections || []).length, 0) > 1;
   const showScopeFilters = !isAuditor || auditorHasChoice;
 
+  // `embedded` drops the full-screen shell so the whole dashboard -- the same
+  // header, the same KPI cards, the same Dashboard / All / Open / Closed tabs
+  // -- can be dropped inside another page. Reused rather than copied, so the
+  // two can never drift apart.
+  const Shell = embedded
+    ? ({ children }) => <div>{children}</div>
+    : ({ children }) => (
+      <div className="min-h-screen" style={{ background: C.page }}>
+        <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-6">{children}</div>
+      </div>
+    );
+
   return (
-    <div className="min-h-screen" style={{ background: C.page }}>
-      <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
+    <Shell>
+      <div>
 
         {/* ── HEADER ── */}
         <div className="bg-white rounded-xl border p-5 mb-4" style={{ borderColor: C.line }}>
@@ -1317,6 +1329,6 @@ export default function ExternalGrievances({ user }) {
           </div>
         </div>
       )}
-    </div>
+    </Shell>
   );
 }

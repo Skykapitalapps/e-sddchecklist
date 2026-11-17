@@ -3,11 +3,17 @@
 
 dash.calc('period', {
   title: 'Reporting window',
-  description: 'The months covered by the chosen period, and the window they are compared with. The latest month is the last month in the ERP monthly report.',
-  inputs: ['erp_site_month'],
-  fn: (erpMonths) => {
+  description: 'The months covered by the chosen period, and the window they are compared with. The latest month is the last month reported — from the ERP monthly report, or from the grievances when the ERP is not connected.',
+  inputs: ['erp_site_month', 'dd_grievances', 'scope'],
+  fn: (erpMonths, grievances, scope) => {
     const period = dash.params().period || 'ytd';
-    const latest = d3.max(erpMonths, (r) => r.month);
+    // The clock used to come from the ERP alone, so with the ERP not connected
+    // every period-based figure on the page silently went blank -- including
+    // the grievance KPIs, which have nothing to do with the ERP. Fall back to
+    // the latest month that has any data at all, then to the snapshot date.
+    const latest = d3.max(erpMonths, (r) => r.month)
+      || d3.max(grievances || [], (r) => (r.received_on || '').slice(0, 7))
+      || ((scope || [])[0] || {}).as_of?.slice(0, 7);
     if (!latest) return [];
     const [y, m] = latest.split('-').map(Number);
     const ym = (yy, mm) => new Date(Date.UTC(yy, mm - 1, 1)).toISOString().slice(0, 7);

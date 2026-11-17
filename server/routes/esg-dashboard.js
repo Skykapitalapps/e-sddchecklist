@@ -15,6 +15,7 @@ const { requireAuth } = require('../auth');
 const { isOwner } = require('../workspace');
 const { LEVEL_VALUES, toCanonicalLevel } = require('../config/escalationLevels');
 const { toCanonical } = require('../config/grievanceNatures');
+const HITECH = require('../config/hitechSites');
 
 const router = express.Router();
 
@@ -91,6 +92,24 @@ function buildFeed(grievances, projects, asOf) {
       sites.push({ org: r.org, org_name: r.org, site: r.site, site_name: r.site, site_type: 'Project section' });
     });
 
+    // Hitech's yards, as the dashboard's own site register. The ERP columns it
+    // would otherwise read -- the last lost-time injury, open high risks, open
+    // corrective actions -- are left null rather than zeroed: a zero is a
+    // measurement, and nothing here has been measured. `days_since_lti` falls
+    // out as NaN, which d3.min skips, so a yard cannot quietly become the best
+    // safety record in the company by having no data.
+    const erpSites = HITECH.SITES.map(s => ({
+      ...s,
+      as_of: asOf,
+      sector: 'Construction & Civil Works',
+      site_start: null,
+      last_lti_date: null,
+      open_high_risk: null,
+      grade_a_to_notify: null,
+      ca_open: null,
+      ca_overdue: null,
+    }));
+
     return {
       // "Now" on the dashboard -- open, overdue and escalated -- is counted
       // against this date.
@@ -99,6 +118,9 @@ function buildFeed(grievances, projects, asOf) {
       dd_grievances: rows,
       dd_sites: sites.sort((a, b) => a.org.localeCompare(b.org) || a.site.localeCompare(b.site)),
       dropped_without_date: grievances.length - rows.length,
+      erp_sites: erpSites,
+      sites_complete: HITECH.COMPLETE,
+      sites_estimated_total: HITECH.ESTIMATED_TOTAL,
     };
 }
 

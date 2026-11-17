@@ -111,7 +111,7 @@ export default function App() {
                 {/* Owner only while it is being built. Anyone else who types
                     the URL is sent home rather than shown a half-built page. */}
                 <Route path="/esg-dashboard"
-                  element={isOwner(user) ? <GlobalDashboard /> : <Navigate to="/" />} />
+                  element={isOwner(user) ? <GlobalDashboard user={user} /> : <Navigate to="/" />} />
                 <Route path="/login"           element={<Navigate to="/" />} />
                 <Route path="*"               element={<Navigate to="/" />} />
               </>

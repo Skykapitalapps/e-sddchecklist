@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../api';
-import { Page, PageHeader, Card, Note, Btn, C, ICON } from '../components/ui';
+import { Page, PageHeader, Card, CardHead, Note, Btn, C, ICON } from '../components/ui';
+import ExternalGrievances from './grv/ExternalGrievances';
 
 // The dashboard itself is a self-contained static page (d3 + its own small
 // runtime) served from client/public/esg-dashboard. It is shown in a frame so
@@ -20,7 +21,7 @@ const DASH_URL = '/esg-dashboard/index.html';
 // fallback if measuring the frame ever fails.
 const FALLBACK_HEIGHT = 900;
 
-export default function GlobalDashboard() {
+export default function GlobalDashboard({ user }) {
   const frame = useRef(null);
   const [loaded, setLoaded] = useState(false);
   const [height, setHeight] = useState(FALLBACK_HEIGHT);
@@ -46,12 +47,44 @@ export default function GlobalDashboard() {
     if (!win?.SK_DATA || !feed) return;
     win.SK_DATA.dd_grievances = feed.dd_grievances;
     win.SK_DATA.dd_sites = feed.dd_sites;
-    // Open, overdue and escalated are counted against erp_sites[0].as_of --
-    // the sample snapshot date. Left alone, today's grievances would be judged
-    // against a date that is not today.
-    (win.SK_DATA.erp_sites || []).forEach(s => { s.as_of = feed.as_of; });
+    // Hitech's real yards become the site register, replacing the demo sites.
+    win.SK_DATA.erp_sites = feed.erp_sites;
+    // And with them gone, so are the figures that were attached to them. The
+    // ERP is not connected, so Safety, Health and Workforce have nothing to
+    // report; invented numbers sitting under a real yard's name is the one
+    // outcome here that could actually mislead someone.
+    win.SK_DATA.erp_site_month = [];
+    win.SK_DATA.erp_workforce = [];
+    win.SK_DATA.erp_worker_grievances = [];
+    // Environmental readings live in this app and can be wired next; until
+    // then the sample campaign is cleared for the same reason.
+    win.SK_DATA.dd_env_monitoring = [];
+    // targets_factors is left alone: the 80% closure target and the emission
+    // factors are constants from the KPI catalogue, not invented measurements.
     try { win.dash?.setParams({}); } catch { /* the page will still show its own data */ }
+    hideCommunitiesTab();
   }, [feed]);
+
+  // The grievances are shown below as the Grievance Tracker itself, so the
+  // frame's own Communities tab would be a second, different rendering of the
+  // same thing. Hidden rather than deleted from the vendored page, so the
+  // dashboard still stands on its own if it is opened full screen.
+  function hideCommunitiesTab() {
+    try {
+      const doc = frame.current?.contentDocument;
+      if (!doc) return;
+      const tab = [...doc.querySelectorAll('.sk-tab')]
+        .find(t => /communities/i.test(t.textContent || ''));
+      if (!tab) return;
+      tab.style.display = 'none';
+      const id = tab.getAttribute('aria-controls') || tab.dataset.panel;
+      if (id) { const panel = doc.getElementById(id); if (panel) panel.hidden = true; }
+      if (tab.classList.contains('is-on')) {
+        const first = [...doc.querySelectorAll('.sk-tab')].find(t => t.style.display !== 'none');
+        first?.click();
+      }
+    } catch { /* leaving it visible is harmless */ }
+  }
 
   // Measuring the frame's own document does not work: its html, body and
   // #dash-root all carry a min-height of 100vh, which inside a frame means
@@ -106,13 +139,16 @@ export default function GlobalDashboard() {
       {/* Which figures are real and which are not, in the app rather than
           inside the frame where scrolling could hide it. */}
       {live ? (
-        <Note tone="amber" title="Communities is real — every other tab is sample data">
-          The Communities tab is reporting {count} grievance{count !== 1 ? 's' : ''} from this
-          tracker, as at {feed.as_of}
+        <Note tone="amber" title="Communities is real — the ERP modules are not connected">
+          Reporting {count} grievance{count !== 1 ? 's' : ''} from this tracker, as at {feed.as_of}
           {feed.dropped_without_date > 0 &&
             `, leaving out ${feed.dropped_without_date} with no date of receipt`}.
-          Safety, Health, Environment and Workforce still show the invented figures the
-          dashboard shipped with — they come from the ERP, which is not connected yet.
+          The sites are Hitech's own {feed.erp_sites?.length} yards
+          {feed.sites_complete === false &&
+            ` (read off the screen recording, which cut off about ${Math.max(0, (feed.sites_estimated_total || 0) - (feed.erp_sites?.length || 0))} of them)`}.
+          Safety, Health, Environment and Workforce are empty on purpose: those figures come
+          from the ERP, and showing the dashboard's invented numbers under a real yard's name
+          would be worse than showing nothing.
         </Note>
       ) : (
         <Note tone={feedState === 'loading' ? 'blue' : 'red'}
@@ -141,6 +177,19 @@ export default function GlobalDashboard() {
           className="w-full block"
           style={{ height, border: 0 }}
         />
+      </Card>
+
+      {/* The communities side, as the Grievance Tracker itself -- the same
+          header, KPI cards and Dashboard / All / Open / Closed tabs, because
+          it is literally the same component rather than a copy of it. */}
+      <Card>
+        <CardHead title="Community grievances"
+          right={<span className="text-[12px]" style={{ color: C.muted }}>
+            The Grievance Tracker in full — the same figures as the Grievances page
+          </span>} />
+        <div className="p-4">
+          <ExternalGrievances user={user} embedded />
+        </div>
       </Card>
     </Page>
   );
