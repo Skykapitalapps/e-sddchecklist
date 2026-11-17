@@ -378,3 +378,107 @@
 .sk-legend li[data-color="slate"] .sk-sw { background: var(--sk-slate); }
 .sk-legend li[data-color="ochre"] .sk-sw { background: var(--sk-ochre); }
 .sk-legend li[data-color="muted"] .sk-sw { background: var(--sk-muted); }
+
+/* ===========================================================================
+   Aligned with the E&S DD Tracker's own design system
+   (client/src/components/ui.jsx), so the dashboard reads as part of the app
+   rather than as a guest inside it. Appended as a last block so the rules
+   above stay as they were shipped and this one layer can be lifted off.
+
+   Tokens first: the palette here was sampled from a screenshot and sits a
+   shade off the real one. These are the real values.
+   =========================================================================== */
+.sk {
+  --color-fg: #1e1c10;              /* body text  (C.ink)   */
+  --color-fg-muted: #74777c;        /* secondary  (C.muted) */
+  --color-border-line: #ebdcc0;
+  --cds-text-secondary: #74777c;
+  --cds-border: #ebdcc0;
+  --cds-chart-grid: #ebdcc0;
+  --cds-chart-axis: #d9ccb2;
+
+  --sk-navy: #152238;
+  --sk-ink: #152238;                /* headings and figures carry the navy */
+  --sk-canvas: #fff9ec;
+  --sk-card: #ffffff;
+  --sk-line: #ebdcc0;
+  --sk-line-2: #e5dcbf;             /* inner dividers, and the figure cards */
+  --sk-sand: #faf3e0;
+  --sk-sand-2: #efe8d5;
+  --sk-thead: #faf3e0;
+  --sk-ctrl: #d9ccb2;
+  --sk-faint: #8c826e;
+
+  /* TONE from ui.jsx: accent for stripes and dots, -num for the figure */
+  --sk-red: #ef4444;    --sk-red-num: #dc2626;
+  --sk-amber: #f59e0b;  --sk-amber-num: #d97706;
+  --sk-green: #10b981;  --sk-green-num: #10b981;
+  --sk-blue: #2563eb;
+
+  --sk-radius: 12px;                /* rounded-xl, as every Card in the app */
+  --sk-shadow: none;                /* the app outlines its cards, never shadows them */
+}
+
+/* Figure cards, as <Stat>: a 4px stripe in the tone, a warm hairline, a 28px
+   icon badge, a 34px figure, and the sub-label behind a dot. */
+.sk-kpi {
+  border: 1px solid var(--sk-line-2);
+  border-top: 4px solid var(--acc);
+  border-radius: 8px;
+  padding: 16px;
+  gap: 4px;
+}
+.sk-kpi-label { font-size: 11px; letter-spacing: .06em; font-weight: 700; }
+.sk-kpi-ic {
+  width: 28px; height: 28px; border-radius: 6px;
+  color: var(--acc-num, var(--acc));
+  background: color-mix(in srgb, var(--acc) 10%, #fff);
+  border: 1px solid color-mix(in srgb, var(--acc) 35%, #fff);
+}
+.sk-kpi-ic .sk-ic { width: 16px; height: 16px; }
+.sk-kpi-value { font-size: 34px; font-weight: 800; letter-spacing: -.025em; line-height: 1; margin-top: 4px; }
+.sk-kpi-sub { align-items: center; gap: 6px; font-size: 12px; }
+.sk-kpi-sub::before {
+  content: ""; flex: none; width: 6px; height: 6px; border-radius: 999px;
+  background: var(--acc); display: inline-block;
+}
+
+/* Cards and their heads, as <Card> / <CardHead> */
+.sk-card { border-color: var(--sk-line); border-radius: var(--sk-radius); padding: 18px 20px; }
+.sk-card-ic {
+  width: 28px; height: 28px; border-radius: 6px;
+  color: var(--sk-navy); background: var(--sk-sand); border: 1px solid var(--sk-line);
+}
+.sk-h3 { font-size: 14px; font-weight: 700; color: var(--sk-navy); }
+
+/* Tabs, as <Tabs>: white tray, warm hairline, navy pill on the open one */
+.sk-tabs { border-radius: 8px; padding: 4px; border-color: var(--sk-line); }
+.sk-tab { border-radius: 6px; font-size: 13px; font-weight: 500; color: #44474b; padding: 7px 14px; }
+.sk-tab[aria-selected="true"] { font-weight: 600; }
+
+/* Tables, as <Th> and the rows under it */
+.sk-table thead th {
+  background: var(--sk-thead);
+  color: var(--color-fg-muted);
+  font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--sk-line);
+}
+.sk-table tbody td { border-color: var(--sk-line-2); }
+.sk-table tbody tr:hover { background: color-mix(in srgb, var(--sk-sand) 50%, #fff); }
+
+/* Controls, sand-tinted so a control reads as a control */
+.sk .dash-select, .sk-seg {
+  background-color: var(--sk-sand); border-color: var(--sk-ctrl); color: var(--color-fg);
+  border-radius: 6px;
+}
+.sk-seg-btn[aria-pressed="true"] { background: var(--sk-navy); color: #fff; }
+
+/* The pillar header put the name and its status chip on one line with the
+   name free to shrink to nothing, so at five pillars across a wide screen
+   "Environment" ran underneath "Action needed". The chip drops to its own
+   line when the two will not fit, and the name is clipped rather than spilled
+   if it still cannot. */
+.sk-pillar-top { flex-wrap: wrap; row-gap: 6px; }
+.sk-pillar-name { min-width: 7ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sk-pillar-ic { width: 30px; height: 30px; border-radius: 8px; }
