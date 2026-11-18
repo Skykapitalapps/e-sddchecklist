@@ -313,4 +313,499 @@ const OHS_MONTH_TOTALS = {
   source: 'October 2026 consolidated monthly medical report',
 };
 
-module.exports = { OHS_MONTH, OHS_MONTH_TOTALS };
+
+// Where the clinic's cases came from, company-wide. 63 departments totalling
+// 3,959, which reconciles exactly with the consultations on the rows above.
+// The report gives no per-yard split for this, so it is a company figure and
+// is labelled as one wherever it is shown.
+const OHS_DEPARTMENTS = [
+  {
+    name: "CRCP",
+    cases: 185
+  },
+  {
+    name: "Construction",
+    cases: 232
+  },
+  {
+    name: "Recycler",
+    cases: 18
+  },
+  {
+    name: "Laboratory",
+    cases: 186
+  },
+  {
+    name: "Batching Plant",
+    cases: 246
+  },
+  {
+    name: "Administration",
+    cases: 164
+  },
+  {
+    name: "Quantity Survey",
+    cases: 28
+  },
+  {
+    name: "Light Vehicle",
+    cases: 111
+  },
+  {
+    name: "Electrical",
+    cases: 78
+  },
+  {
+    name: "Plant",
+    cases: 337
+  },
+  {
+    name: "Survey",
+    cases: 129
+  },
+  {
+    name: "Safety",
+    cases: 215
+  },
+  {
+    name: "Earth Moving",
+    cases: 153
+  },
+  {
+    name: "Store",
+    cases: 132
+  },
+  {
+    name: "Steel/Rebar",
+    cases: 173
+  },
+  {
+    name: "Security",
+    cases: 99
+  },
+  {
+    name: "Welding/Fabrication",
+    cases: 265
+  },
+  {
+    name: "Dredging",
+    cases: 172
+  },
+  {
+    name: "Carpenter",
+    cases: 137
+  },
+  {
+    name: "Iron bender",
+    cases: 109
+  },
+  {
+    name: "Bridge",
+    cases: 93
+  },
+  {
+    name: "Mason",
+    cases: 88
+  },
+  {
+    name: "Concrete/Precast",
+    cases: 83
+  },
+  {
+    name: "Driver",
+    cases: 76
+  },
+  {
+    name: "Labour",
+    cases: 73
+  },
+  {
+    name: "Workshop",
+    cases: 54
+  },
+  {
+    name: "Pipe factory",
+    cases: 51
+  },
+  {
+    name: "Engineer",
+    cases: 37
+  },
+  {
+    name: "operator",
+    cases: 26
+  },
+  {
+    name: "ITB",
+    cases: 20
+  },
+  {
+    name: "Painting",
+    cases: 16
+  },
+  {
+    name: "Asphalt",
+    cases: 15
+  },
+  {
+    name: "Shinning Light Contractor workers",
+    cases: 12
+  },
+  {
+    name: "Cleaner",
+    cases: 12
+  },
+  {
+    name: "Iron bending",
+    cases: 12
+  },
+  {
+    name: "Time Keeper",
+    cases: 11
+  },
+  {
+    name: "Scalfolding",
+    cases: 11
+  },
+  {
+    name: "Nigerian Police Force",
+    cases: 8
+  },
+  {
+    name: "Painter",
+    cases: 7
+  },
+  {
+    name: "Federal Ministry Staffs",
+    cases: 6
+  },
+  {
+    name: "Piling Yard",
+    cases: 6
+  },
+  {
+    name: "Jack Hammer",
+    cases: 6
+  },
+  {
+    name: "Sub-Contractor",
+    cases: 6
+  },
+  {
+    name: "Checker",
+    cases: 6
+  },
+  {
+    name: "Peekaim Contractor Workers",
+    cases: 5
+  },
+  {
+    name: "OLUAE Contractor Workers",
+    cases: 5
+  },
+  {
+    name: "Contractor",
+    cases: 5
+  },
+  {
+    name: "Sub Contractors- Jel Jubril",
+    cases: 5
+  },
+  {
+    name: "New JCB",
+    cases: 5
+  },
+  {
+    name: "Plumber",
+    cases: 5
+  },
+  {
+    name: "Community",
+    cases: 4
+  },
+  {
+    name: "Subcontractor",
+    cases: 3
+  },
+  {
+    name: "Ministry",
+    cases: 3
+  },
+  {
+    name: "Tower crane",
+    cases: 3
+  },
+  {
+    name: "Office Assistant",
+    cases: 3
+  },
+  {
+    name: "Cost controlll",
+    cases: 2
+  },
+  {
+    name: "Police",
+    cases: 1
+  },
+  {
+    name: "Architect",
+    cases: 1
+  },
+  {
+    name: "Contech",
+    cases: 1
+  },
+  {
+    name: "Soil Test",
+    cases: 1
+  },
+  {
+    name: "Geo Tech",
+    cases: 1
+  },
+  {
+    name: "Paver",
+    cases: 1
+  },
+  {
+    name: "Plumbing",
+    cases: 1
+  }
+];
+
+// What the clinic treated, company-wide. 57 conditions totalling 3,775
+// against 3,959 consultations: the report's own list does not account for
+// every visit, and the 184 it leaves out are shown as "not itemised" rather
+// than quietly folded into the largest bar.
+const OHS_CONDITIONS = [
+  {
+    name: "Upper respiratory tract infection (URTI)",
+    cases: 527
+  },
+  {
+    name: "Body pains",
+    cases: 1005
+  },
+  {
+    name: "Malaria / Enteric Fever",
+    cases: 967
+  },
+  {
+    name: "Gastroenteritis",
+    cases: 177
+  },
+  {
+    name: "Peptic ulcer disease",
+    cases: 241
+  },
+  {
+    name: "Hypertension",
+    cases: 242
+  },
+  {
+    name: "Minor injuries",
+    cases: 86
+  },
+  {
+    name: "Dermatitis",
+    cases: 55
+  },
+  {
+    name: "Headache/Stress",
+    cases: 49
+  },
+  {
+    name: "Eye Irritation",
+    cases: 34
+  },
+  {
+    name: "Allergic/skin Reaction Reactions",
+    cases: 31
+  },
+  {
+    name: "Malaise",
+    cases: 28
+  },
+  {
+    name: "Routine blood pressure check",
+    cases: 27
+  },
+  {
+    name: "Routine check up",
+    cases: 23
+  },
+  {
+    name: "sprain/strain",
+    cases: 21
+  },
+  {
+    name: "Occular irritation,puritis and pain",
+    cases: 18
+  },
+  {
+    name: "Skin allergy/skin rashes/skin reaction",
+    cases: 16
+  },
+  {
+    name: "Referral",
+    cases: 14
+  },
+  {
+    name: "Allergy",
+    cases: 13
+  },
+  {
+    name: "Otitis media",
+    cases: 12
+  },
+  {
+    name: "Furuncle/Boil",
+    cases: 12
+  },
+  {
+    name: "Insomnia",
+    cases: 11
+  },
+  {
+    name: "Skin infection",
+    cases: 11
+  },
+  {
+    name: "Routine FBS check",
+    cases: 10
+  },
+  {
+    name: "Headache",
+    cases: 10
+  },
+  {
+    name: "Stomatitis",
+    cases: 10
+  },
+  {
+    name: "Eye itching",
+    cases: 9
+  },
+  {
+    name: "Diabetes mellitus",
+    cases: 9
+  },
+  {
+    name: "Wound dressing",
+    cases: 9
+  },
+  {
+    name: "Allergy, Eye Irritation & Skin Infection",
+    cases: 8
+  },
+  {
+    name: "Drug refill ( Hypertension/Diabetes)",
+    cases: 8
+  },
+  {
+    name: "Toothache",
+    cases: 8
+  },
+  {
+    name: "High blood pressure",
+    cases: 7
+  },
+  {
+    name: "Skin conditions",
+    cases: 6
+  },
+  {
+    name: "Anti hypertensive drug refill",
+    cases: 5
+  },
+  {
+    name: "Boil",
+    cases: 5
+  },
+  {
+    name: "Conjunctivitis",
+    cases: 5
+  },
+  {
+    name: "Arthritis",
+    cases: 5
+  },
+  {
+    name: "Diabetes",
+    cases: 4
+  },
+  {
+    name: "Skin/Eye Irritations",
+    cases: 4
+  },
+  {
+    name: "Eye related issues",
+    cases: 4
+  },
+  {
+    name: "Vital Sign Check",
+    cases: 4
+  },
+  {
+    name: "Follow up care",
+    cases: 4
+  },
+  {
+    name: "Cellulitis",
+    cases: 4
+  },
+  {
+    name: "Hemorrhoid/Anal fissure",
+    cases: 3
+  },
+  {
+    name: "Foreign body in the eye",
+    cases: 2
+  },
+  {
+    name: "hernia",
+    cases: 2
+  },
+  {
+    name: "Wound Infection",
+    cases: 1
+  },
+  {
+    name: "Typhoid",
+    cases: 1
+  },
+  {
+    name: "Diabetic Mellitus",
+    cases: 1
+  },
+  {
+    name: "Fungal Infection",
+    cases: 1
+  },
+  {
+    name: "Photokeratitis",
+    cases: 1
+  },
+  {
+    name: "Witlow",
+    cases: 1
+  },
+  {
+    name: "Hypoglycemia",
+    cases: 1
+  },
+  {
+    name: "fracture",
+    cases: 1
+  },
+  {
+    name: "Paronychia",
+    cases: 1
+  },
+  {
+    name: "Furuncle",
+    cases: 1
+  }
+];
+
+module.exports = { OHS_MONTH, OHS_MONTH_TOTALS, OHS_DEPARTMENTS, OHS_CONDITIONS };

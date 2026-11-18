@@ -256,6 +256,9 @@ function buildFeed(grievances, projects, asOf, registers = [], items = [], check
         return { ...r, org: HITECH.ORG, site_name: site ? site.site_name : r.site_name };
       }),
       ohs_totals: [OHS.OHS_MONTH_TOTALS],
+      // Company-wide for October, with no per-yard split in the report.
+      ohs_departments: OHS.OHS_DEPARTMENTS,
+      ohs_conditions: OHS.OHS_CONDITIONS,
       generated_at: new Date().toISOString(),
       dd_grievances: rows,
       dd_sites: sites.sort((a, b) => a.org.localeCompare(b.org) || a.site.localeCompare(b.site)),

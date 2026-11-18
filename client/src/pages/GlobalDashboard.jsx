@@ -78,6 +78,8 @@ export default function GlobalDashboard({ user }) {
     // Occupational health per yard, October 2026, from the two ERP reports.
     win.SK_DATA.ohs_month = feed.ohs_month || [];
     win.SK_DATA.ohs_totals = feed.ohs_totals || [];
+    win.SK_DATA.ohs_departments = feed.ohs_departments || [];
+    win.SK_DATA.ohs_conditions = feed.ohs_conditions || [];
     // Hitech's real yards become the site register, replacing the demo sites.
     win.SK_DATA.erp_sites = feed.erp_sites;
     // And with them gone, so are the figures that were attached to them. The

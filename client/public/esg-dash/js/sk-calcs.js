@@ -1008,3 +1008,63 @@ dash.calc('provenance', {
     }];
   },
 });
+
+/* ------------------------------------------------------------------ clinic (OHS monthly report) */
+
+// Both of these are company figures: the monthly medical report breaks them
+// down by department and by condition, but not by yard. Shown with the top
+// rows and the tail rolled into one "other" row, so the bars stay readable
+// and nothing is silently dropped off the bottom.
+const topWithRest = (rows, key, n, restLabel) => {
+  const sorted = [...(rows || [])].sort((a, b) => b.cases - a.cases);
+  const head = sorted.slice(0, n);
+  const tail = sorted.slice(n);
+  const out = head.map((r) => ({ label: r[key], cases: r.cases, kind: 'row' }));
+  if (tail.length) {
+    out.push({
+      label: restLabel.replace('{n}', tail.length),
+      cases: d3.sum(tail, (r) => r.cases),
+      kind: 'rest',
+    });
+  }
+  const max = d3.max(out, (r) => r.cases) || 1;
+  const total = d3.sum(sorted, (r) => r.cases) || 1;
+  return out.map((r) => ({
+    ...r,
+    share: Math.round((r.cases / max) * 100),
+    pct: Math.round((r.cases / total) * 1000) / 10,
+  }));
+};
+
+dash.calc('clinic_departments', {
+  title: 'Clinic cases by department',
+  description: 'Which trades the clinic treated in the month. From the monthly medical report, which gives this company-wide and not per yard. The 12 largest, then every remaining department as one row.',
+  inputs: ['ohs_departments'],
+  fn: (rows) => topWithRest(rows, 'name', 12, 'Other departments ({n})'),
+});
+
+dash.calc('clinic_conditions', {
+  title: 'Main conditions treated',
+  description: 'What people came to the clinic with. From the monthly medical report, company-wide. The 12 most common, then every remaining condition as one row. The report itemises fewer cases than it records consultations; the difference is shown as its own row rather than folded into the bars.',
+  inputs: ['ohs_conditions', 'health'],
+  fn: (rows, health) => {
+    const listed = d3.sum(rows || [], (r) => r.cases);
+    const cur = (health || []).find((w) => w.window === 'current') || {};
+    const out = topWithRest(rows, 'name', 12, 'Other conditions ({n})');
+    // What the report counted as a consultation but never itemised. Said out
+    // loud: the alternative is a chart that quietly accounts for 3,775 of
+    // 3,959 visits and looks complete.
+    const gap = (cur.consultations || 0) - listed;
+    if (gap > 0) {
+      const max = d3.max(out, (r) => r.cases) || 1;
+      out.push({
+        label: 'Not itemised in the report',
+        cases: gap,
+        kind: 'gap',
+        share: Math.round((gap / max) * 100),
+        pct: Math.round((gap / (cur.consultations || 1)) * 1000) / 10,
+      });
+    }
+    return out;
+  },
+});
