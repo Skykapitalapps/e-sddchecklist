@@ -721,8 +721,8 @@ dash.calc('cards', {
 dash.calc('tab_flags', {
   title: 'Red and amber cards by tab',
   description: 'How many KPI cards are red or amber in each tab, for the filters.',
-  inputs: ['cards', 'erp_site_month', 'erp_workforce', 'dd_env_monitoring', 'dd_grievances', 'ohs_month', 'hr_month'],
-  fn: (cards, erpMonths, workforce, readings, grievances, ohs, hr) => {
+  inputs: ['cards', 'erp_site_month', 'erp_workforce', 'dd_env_monitoring', 'dd_grievances', 'ohs_month', 'hr_month', 'filter_scope'],
+  fn: (cards, erpMonths, workforce, readings, grievances, ohs, hr, scope) => {
     // Nothing measured is not the same as nothing wrong. Summing an empty
     // dataset gives 0, and a card reading 0 fatalities looks like a clean
     // record rather than an absent one -- so the tab is judged on whether its
@@ -738,12 +738,19 @@ dash.calc('tab_flags', {
       workforce: (erpMonths || []).length + (workforce || []).length + (hr || []).length,
       communities: (grievances || []).length,
     };
+    // A tab the filter cannot reach must not report 'on track'. Its cards are
+    // all null, which without this would read as nothing wrong rather than as
+    // nothing asked. The tab itself says why, in its scope note.
+    const sc = (scope || [])[0] || {};
+    const outOfScope = (tab) => (sc.site || sc.org)
+      && (tab === 'communities' ? !sc.covers_community : !sc.covers_operational);
     return ['safety', 'health', 'environment', 'workforce', 'communities'].map((tab) => {
       const hot = (cards || []).filter((c) => c.tab === tab && (c.tone === 'bad' || c.tone === 'watch'));
       return {
         tab,
         flagged: hot.length,
-        badge: !rows[tab] ? 'empty'
+        scope: outOfScope(tab) ? 'out' : 'in',
+        badge: outOfScope(tab) || !rows[tab] ? 'empty'
           : !hot.length ? 'none'
           : hot.some((c) => c.tone === 'bad') ? 'bad' : 'watch',
       };
@@ -1160,14 +1167,15 @@ const hrSplit = (rows, month) => {
 dash.calc('hr_now', {
   title: 'Workforce snapshot',
   description: 'The latest monthly HR snapshot: headcount, how it is made up, how much of it the site reports actually cover, and the register problems the HR system is flagging. Company-wide; the report is not broken down by site except for headcount.',
-  inputs: ['hr_month', 'hr_gender', 'hr_nationality', 'hr_employment'],
-  fn: (months, gender, nationality, employment) => {
+  inputs: ['hr_month', 'hr_gender', 'hr_nationality', 'hr_employment', 'filter_scope'],
+  fn: (months, gender, nationality, employment, scope) => {
     const r = hrLatest(months);
     // Nothing typed in is not the same as nobody on the register.
     if (!r) {
       return [{ month: null, snapshot_on: null, active: null, active_sites: null, subcontractors: null, expatriates: null,
         own_staff: null, female: null, female_pct: null, male: null, gender_unknown: null,
         nigerian: null, nigerian_pct: null, non_nigerian: null, non_nigerian_pct: null,
+        company_active: null, site_scoped: false, scope_label: null,
         sites_reported: null, sites_expected: null, reporting_pct: null, sites_missing: null, week_ending: null,
         attendance_clocked: null, attendance_expected: null, attendance_pct: null, attendance_coverage_pct: null,
         unmatched_punches: null, new_hires: null, exits: null, terminations: null, transfers: null, net_change: null,
@@ -1175,7 +1183,13 @@ dash.calc('hr_now', {
     }
     const m = r.month;
     const pick = (rows, names) => d3.sum((rows || []).filter((x) => x.month === m && names.includes(x.name)), (x) => +x.headcount || 0);
-    const active = +r.active || null;
+    // The company figure stays the denominator for every share on this tab.
+    const companyActive = +r.active || null;
+    // One figure here CAN answer the site filter, because the monthly report
+    // breaks headcount down by site. Nothing else on the tab can.
+    const sc = (scope || [])[0] || {};
+    const siteScoped = !!(sc.site && sc.site_headcount !== null && sc.site_headcount !== undefined);
+    const active = siteScoped ? sc.site_headcount : companyActive;
     const female = pick(gender, ['Female']);
     const male = pick(gender, ['Male']);
     const genderUnknown = pick(gender, ['Not recorded', 'Unknown', 'Not specified']);
@@ -1192,15 +1206,24 @@ dash.calc('hr_now', {
       snapshot_on: r.snapshot_on || null,
       source: r.source || null,
       active,
-      active_sites: r.active_sites == null ? null : +r.active_sites,
+      company_active: companyActive,
+      site_scoped: siteScoped,
+      // A string, because `pick` matches on the rendered value.
+      scoped: siteScoped ? 'yes' : 'no',
+      scope_label: siteScoped ? sc.site_name : null,
+      active_sites: siteScoped ? 1 : (r.active_sites == null ? null : +r.active_sites),
+      company_active_sites: r.active_sites == null ? null : +r.active_sites,
       subcontractors: subcon || null,
-      subcontractor_pct: hrPct(subcon, active),
+      subcontractor_pct: hrPct(subcon, companyActive),
       expatriates: r.expatriates == null ? null : +r.expatriates,
-      own_staff: active == null ? null : active - (subcon || 0),
-      female: female || null, female_pct: hrPct(female, active),
+      // A company figure, like the two chips beside it: the register's
+      // subcontractor count is not broken down by site, so it can only be
+      // taken off the company headcount.
+      own_staff: companyActive == null ? null : companyActive - (subcon || 0),
+      female: female || null, female_pct: hrPct(female, companyActive),
       male: male || null, gender_unknown: genderUnknown || null,
-      nigerian: nigerian || null, nigerian_pct: hrPct(nigerian, active),
-      non_nigerian: nonNigerian || null, non_nigerian_pct: hrPct(nonNigerian, active),
+      nigerian: nigerian || null, nigerian_pct: hrPct(nigerian, companyActive),
+      non_nigerian: nonNigerian || null, non_nigerian_pct: hrPct(nonNigerian, companyActive),
       sites_reported: reported, sites_expected: expected,
       reporting_pct: reported == null || !expected ? null : Math.round((reported / expected) * 1000) / 10,
       sites_missing: reported == null || expected == null ? null : expected - reported,
@@ -1210,7 +1233,7 @@ dash.calc('hr_now', {
       attendance_pct: r.attendance_expected ? Math.round((+r.attendance_clocked / +r.attendance_expected) * 1000) / 10 : null,
       // The figure that decides whether "100% attendance" means anything: how
       // much of the workforce the clocking system expects to see at all.
-      attendance_coverage_pct: hrPct(+r.attendance_expected || 0, active),
+      attendance_coverage_pct: hrPct(+r.attendance_expected || 0, companyActive),
       unmatched_punches: r.unmatched_punches == null ? null : +r.unmatched_punches,
       new_hires: hires, exits: exits,
       terminations: r.terminations == null ? null : +r.terminations,
@@ -1288,7 +1311,7 @@ dash.calc('hr_site_rows', {
     // it is the people the register holds with no site against their name.
     // Labelling that "other sites" would invent somewhere for them to be.
     const label = others > 0 ? `Other sites (${others})` : 'No site recorded';
-    const out = hrRank(rows, r.month, r.active, label);
+    const out = hrRank(rows, r.month, r.company_active || r.active, label);
     // The site filter works on the register's CODE; these rows carry the name
     // the HR screen prints. Match them up where the names agree, and leave
     // `site` null where they do not rather than inventing a code: a click
@@ -1307,7 +1330,7 @@ dash.calc('hr_department_rows', {
   inputs: ['hr_departments', 'hr_month'],
   fn: (rows, months) => {
     const r = hrLatest(months) || {};
-    return hrRank(rows, r.month, r.active, 'Departments not itemised in the report');
+    return hrRank(rows, r.month, r.company_active || r.active, 'Departments not itemised in the report');
   },
 });
 
@@ -1317,7 +1340,7 @@ dash.calc('hr_role_rows', {
   inputs: ['hr_roles', 'hr_month'],
   fn: (rows, months) => {
     const r = hrLatest(months) || {};
-    return hrRank(rows, r.month, r.active, 'Roles not itemised in the report');
+    return hrRank(rows, r.month, r.company_active || r.active, 'Roles not itemised in the report');
   },
 });
 
@@ -1350,15 +1373,17 @@ dash.calc('hr_attention', {
     // Same class of gap again, and the one that matters most operationally:
     // people on the register who are not at any site at all.
     const listedAtSites = d3.sum((sites || []).filter((x) => x.month === r.month), (x) => +x.headcount || 0);
-    const noSite = r.active && listedAtSites ? r.active - listedAtSites : 0;
+    const companyActive = r.company_active || r.active;
+    const noSite = companyActive && listedAtSites ? companyActive - listedAtSites : 0;
     if (noSite > 0) {
-      const sitePct = Math.round((noSite / r.active) * 1000) / 10;
+      const sitePct = Math.round((noSite / companyActive) * 1000) / 10;
       out.push({ key: 'site', tone: 'watch', count: noSite,
         title: `${SK.format(noSite, 'int')} employees have no site recorded`,
-        detail: `${SK.format(sitePct, 'pct1')} of the workforce. They are on the register but not at any of the ${SK.format(r.active_sites, 'int')} sites.` });
+        detail: `${SK.format(sitePct, 'pct1')} of the workforce. They are on the register but not at any of the ${SK.format(r.company_active_sites || r.active_sites, 'int')} sites.` });
     }
     if (noDept && noDept.headcount) {
-      const pct = r.active ? Math.round((noDept.headcount / r.active) * 1000) / 10 : null;
+      const base = r.company_active || r.active;
+      const pct = base ? Math.round((noDept.headcount / base) * 1000) / 10 : null;
       out.push({ key: 'department', tone: 'watch', count: noDept.headcount,
         title: `${SK.format(noDept.headcount, 'int')} employees have no department recorded`,
         detail: pct == null ? 'Every department figure below is short by this many people.'
@@ -1370,5 +1395,55 @@ dash.calc('hr_attention', {
         detail: 'Attendance cannot be attributed to a person for these punches.' });
     }
     return out;
+  },
+});
+
+/* ------------------------------------------------------------------ what the filter actually reaches */
+
+/* The site filter runs over TWO registers that do not share a single code:
+ *
+ *   erp_sites  — Hitech's own 65 sites, org "Hitech Construction".
+ *                Safety, Health, Environment and Workforce hang off these.
+ *   dd_sites   — the 11 highway sections of the financed projects, orgs
+ *                "LCCH" and "Sokoto Badagry". Grievances hang off these.
+ *
+ * One dropdown offers both, so picking "Maruwa Plant Yard" used to empty the
+ * grievance tab and picking "Section 3a" used to empty the operational tabs,
+ * in both cases silently — the tab just said "No data", which on this
+ * dashboard means "the source is not connected". It is a different thing and
+ * it has to read differently.
+ */
+dash.calc('filter_scope', {
+  title: 'What the current filter reaches',
+  description: 'Whether the selected site belongs to the operational register (Hitech sites: safety, health, environment, workforce) or to the grievance register (highway sections), so a tab that cannot answer the filter can say why instead of reporting nothing.',
+  inputs: ['erp_sites', 'dd_sites', 'hr_sites', 'hr_month'],
+  fn: (erpSites, ddSites, hrSites, months) => {
+    const { org, site } = dash.params();
+    const erp = (erpSites || []).filter((s) => !org || s.org === org);
+    const dd = (ddSites || []).filter((s) => !org || s.org === org);
+
+    const inErp = site ? erp.some((s) => s.site === site) : erp.length > 0;
+    const inDd = site ? dd.some((s) => s.site === site) : dd.length > 0;
+    const named = site
+      ? ((erpSites || []).find((s) => s.site === site) || (ddSites || []).find((s) => s.site === site) || {}).site_name || site
+      : null;
+
+    // Where a filtered site does have a headcount, the Workforce tab can
+    // answer for it rather than falling back to the company figure.
+    const month = (hrLatest(months) || {}).month;
+    const row = site && month
+      ? (hrSites || []).find((r) => r.month === month && r.name === named)
+      : null;
+
+    return [{
+      org: org || null,
+      site: site || null,
+      site_name: named,
+      covers_operational: inErp,
+      covers_community: inDd,
+      // 'none' when nothing is filtered; otherwise which register answers.
+      kind: !site && !org ? 'none' : inErp && inDd ? 'both' : inErp ? 'operational' : inDd ? 'community' : 'unknown',
+      site_headcount: row ? +row.headcount || 0 : null,
+    }];
   },
 });

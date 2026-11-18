@@ -293,7 +293,20 @@
     const { status, rows } = filterSites();
     const org = dash.params().org || '';
     const sites = rows.filter((r) => !org || r.org === org);
-    sel.replaceChildren(new Option('All sites', ''), ...sites.map((s) => new Option(s.site_name, s.site)));
+    // Grouped by organisation, because the list runs over two registers that
+    // share no codes: Hitech's own sites, which Safety/Health/Environment/
+    // Workforce are reported against, and the highway sections the grievance
+    // register uses. Ungrouped, picking one silently emptied half the
+    // dashboard.
+    const erpCodes = new Set(SK.rows('erp_sites').rows.map((r) => r.site));
+    sel.replaceChildren(new Option('All sites', ''));
+    d3.groups(sites, (s) => s.org).forEach(([orgName, rs]) => {
+      const group = document.createElement('optgroup');
+      const kind = erpCodes.has(rs[0].site) ? 'sites' : 'highway sections';
+      group.label = (rs[0].org_name || orgName) + ' \u2014 ' + kind;
+      rs.forEach((s) => group.append(new Option(s.site_name, s.site)));
+      sel.append(group);
+    });
     const cur = dash.params().site || '';
     sel.value = sites.some((s) => s.site === cur) ? cur : '';
     sel.disabled = status !== 'ok';

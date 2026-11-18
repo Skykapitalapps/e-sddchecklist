@@ -257,4 +257,47 @@
     });
   });
 
+
+  /* ------------------------------------------------------------ filter scope */
+
+  // Says, on a tab the current filter cannot answer, why it is blank. The
+  // alternative is a tab reading "No data", which on this dashboard means the
+  // source is not connected — a different thing, and one that would have a
+  // lender asking the wrong question.
+  const OPERATIONAL = 'Safety, Health, Environment and Workforce are reported against Hitech’s own sites';
+  const COMMUNITY = 'grievances are recorded against the highway sections of the financed projects, not against Hitech’s sites';
+
+  dash.draw('scopenote', (el) => {
+    const res = dash.data('filter_scope');
+    // Never sets `hidden` on itself: runDrawing skips anything under
+    // [hidden], and closest() matches the element too, so a note that hid
+    // itself could never come back. An empty note is hidden by CSS instead.
+    if (res.status !== 'ok') { el.replaceChildren(); return; }
+    const s = (res.data || [])[0] || {};
+    const family = el.dataset.family || 'operational';
+    const name = s.site_name || s.org;
+
+    if (!s.site && !s.org) { el.replaceChildren(); return; }
+
+    let text = '';
+    if (family === 'operational' && !s.covers_operational) {
+      text = `Nothing on this tab is reported for ${name}. ${OPERATIONAL[0].toUpperCase()}${OPERATIONAL.slice(1)}, `
+        + `and ${name} is in the grievance register, not that one.`;
+    } else if (family === 'community' && !s.covers_community) {
+      text = `No grievances are recorded against ${name}. Here ${COMMUNITY}.`;
+    } else if (family === 'both' && s.site) {
+      if (s.covers_operational && !s.covers_community) {
+        text = `${name} is one of Hitech’s sites, so the grievance figures below are blank for it: ${COMMUNITY}.`;
+      } else if (s.covers_community && !s.covers_operational) {
+        text = `${name} is a highway section, so the safety, health, environment and workforce figures below are blank for it: ${OPERATIONAL}.`;
+      }
+    }
+
+    el.replaceChildren();
+    if (!text) return;
+    const ic = SK.icon('info');
+    ic.classList.add('sk-ic-xs');
+    el.append(ic, document.createTextNode(text));
+  });
+
 })();

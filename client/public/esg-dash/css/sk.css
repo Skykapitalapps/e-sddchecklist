@@ -675,6 +675,24 @@
 .sk-export span { line-height: 1; }
 .sk-export[disabled] { opacity: .55; cursor: progress; }
 
+/* Says why a tab is blank under the current filter. Distinct from "No data",
+   which on this dashboard means the source is not connected. */
+.sk-scopenote:empty { display: none !important; }
+.sk-scopenote {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 9px 12px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--color-fg);
+  background: color-mix(in srgb, var(--sk-blue) 7%, transparent);
+  border: 1px solid color-mix(in srgb, var(--sk-blue) 26%, transparent);
+  border-radius: 9px;
+}
+.sk-scopenote .sk-ic { flex: none; margin-top: 1px; color: var(--sk-blue); }
+
 @media print {
   @page { size: A4 landscape; margin: 11mm 10mm 12mm; }
 

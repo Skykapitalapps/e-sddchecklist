@@ -90,7 +90,12 @@
     const flags = dataOf('tab_flags');
     return PANEL_ORDER.map((id, i) => {
       const flag = flags.find((f) => 'esg-' + f.tab === id);
-      return { id, n: i + 1, title: tabTitle(id), empty: !!flag && flag.badge === 'empty' };
+      const empty = !!flag && flag.badge === 'empty';
+      // Out of scope and not connected are different facts. Saying the first
+      // with the words of the second would have a lender chasing a system
+      // integration that is not the problem.
+      const outOfScope = !!flag && flag.scope === 'out';
+      return { id, n: i + 1, title: tabTitle(id), empty, outOfScope: empty && outOfScope };
     });
   };
 
@@ -137,7 +142,7 @@
       const li = el('li');
       li.append(el('span', 'sk-toc-n', String(s.n)));
       li.append(el('span', 'sk-toc-t', s.title));
-      if (s.empty) li.append(el('span', 'sk-toc-flag', 'No data'));
+      if (s.empty) li.append(el('span', 'sk-toc-flag', s.outOfScope ? 'Not for this filter' : 'No data'));
       list.append(li);
     });
     toc.append(list);
@@ -145,7 +150,19 @@
     cover.append(cols);
 
     const notes = el('div', 'sk-cover-notes');
-    const empties = sections.filter((s) => s.empty).map((s) => s.title);
+
+    const scoped = sections.filter((s) => s.outOfScope).map((s) => s.title);
+    if (scoped.length) {
+      const phrase = scoped.length === 1 ? scoped[0]
+        : scoped.slice(0, -1).join(', ') + ' and ' + scoped[scoped.length - 1];
+      notes.append(el('p', 'sk-cover-note',
+        phrase + (scoped.length === 1 ? ' is' : ' are') + ' blank because ' + ctx.site
+        + ' is not a unit those figures are reported against. Safety, health, environment and workforce are '
+        + 'reported against the contractor\u2019s own sites; grievances are recorded against the highway sections '
+        + 'of the financed projects. The two registers do not share a unit.'));
+    }
+
+    const empties = sections.filter((s) => s.empty && !s.outOfScope).map((s) => s.title);
     if (empties.length) {
       // "Safety, Environment carry no figures" reads as a glitch; a reader who
       // trips over the sentence stops trusting the figures around it.
