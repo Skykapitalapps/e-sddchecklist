@@ -608,6 +608,11 @@
    more than the page needs the density. */
 .sk-cols-2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 620px), 1fr)); }
 
+/* Sixty-six bars will not fit a card, and cutting the list is what made the
+   earlier version of this chart misleading. Scroll it instead, the way the
+   source system's own panel does. */
+.sk-tallplot .sk-plot { max-height: 560px; overflow-y: auto; overflow-x: hidden; }
+
 .sk-split { margin-top: 14px; }
 .sk-split-track {
   display: flex;

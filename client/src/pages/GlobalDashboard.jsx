@@ -205,14 +205,15 @@ export default function GlobalDashboard({ user }) {
           {live && (
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold"
               title={`${count} grievances from this tracker, as at ${feed.as_of}. `
-                + `Sites: ${feed.erp_sites?.length} Hitech yards`
+                + `Sites: all ${feed.erp_sites?.length} Hitech sites`
                 + (feed.sites_complete === false
                   ? ` (about ${Math.max(0, (feed.sites_estimated_total || 0) - (feed.erp_sites?.length || 0))} more were cut off the recording)`
                   : '')
-                + '. Safety, Health, Environment and Workforce are empty until the ERP is connected.'}
+                + '. Health and Workforce are typed in monthly from the ERP\'s own reports. '
+                + 'Safety and Environment stay empty until the ERP itself is connected.'}
               style={{ background: '#ecfdf5', color: '#10b981', border: '1px solid #a7f3d0' }}>
               <span className="w-1.5 h-1.5 rounded-full" style={{ background: '#10b981' }} />
-              Grievances live · ERP not connected
+              Grievances live · Health &amp; Workforce monthly · ERP not connected
             </span>
           )}
           {feedState === 'sample' && (

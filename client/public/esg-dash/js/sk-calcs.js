@@ -1279,12 +1279,16 @@ dash.calc('hr_nationality_split', {
 
 dash.calc('hr_site_rows', {
   title: 'Headcount by site',
-  description: 'The sites itemised in the monthly HR report, largest first, and everyone at the sites it does not itemise as one further row. The report lists only its largest sites, so the bars alone do not account for the workforce.',
+  description: 'Every active site in the monthly HR report, largest first, and a final row for anyone the register holds with no site recorded. In October 2026 that is 218 of 14,404, and 16 of the 65 sites have nobody assigned.',
   inputs: ['hr_sites', 'hr_month', 'erp_sites'],
   fn: (rows, months, register) => {
     const r = hrLatest(months) || {};
     const others = r.active_sites && r.sites_itemised ? r.active_sites - r.sites_itemised : null;
-    const out = hrRank(rows, r.month, r.active, others ? `Other sites (${others})` : 'Sites not itemised in the report');
+    // With every active site listed, what is left over is not a site at all:
+    // it is the people the register holds with no site against their name.
+    // Labelling that "other sites" would invent somewhere for them to be.
+    const label = others > 0 ? `Other sites (${others})` : 'No site recorded';
+    const out = hrRank(rows, r.month, r.active, label);
     // The site filter works on the register's CODE; these rows carry the name
     // the HR screen prints. Match them up where the names agree, and leave
     // `site` null where they do not rather than inventing a code: a click
@@ -1320,8 +1324,8 @@ dash.calc('hr_role_rows', {
 dash.calc('hr_attention', {
   title: 'Workforce: needs attention',
   description: 'What the HR system itself is flagging in the latest snapshot: sites that have not sent their report, employees missing a division, and clock-ins that match no employee record. These are data-quality problems, and they are what decides how much of the rest of this tab can be relied on.',
-  inputs: ['hr_now', 'hr_departments'],
-  fn: (now, departments) => {
+  inputs: ['hr_now', 'hr_departments', 'hr_sites'],
+  fn: (now, departments, sites) => {
     const r = (now || [])[0] || {};
     const out = [];
     if (r.sites_missing) {
@@ -1343,6 +1347,16 @@ dash.calc('hr_attention', {
     // the people with no department, which is the far larger gap. Every
     // department figure on the tab sits on a base short by this much.
     const noDept = (departments || []).find((x) => x.month === r.month && /^unassigned$/i.test(x.name || ''));
+    // Same class of gap again, and the one that matters most operationally:
+    // people on the register who are not at any site at all.
+    const listedAtSites = d3.sum((sites || []).filter((x) => x.month === r.month), (x) => +x.headcount || 0);
+    const noSite = r.active && listedAtSites ? r.active - listedAtSites : 0;
+    if (noSite > 0) {
+      const sitePct = Math.round((noSite / r.active) * 1000) / 10;
+      out.push({ key: 'site', tone: 'watch', count: noSite,
+        title: `${SK.format(noSite, 'int')} employees have no site recorded`,
+        detail: `${SK.format(sitePct, 'pct1')} of the workforce. They are on the register but not at any of the ${SK.format(r.active_sites, 'int')} sites.` });
+    }
     if (noDept && noDept.headcount) {
       const pct = r.active ? Math.round((noDept.headcount / r.active) * 1000) / 10 : null;
       out.push({ key: 'department', tone: 'watch', count: noDept.headcount,

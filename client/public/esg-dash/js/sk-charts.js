@@ -200,7 +200,7 @@
         lines: [
           { label: 'Headcount', value: fmt(r.headcount, 'int'), color: r.kind === 'gap' ? 'var(--sk-ctrl)' : 'var(--sk-ink)' },
           { label: 'Share of workforce', value: fmt(r.pct, 'pct1') },
-        ].concat(r.kind === 'gap' ? [{ label: 'Note', value: 'Not itemised in the monthly report' }] : []),
+        ].concat(r.kind === 'gap' ? [{ label: 'Note', value: 'Not attributed in the monthly report' }] : []),
       }),
     });
   });
@@ -233,7 +233,7 @@
     if (empty) empty.hidden = !(res.status === 'ok' && !rows.length);
     el.replaceChildren();
     const SEV = { bad: 'sk-sev-critical', watch: 'sk-sev-medium', none: 'sk-sev-low' };
-    const ICON = { reporting: 'file', division: 'useralert', punches: 'clock' };
+    const ICON = { reporting: 'file', division: 'useralert', site: 'pin', department: 'briefcase', punches: 'clock' };
     rows.forEach((r) => {
       const li = document.createElement('li');
       li.className = 'sk-alert ' + (SEV[r.tone] || 'sk-sev-low');
