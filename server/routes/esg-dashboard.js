@@ -16,6 +16,7 @@ const { isOwner } = require('../workspace');
 const { LEVEL_VALUES, toCanonicalLevel } = require('../config/escalationLevels');
 const { toCanonical, NATURE_GROUPS } = require('../config/grievanceNatures');
 const HITECH = require('../config/hitechSites');
+const OHS = require('../config/ohsOctober2026');
 
 const router = express.Router();
 
@@ -245,6 +246,16 @@ function buildFeed(grievances, projects, asOf, registers = [], items = [], check
       ps_unset_overdue: overdueItems.filter(i => !i.ifc_ps).length,
       checklist_feed: checklistFeed,
       risk_unknown_count: riskUnknown,
+      // Occupational health per yard, October 2026, from the two ERP reports
+      // handed over as PDFs. It is deliberately NOT folded into
+      // erp_site_month: that dataset is what Safety, Environment and Workforce
+      // are judged connected by, and these reports say nothing about any of
+      // them. Only Health reads this.
+      ohs_month: OHS.OHS_MONTH.map(r => {
+        const site = HITECH.SITES.find(s => s.site === r.site);
+        return { ...r, org: HITECH.ORG, site_name: site ? site.site_name : r.site_name };
+      }),
+      ohs_totals: [OHS.OHS_MONTH_TOTALS],
       generated_at: new Date().toISOString(),
       dd_grievances: rows,
       dd_sites: sites.sort((a, b) => a.org.localeCompare(b.org) || a.site.localeCompare(b.site)),

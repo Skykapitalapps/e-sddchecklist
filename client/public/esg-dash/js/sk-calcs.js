@@ -4,14 +4,15 @@
 dash.calc('period', {
   title: 'Reporting window',
   description: 'The months covered by the chosen period, and the window they are compared with. The latest month is the last month reported — from the ERP monthly report, or from the grievances when the ERP is not connected.',
-  inputs: ['erp_site_month', 'dd_grievances', 'scope'],
-  fn: (erpMonths, grievances, scope) => {
+  inputs: ['erp_site_month', 'dd_grievances', 'scope', 'ohs_month'],
+  fn: (erpMonths, grievances, scope, ohs) => {
     const period = dash.params().period || 'ytd';
     // The clock used to come from the ERP alone, so with the ERP not connected
     // every period-based figure on the page silently went blank -- including
     // the grievance KPIs, which have nothing to do with the ERP. Fall back to
     // the latest month that has any data at all, then to the snapshot date.
     const latest = d3.max(erpMonths, (r) => r.month)
+      || d3.max(ohs || [], (r) => r.month)
       || d3.max(grievances || [], (r) => (r.received_on || '').slice(0, 7))
       || ((scope || [])[0] || {}).as_of?.slice(0, 7);
     if (!latest) return [];
@@ -49,8 +50,12 @@ dash.calc('safety', {
     return (period || []).map((w) => {
       const rs = rows.filter((r) => (!org || r.org === org) && (!site || r.site === site) && r.month >= w.from && r.month <= w.to);
       // No rows in this window means the figure is unknown, not zero: a 0 here
-      // reads as "no fatalities" when it means "nothing reported".
-      const sum = (f) => (rs.length ? d3.sum(rs, (r) => +r[f] || 0) : null);
+      // reads as "no fatalities" when it means "nothing reported". And a
+      // column that no row carries is equally unknown -- the October reports
+      // give no lost working days at all, which must not sum to a tidy zero.
+      const sum = (f) => (rs.length && rs.some((r) => r[f] !== null && r[f] !== undefined)
+        ? d3.sum(rs, (r) => +r[f] || 0)
+        : null);
       const mh = sum('manhours');
       return {
         window: w.window, label: w.label, manhours: mh, lti: sum('lti'), tri: sum('tri'),
@@ -75,8 +80,12 @@ dash.calc('safety_months', {
       const mo = new Date(Date.UTC(y, m - 1 - k, 1)).toISOString().slice(0, 7);
       const rs = rows.filter((r) => r.month === mo && (!org || r.org === org) && (!site || r.site === site));
       // No rows in this window means the figure is unknown, not zero: a 0 here
-      // reads as "no fatalities" when it means "nothing reported".
-      const sum = (f) => (rs.length ? d3.sum(rs, (r) => +r[f] || 0) : null);
+      // reads as "no fatalities" when it means "nothing reported". And a
+      // column that no row carries is equally unknown -- the October reports
+      // give no lost working days at all, which must not sum to a tidy zero.
+      const sum = (f) => (rs.length && rs.some((r) => r[f] !== null && r[f] !== undefined)
+        ? d3.sum(rs, (r) => +r[f] || 0)
+        : null);
       const mh = sum('manhours');
       return {
         month: mo, manhours: mh, lti: sum('lti'), tri: sum('tri'),
@@ -108,7 +117,7 @@ dash.calc('safety_now', {
 dash.calc('safety_sites', {
   title: 'Safety: by site',
   description: 'For each site of the organisation chosen (all sites if none): LTIFR in the period, days since last LTI, and open items on the as-of date.',
-  inputs: ['erp_site_month', 'erp_sites', 'period'],
+  inputs: ['ohs_month', 'erp_sites', 'period'],
   fn: (rows, sites, period) => {
     const cur = (period || []).find((w) => w.window === 'current');
     if (!cur) return [];
@@ -130,15 +139,19 @@ dash.calc('safety_sites', {
 dash.calc('health', {
   title: 'Health: period KPIs',
   description: 'KPIs 41–45, 47 and 48 from approved monthly medical reports for the period and the comparison window; KPI 52 (ambulance items not OK) for the last month of each window.',
-  inputs: ['erp_site_month', 'period'],
+  inputs: ['ohs_month', 'period'],
   fn: (rows, period) => {
     const { org, site } = dash.params();
     const scoped = rows.filter((r) => (!org || r.org === org) && (!site || r.site === site));
     return (period || []).map((w) => {
       const rs = scoped.filter((r) => r.month >= w.from && r.month <= w.to && r.ohs_status === 'approved');
       // No rows in this window means the figure is unknown, not zero: a 0 here
-      // reads as "no fatalities" when it means "nothing reported".
-      const sum = (f) => (rs.length ? d3.sum(rs, (r) => +r[f] || 0) : null);
+      // reads as "no fatalities" when it means "nothing reported". And a
+      // column that no row carries is equally unknown -- the October reports
+      // give no lost working days at all, which must not sum to a tidy zero.
+      const sum = (f) => (rs.length && rs.some((r) => r[f] !== null && r[f] !== undefined)
+        ? d3.sum(rs, (r) => +r[f] || 0)
+        : null);
       return {
         window: w.window, label: w.label, consultations: sum('ohs_consultations'), referrals: sum('ohs_referrals'),
         // Adding three nulls gives 0, which would put one measured-looking
@@ -148,7 +161,14 @@ dash.calc('health', {
           : null,
         fatalities: sum('ohs_fatalities'), major_injuries: sum('ohs_major_injuries'), lost_working_days: sum('ohs_lost_working_days'),
         occupational_diseases: sum('ohs_occupational_diseases'),
-        ambulance_items_nok: d3.sum(scoped.filter((r) => r.month === w.to && r.ohs_status !== 'missing'), (r) => +r.ohs_ambulance_items_nok || 0),
+        // Only the yards whose ambulance was actually inspected this month.
+        ambulance_items_nok: (() => {
+          const insp = scoped.filter((r) => r.month === w.to && r.ohs_status !== 'missing'
+            && r.ohs_ambulance_items_nok !== null && r.ohs_ambulance_items_nok !== undefined);
+          return insp.length ? d3.sum(insp, (r) => +r.ohs_ambulance_items_nok || 0) : null;
+        })(),
+        ambulance_inspected: scoped.filter((r) => r.month === w.to
+          && r.ohs_ambulance_items_nok !== null && r.ohs_ambulance_items_nok !== undefined).length,
       };
     });
   },
@@ -157,7 +177,7 @@ dash.calc('health', {
 dash.calc('health_months', {
   title: 'Health: by month',
   description: 'Clinic KPIs from approved medical reports for each of the 12 months to the end of the period.',
-  inputs: ['erp_site_month', 'period'],
+  inputs: ['ohs_month', 'period'],
   fn: (rows, period) => {
     const cur = (period || []).find((w) => w.window === 'current');
     if (!cur) return [];
@@ -167,8 +187,12 @@ dash.calc('health_months', {
       const mo = new Date(Date.UTC(y, m - 1 - k, 1)).toISOString().slice(0, 7);
       const rs = rows.filter((r) => r.month === mo && r.ohs_status === 'approved' && (!org || r.org === org) && (!site || r.site === site));
       // No rows in this window means the figure is unknown, not zero: a 0 here
-      // reads as "no fatalities" when it means "nothing reported".
-      const sum = (f) => (rs.length ? d3.sum(rs, (r) => +r[f] || 0) : null);
+      // reads as "no fatalities" when it means "nothing reported". And a
+      // column that no row carries is equally unknown -- the October reports
+      // give no lost working days at all, which must not sum to a tidy zero.
+      const sum = (f) => (rs.length && rs.some((r) => r[f] !== null && r[f] !== undefined)
+        ? d3.sum(rs, (r) => +r[f] || 0)
+        : null);
       return {
         month: mo, consultations: sum('ohs_consultations'), referrals: sum('ohs_referrals'),
         // Adding three nulls gives 0, which would put one measured-looking
@@ -182,22 +206,41 @@ dash.calc('health_months', {
 });
 
 dash.calc('health_sites', {
-  title: 'Health: by site',
-  description: 'For each site of the organisation chosen: lost working days and suspected occupational diseases in the period (approved reports), and ambulance items not OK in its last month.',
-  inputs: ['erp_site_month', 'erp_sites', 'period'],
+  title: 'Health: by yard',
+  description: 'For each yard that reported: clinic consultations, injuries, referrals in the period, and ambulance checklist items not OK at its last inspection. Yards that did not report are not listed -- an empty row would read as a quiet month rather than a missing return.',
+  inputs: ['ohs_month', 'erp_sites', 'period'],
   fn: (rows, sites, period) => {
     const cur = (period || []).find((w) => w.window === 'current');
     if (!cur) return [];
     const { org } = dash.params();
-    return sites.filter((s) => !org || s.org === org).map((s) => {
-      const rs = rows.filter((r) => r.site === s.site && r.month >= cur.from && r.month <= cur.to && r.ohs_status === 'approved');
-      const last = rows.find((r) => r.site === s.site && r.month === cur.to && r.ohs_status !== 'missing');
+    const meta = new Map(sites.map((s) => [s.site, s]));
+    const inScope = rows.filter((r) => (!org || r.org === org)
+      && r.month >= cur.from && r.month <= cur.to && r.ohs_status === 'approved');
+    // Grouped by the yards that actually reported, not walked down the whole
+    // register: 35 of the 55 yards filed nothing this month, and a row of
+    // zeros for each of them would read as 35 quiet months.
+    return d3.groups(inScope, (r) => r.site).map(([code, rs]) => {
+      const last = rs.find((r) => r.month === cur.to);
+      const has = (f) => rs.some((r) => r[f] !== null && r[f] !== undefined);
+      const sum = (f) => (has(f) ? d3.sum(rs, (r) => +r[f] || 0) : null);
       return {
-        site: s.site, site_name: s.site_name, site_type: s.site_type,
-        lost_working_days: d3.sum(rs, (r) => +r.ohs_lost_working_days || 0), occupational_diseases: d3.sum(rs, (r) => +r.ohs_occupational_diseases || 0),
-        ambulance_items_nok: last ? +last.ohs_ambulance_items_nok || 0 : 0,
+        site: code,
+        site_name: (meta.get(code) || {}).site_name || (rs[0] || {}).site_name || code,
+        site_type: (meta.get(code) || {}).site_type || '',
+        consultations: sum('ohs_consultations'),
+        injuries: has('ohs_minor_injuries')
+          ? d3.sum(rs, (r) => (+r.ohs_minor_injuries || 0) + (+r.ohs_major_injuries || 0) + (+r.ohs_fatalities || 0))
+          : null,
+        major_injuries: sum('ohs_major_injuries'),
+        fatalities: sum('ohs_fatalities'),
+        referrals: sum('ohs_referrals'),
+        lost_working_days: sum('ohs_lost_working_days'),
+        occupational_diseases: sum('ohs_occupational_diseases'),
+        // Null, not zero, when this yard's ambulance was never inspected.
+        ambulance_items_nok: last && last.ohs_ambulance_items_nok !== null
+          && last.ohs_ambulance_items_nok !== undefined ? +last.ohs_ambulance_items_nok : null,
       };
-    });
+    }).sort((a, b) => d3.descending(a.consultations, b.consultations));
   },
 });
 
@@ -212,8 +255,12 @@ dash.calc('environment', {
     return (period || []).map((w) => {
       const rs = rows.filter((r) => (!org || r.org === org) && (!site || r.site === site) && r.month >= w.from && r.month <= w.to);
       // No rows in this window means the figure is unknown, not zero: a 0 here
-      // reads as "no fatalities" when it means "nothing reported".
-      const sum = (f) => (rs.length ? d3.sum(rs, (r) => +r[f] || 0) : null);
+      // reads as "no fatalities" when it means "nothing reported". And a
+      // column that no row carries is equally unknown -- the October reports
+      // give no lost working days at all, which must not sum to a tidy zero.
+      const sum = (f) => (rs.length && rs.some((r) => r[f] !== null && r[f] !== undefined)
+        ? d3.sum(rs, (r) => +r[f] || 0)
+        : null);
       const avg = (f) => (rs.length ? Math.round(d3.mean(rs, (r) => +r[f]) * 10) / 10 : null);
       return {
         window: w.window, label: w.label,
@@ -244,8 +291,12 @@ dash.calc('environment_months', {
       const mo = new Date(Date.UTC(y, m - 1 - k, 1)).toISOString().slice(0, 7);
       const rs = rows.filter((r) => r.month === mo && (!org || r.org === org) && (!site || r.site === site));
       // No rows in this window means the figure is unknown, not zero: a 0 here
-      // reads as "no fatalities" when it means "nothing reported".
-      const sum = (f) => (rs.length ? d3.sum(rs, (r) => +r[f] || 0) : null);
+      // reads as "no fatalities" when it means "nothing reported". And a
+      // column that no row carries is equally unknown -- the October reports
+      // give no lost working days at all, which must not sum to a tidy zero.
+      const sum = (f) => (rs.length && rs.some((r) => r[f] !== null && r[f] !== undefined)
+        ? d3.sum(rs, (r) => +r[f] || 0)
+        : null);
       return {
         month: mo, scope1: Math.round(sum('diesel_l') * factor('diesel_factor') * 10) / 10, scope2: Math.round(sum('electricity_kwh') * factor('grid_factor') * 10) / 10,
         diesel_l: sum('diesel_l'), electricity_kwh: sum('electricity_kwh'), water_m3: Math.round(sum('water_l') / 1000),
@@ -267,8 +318,12 @@ dash.calc('environment_sites', {
     return sites.filter((s) => !org || s.org === org).map((s) => {
       const rs = rows.filter((r) => r.site === s.site && r.month >= cur.from && r.month <= cur.to);
       // No rows in this window means the figure is unknown, not zero: a 0 here
-      // reads as "no fatalities" when it means "nothing reported".
-      const sum = (f) => (rs.length ? d3.sum(rs, (r) => +r[f] || 0) : null);
+      // reads as "no fatalities" when it means "nothing reported". And a
+      // column that no row carries is equally unknown -- the October reports
+      // give no lost working days at all, which must not sum to a tidy zero.
+      const sum = (f) => (rs.length && rs.some((r) => r[f] !== null && r[f] !== undefined)
+        ? d3.sum(rs, (r) => +r[f] || 0)
+        : null);
       const avg = (f) => (rs.length ? Math.round(d3.mean(rs, (r) => +r[f]) * 10) / 10 : null);
       return {
         site: s.site, site_name: s.site_name, site_type: s.site_type,
@@ -631,15 +686,17 @@ dash.calc('cards', {
 dash.calc('tab_flags', {
   title: 'Red and amber cards by tab',
   description: 'How many KPI cards are red or amber in each tab, for the filters.',
-  inputs: ['cards', 'erp_site_month', 'erp_workforce', 'dd_env_monitoring', 'dd_grievances'],
-  fn: (cards, erpMonths, workforce, readings, grievances) => {
+  inputs: ['cards', 'erp_site_month', 'erp_workforce', 'dd_env_monitoring', 'dd_grievances', 'ohs_month'],
+  fn: (cards, erpMonths, workforce, readings, grievances, ohs) => {
     // Nothing measured is not the same as nothing wrong. Summing an empty
     // dataset gives 0, and a card reading 0 fatalities looks like a clean
     // record rather than an absent one -- so the tab is judged on whether its
     // source has any rows at all, not on the figures that fall out of it.
     const rows = {
       safety: (erpMonths || []).length,
-      health: (erpMonths || []).length,
+      // Health is fed by the OHS reports, not by the ERP's monthly file, so it
+      // can be connected while Safety is not.
+      health: (ohs || []).length,
       environment: (erpMonths || []).length + (readings || []).length,
       workforce: (erpMonths || []).length + (workforce || []).length,
       communities: (grievances || []).length,

@@ -24,6 +24,8 @@ window.SK_DATA = {
   dd_registers: [],
   dd_ps_overdue: [],
   dd_env_monitoring: [],
+  ohs_month: [],
+  ohs_totals: [],
 
   // The ERP's datasets. Empty until that system is connected; every tab that
   // reads them reports "No data" rather than summing nothing to zero.

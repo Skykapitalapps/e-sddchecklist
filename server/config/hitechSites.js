@@ -23,6 +23,10 @@ const ORG = 'Hitech Construction';
 // Yard" were never on screen. Measuring the scrollbar (thumb 28px in a 218px
 // track, ~7.5 rows visible) puts the real total near 58, against the 52 here.
 const NAMES = [
+  // Added 2026-11-18 from the October OHS reports, which are printed from the
+  // ERP and so carry its own spellings. Agbara and Benin are exactly the kind
+  // of A/B names the recording's first rows cut off.
+  'Agbara Yard',
   'Agric-Isawo Yard',
   'Akaeze Yard',
   'Akure Yard',
@@ -33,6 +37,7 @@ const NAMES = [
   'Atan Yard',
   'Awi Yard',
   'Ayetoro Yard',
+  'Benin Yard',
   'Binji Yard',
   'Bridges & Structures 1',
   'Bridges & Structures 2',
@@ -61,6 +66,7 @@ const NAMES = [
   'Katami Yard',
   'Lagga Yard',
   'Maruwa Yard',
+  'Maruwa Plant Yard',   // the October reports' spelling; may be the same yard as above
   'Nwaniba Dredging Yard',
   'Ode-Omi Yard',
   'Odukpani Yard',
