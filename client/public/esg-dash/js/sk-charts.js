@@ -177,10 +177,12 @@
   const hrRanked = (name, id, iconMap) => SK.chart(name, [id], (el, [rows]) => {
     if (!rows.length) return false;
     const mapped = rows.map((r) => ({
-      label: r.label, kind: r.kind, pct: r.pct, headcount: r.headcount,
+      label: r.label, kind: r.kind, pct: r.pct, headcount: r.headcount, site: r.site,
       listed: r.kind === 'gap' ? 0 : r.headcount,
       rest: r.kind === 'gap' ? r.headcount : 0,
     }));
+    // Only the rows that resolved to a site in the register take a click.
+    const clickable = mapped.some((r) => r.site);
     SK.hbars(el, {
       rows: mapped, barH: 15,
       series: [
@@ -190,6 +192,9 @@
       icon: iconMap ? (r) => SK.iconFor(iconMap, r.label) : null,
       label: (r) => r.label,
       endLabel: (r) => fmt(r.headcount, 'int'),
+      isActive: clickable ? (r) => !r.site || SK.siteActive(r) : null,
+      canClick: (r) => !!r.site,
+      onClick: clickable ? (r) => SK.siteClick(r) : null,
       tip: (r) => ({
         title: r.label,
         lines: [

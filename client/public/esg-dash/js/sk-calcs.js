@@ -1273,11 +1273,20 @@ dash.calc('hr_nationality_split', {
 dash.calc('hr_site_rows', {
   title: 'Headcount by site',
   description: 'The sites itemised in the monthly HR report, largest first, and everyone at the sites it does not itemise as one further row. The report lists only its largest sites, so the bars alone do not account for the workforce.',
-  inputs: ['hr_sites', 'hr_month'],
-  fn: (rows, months) => {
+  inputs: ['hr_sites', 'hr_month', 'erp_sites'],
+  fn: (rows, months, register) => {
     const r = hrLatest(months) || {};
     const others = r.active_sites && r.sites_itemised ? r.active_sites - r.sites_itemised : null;
-    return hrRank(rows, r.month, r.active, others ? `Other sites (${others})` : 'Sites not itemised in the report');
+    const out = hrRank(rows, r.month, r.active, others ? `Other sites (${others})` : 'Sites not itemised in the report');
+    // The site filter works on the register's CODE; these rows carry the name
+    // the HR screen prints. Match them up where the names agree, and leave
+    // `site` null where they do not rather than inventing a code: a click
+    // that filtered the page to a code nothing else uses would empty every
+    // other tab without saying why.
+    const byName = new Map((register || []).map((s) => [String(s.site_name || '').trim().toLowerCase(), s.site]));
+    return out.map((x) => Object.assign({}, x, {
+      site: x.kind === 'gap' ? null : byName.get(String(x.label).trim().toLowerCase()) || null,
+    }));
   },
 });
 
