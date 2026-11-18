@@ -660,3 +660,78 @@
 /* The attention list carries a sentence under each item, which the alert grid
    was not built for. */
 .sk-alert .sk-note { margin: 2px 0 0; font-size: 12px; }
+
+/* ---------------------------------------------------------------- PDF export
+   The export opens every tab, redraws, and hands the document to the browser's
+   print engine. These rules turn the screen into a report: controls out,
+   colour kept (the bars and tones ARE the data), one tab per page, and nothing
+   that scrolls on screen allowed to hide rows on paper. */
+
+.sk-printonly { display: none; }
+
+
+/* The PDF control sits in the filter strip, beside Reset. */
+.sk-export { display: inline-flex !important; align-items: center; justify-content: center; width: auto !important; height: 34px; gap: 7px; padding: 0 12px; font: inherit; font-size: 12.5px; font-weight: 650; white-space: nowrap; }
+.sk-export span { line-height: 1; }
+.sk-export[disabled] { opacity: .55; cursor: progress; }
+
+@media print {
+  @page { size: A4 landscape; margin: 11mm 10mm 12mm; }
+
+  /* Browsers drop background colour by default. Here the bar fills, the
+     red/amber tones and the division bar are the figures, not decoration. */
+  *, *::before, *::after {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  html, body { background: #fff !important; min-height: 0 !important; }
+  body { font-size: 10.5px; }
+  #dash-root { min-height: 0 !important; }
+
+  /* Controls are not part of the document. */
+  .sk-top, .sk-tabs, .sk-ctrl, .sk-reset, #sk-export, .sk-views, .sk-goto,
+  .sk-tip, .sk-seg, .sk-banner-btn, .sk-when { display: none !important; }
+
+  .sk-main { max-width: none !important; padding: 0 !important; }
+
+  /* One tab per page. The cover is the first page, so every panel breaks. */
+  .sk-printing .sk-panel { break-before: page; page-break-before: always; }
+
+  /* A card split across two pages is unreadable, and a KPI row split down the
+     middle reads as two different rows of figures. */
+  .sk-card, .sk-kpi, .sk-pillar, .sk-alert, .sk-callout, article,
+  .sk-kpis, .sk-legend, tr { break-inside: avoid; page-break-inside: avoid; }
+
+  /* Anything that scrolls on screen must print whole: the 65-site list, the
+     tables, the heatmap. A cropped list in a PDF is a list that silently
+     drops rows. */
+  .sk-tallplot .sk-plot, .sk-scroll, .sk-tablebox, .sk-window, .sk-plot {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  .sk-plot { min-height: 0 !important; }
+
+  /* Ink the paper does not need. */
+  .sk-card, .sk-kpi, .sk-alert { box-shadow: none !important; }
+  .sk-legend li { border-color: var(--sk-line) !important; }
+
+  /* The cover */
+  .sk-cover { display: block; break-after: page; page-break-after: always; padding: 18mm 4mm 0; }
+  .sk-cover-kicker { margin: 0; font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--color-fg-muted); }
+  .sk-cover-title { margin: 6px 0 22px; font-size: 34px; font-weight: 800; letter-spacing: -.02em; }
+  .sk-cover-meta { margin: 0 0 20px; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 36px; max-width: 150mm; }
+  .sk-cover-meta div { display: flex; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--sk-line); padding-bottom: 6px; }
+  .sk-cover-meta dt { margin: 0; color: var(--color-fg-muted); font-size: 11.5px; }
+  .sk-cover-meta dd { margin: 0; font-weight: 700; font-size: 11.5px; text-align: right; }
+  .sk-cover-note { margin: 8px 0 0; max-width: 165mm; font-size: 11px; line-height: 1.55; color: var(--color-fg-muted); }
+  .sk-cover-warn { margin: 14px 0 0; max-width: 165mm; font-size: 11px; line-height: 1.55; padding: 9px 12px; border-left: 3px solid var(--sk-amber); background: color-mix(in srgb, var(--sk-amber) 8%, transparent); }
+
+  /* Each tab's name, repeated with the filters, because a PDF gets split up
+     and a single page has to say what it is a page of. */
+  .sk-panelhead { display: block; margin: 0 0 12px; padding-bottom: 8px; border-bottom: 2px solid var(--sk-navy); }
+  .sk-panelhead h2 { margin: 0; font-size: 19px; font-weight: 800; letter-spacing: -.01em; }
+  .sk-panelhead p { margin: 3px 0 0; font-size: 11px; color: var(--color-fg-muted); }
+
+  .sk-printonly { display: block; }
+}

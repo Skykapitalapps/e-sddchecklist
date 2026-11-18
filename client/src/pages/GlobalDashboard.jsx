@@ -118,6 +118,10 @@ export default function GlobalDashboard({ user }) {
       const doc = frame.current?.contentDocument;
       const root = doc?.getElementById('dash-root') || doc?.body;
       if (!root) return;
+      // While the PDF export is running the dashboard opens every tab at once,
+      // which makes it several times taller for a second or two. Resizing the
+      // frame around that would stretch the whole app and then snap it back.
+      if (doc.documentElement.classList.contains('sk-printing')) return;
       const top = root.getBoundingClientRect().top;
 
       // Which of the dashboard's own tabs is open. Read rather than wired to a
