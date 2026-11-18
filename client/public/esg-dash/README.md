@@ -32,6 +32,9 @@ Each dataset mirrors the platform tables named in the KPI catalogue.
 | `erp_worker_grievances` | worker grievance | `id, org, site, recorded_on, nature, status (open / in_progress / closed), closed_on` | `hr_grievances` |
 | `dd_grievances` | community grievance | `id, org, site, received_on, nature, status (open / closed), deadline, closed_on, escalation_level (1–5), risk (low / medium / high)` | `grievances` (E&S DD Tracker) |
 | `dd_env_monitoring` | reading | `org, site, campaign_date, station, parameter, unit, value, limit_min, limit_max` | `env_values` vs `env_parameters.limit_value` |
+| `hr_month` | month | `month (YYYY-MM), snapshot_on (YYYY-MM-DD), source, active, active_sites, subcontractors, expatriates, week_ending, sites_reported, sites_expected, new_hires, exits, terminations, transfers, internal_grievances, attendance_clocked, attendance_expected, unmatched_punches, employees_without_division` | Hitech ERP HR dashboard, transcribed monthly into `server/config/hrMonthly.js` |
+| `hr_divisions`, `hr_employment`, `hr_gender`, `hr_nationality` | month and category | `month, name, headcount` — each of these four adds up to `hr_month.active` | same |
+| `hr_sites`, `hr_departments`, `hr_roles` | month and category | `month, name, headcount` — **truncated at source**: only the rows the ERP screen itemises. The dashboard works the remainder out from `active` and draws it as its own bar | same |
 | `targets_factors` | reference | `key, kind, label, value, unit, note` (80% closure target, diesel and grid emission factors) | KPI catalogue |
 
 `site` must be the same code in every dataset: the site filter works across platforms through it.

@@ -4,17 +4,24 @@
 dash.calc('period', {
   title: 'Reporting window',
   description: 'The months covered by the chosen period, and the window they are compared with. The latest month is the last month reported — from the ERP monthly report, or from the grievances when the ERP is not connected.',
-  inputs: ['erp_site_month', 'dd_grievances', 'scope', 'ohs_month'],
-  fn: (erpMonths, grievances, scope, ohs) => {
+  inputs: ['erp_site_month', 'dd_grievances', 'scope', 'ohs_month', 'hr_month'],
+  fn: (erpMonths, grievances, scope, ohs, hr) => {
     const period = dash.params().period || 'ytd';
     // The clock used to come from the ERP alone, so with the ERP not connected
     // every period-based figure on the page silently went blank -- including
     // the grievance KPIs, which have nothing to do with the ERP. Fall back to
     // the latest month that has any data at all, then to the snapshot date.
-    const latest = d3.max(erpMonths, (r) => r.month)
-      || d3.max(ohs || [], (r) => r.month)
-      || d3.max(grievances || [], (r) => (r.received_on || '').slice(0, 7))
-      || ((scope || [])[0] || {}).as_of?.slice(0, 7);
+    // The latest month ANY register reached, not the first one that happens to
+    // have rows. As a fallback chain this silently clipped the window to the
+    // health report's month and dropped November's grievances out of the YTD
+    // closure rate -- one system's reporting lag quietly editing another's KPI.
+    const latest = d3.max([
+      d3.max(erpMonths || [], (r) => r.month),
+      d3.max(ohs || [], (r) => r.month),
+      d3.max(hr || [], (r) => r.month),
+      d3.max(grievances || [], (r) => (r.received_on || '').slice(0, 7)),
+      ((scope || [])[0] || {}).as_of?.slice(0, 7),
+    ].filter(Boolean));
     if (!latest) return [];
     const [y, m] = latest.split('-').map(Number);
     const ym = (yy, mm) => new Date(Date.UTC(yy, mm - 1, 1)).toISOString().slice(0, 7);
@@ -382,12 +389,17 @@ dash.calc('monitoring_exceedances', {
 dash.calc('workforce', {
   title: 'Workforce now',
   description: 'Active employees on the as-of date (KPI 55) and subcontractor workers among them (KPI 57).',
-  inputs: ['erp_workforce'],
-  fn: (people) => {
+  inputs: ['erp_workforce', 'hr_now'],
+  fn: (people, hr) => {
     const { org, site } = dash.params();
     const rs = people.filter((r) => (!org || r.org === org) && (!site || r.site === site));
-    // Nobody on the register is not the same as nobody on site.
-    if (!rs.length) return [{ active: null, subcontractors: null }];
+    // Nobody on the register is not the same as nobody on site. With the ERP's
+    // live workforce table not connected, fall back to the monthly HR
+    // snapshot, which is company-wide and so ignores the site filter.
+    if (!rs.length) {
+      const h = (hr || [])[0] || {};
+      return [{ active: h.active ?? null, subcontractors: h.subcontractors ?? null }];
+    }
     const sum = (x) => d3.sum(x, (r) => +r.headcount || 0);
     return [{ active: sum(rs), subcontractors: sum(rs.filter((r) => r.staff_category === 'Subcontractor')) }];
   },
@@ -622,8 +634,8 @@ dash.calc('community_priority', {
 dash.calc('cards', {
   title: 'KPI cards',
   description: 'Each card’s value for the filters, its change on the comparison window, and its colour: red or amber only when the KPI itself calls for it (a fatality, an open risk or overdue item above zero, readings outside limits, or the 80% closure target in the catalogue).',
-  inputs: ['safety', 'safety_now', 'health', 'environment', 'monitoring', 'workforce', 'hr_moves', 'worker_grievances', 'community', 'community_now', 'targets_factors'],
-  fn: (safety, safetyNow, health, environment, monitoring, workforce, hrMoves, workerGrievances, community, communityNow, refs) => {
+  inputs: ['safety', 'safety_now', 'health', 'environment', 'monitoring', 'workforce', 'hr_moves', 'worker_grievances', 'community', 'community_now', 'targets_factors', 'hr_now'],
+  fn: (safety, safetyNow, health, environment, monitoring, workforce, hrMoves, workerGrievances, community, communityNow, refs, hrNow) => {
     const cur = (rows) => (rows || []).find((r) => r.window === 'current') || {};
     const prev = (rows) => (rows || []).find((r) => r.window === 'previous') || {};
     const one = (rows) => (rows || [])[0] || {};
@@ -652,6 +664,21 @@ dash.calc('cards', {
       vegetation: ['environment', ...P(environment, 'vegetation_m2', 'lower')], noise: ['environment', ...P(environment, 'noise_db', 'lower')],
       dust: ['environment', ...P(environment, 'dust_pm', 'lower')],
       active: ['workforce', ...N(workforce, 'active')], subcontractors: ['workforce', ...N(workforce, 'subcontractors')],
+      expatriates: ['workforce', ...N(hrNow, 'expatriates')], own_staff: ['workforce', ...N(hrNow, 'own_staff')],
+      active_sites: ['workforce', ...N(hrNow, 'active_sites')],
+      female_pct: ['workforce', ...N(hrNow, 'female_pct')], nigerian_pct: ['workforce', ...N(hrNow, 'nigerian_pct')],
+      // Reporting coverage is the KPI the rest of this tab depends on: with a
+      // handful of sites reporting, every movement figure below is a floor
+      // rather than a count. It is amber below 100% and red below half.
+      reporting_pct: ['workforce', ...N(hrNow, 'reporting_pct', 'coverage')],
+      sites_missing: ['workforce', ...N(hrNow, 'sites_missing', 'amber')],
+      attendance_clocked: ['workforce', ...N(hrNow, 'attendance_clocked')],
+      attendance_coverage: ['workforce', ...N(hrNow, 'attendance_coverage_pct')],
+      hr_new_hires: ['workforce', ...N(hrNow, 'new_hires')], hr_exits: ['workforce', ...N(hrNow, 'exits')],
+      hr_transfers: ['workforce', ...N(hrNow, 'transfers')], hr_net_change: ['workforce', ...N(hrNow, 'net_change')],
+      hr_internal_grievances: ['workforce', ...N(hrNow, 'internal_grievances')],
+      no_division: ['workforce', ...N(hrNow, 'employees_without_division', 'amber')],
+      unmatched_punches: ['workforce', ...N(hrNow, 'unmatched_punches', 'amber')],
       new_hires: ['workforce', ...P(hrMoves, 'new_hires', null)], resignations: ['workforce', ...P(hrMoves, 'resignations', 'lower')],
       terminations: ['workforce', ...P(hrMoves, 'terminations', 'lower')], wg_raised: ['workforce', ...P(workerGrievances, 'raised', 'lower')],
       wg_open: ['workforce', cur(workerGrievances).not_closed, undefined, null], wg_not_ack: ['workforce', cur(workerGrievances).not_acknowledged_5d, undefined, null, 'red'],
@@ -673,6 +700,7 @@ dash.calc('cards', {
         if (rule === 'red') tone = v > 0 ? 'bad' : 'ok';
         else if (rule === 'amber') tone = v > 0 ? 'watch' : 'ok';
         else if (rule === 'target' && !isNaN(target)) tone = v >= target ? 'ok' : 'bad';
+        else if (rule === 'coverage') tone = v >= 100 ? 'ok' : v < 50 ? 'bad' : 'watch';
       }
       return {
         key, tab, value: v, previous: p, change_abs: abs, change_dir: dir,
@@ -686,8 +714,8 @@ dash.calc('cards', {
 dash.calc('tab_flags', {
   title: 'Red and amber cards by tab',
   description: 'How many KPI cards are red or amber in each tab, for the filters.',
-  inputs: ['cards', 'erp_site_month', 'erp_workforce', 'dd_env_monitoring', 'dd_grievances', 'ohs_month'],
-  fn: (cards, erpMonths, workforce, readings, grievances, ohs) => {
+  inputs: ['cards', 'erp_site_month', 'erp_workforce', 'dd_env_monitoring', 'dd_grievances', 'ohs_month', 'hr_month'],
+  fn: (cards, erpMonths, workforce, readings, grievances, ohs, hr) => {
     // Nothing measured is not the same as nothing wrong. Summing an empty
     // dataset gives 0, and a card reading 0 fatalities looks like a clean
     // record rather than an absent one -- so the tab is judged on whether its
@@ -698,7 +726,9 @@ dash.calc('tab_flags', {
       // can be connected while Safety is not.
       health: (ohs || []).length,
       environment: (erpMonths || []).length + (readings || []).length,
-      workforce: (erpMonths || []).length + (workforce || []).length,
+      // Workforce is fed by the monthly HR snapshot, typed in from the
+      // contractor's HR system, so it stands up without the ERP.
+      workforce: (erpMonths || []).length + (workforce || []).length + (hr || []).length,
       communities: (grievances || []).length,
     };
     return ['safety', 'health', 'environment', 'workforce', 'communities'].map((tab) => {
@@ -1064,6 +1094,250 @@ dash.calc('clinic_conditions', {
         share: Math.round((gap / max) * 100),
         pct: Math.round((gap / (cur.consultations || 1)) * 1000) / 10,
       });
+    }
+    return out;
+  },
+});
+
+/* ------------------------------------------------------------------ workforce (monthly HR snapshot) */
+
+/* The HR figures are typed in from the contractor's own HR dashboard once a
+   month. Three things about them govern how they are shown:
+
+   1. They are a SNAPSHOT of the register on the day it was read, not an
+      average over the month. A headcount, not a man-month.
+   2. Most of them are COMPANY-WIDE. The ERP breaks headcount down by site,
+      department and role and nothing else, so every other card says
+      "company-wide" rather than appearing to answer the site filter.
+   3. Several of them are TRUNCATED or PARTIAL at source -- the ERP's own page
+      shows a top-10, and the movement figures come only from the site reports
+      that were actually submitted. Those are stated on the card, because a
+      figure that is small for want of data reads exactly like a figure that is
+      small because nothing happened. */
+
+const hrLatest = (months) => {
+  const rows = (months || []).filter((r) => r && r.month).slice().sort((a, b) => (a.month < b.month ? -1 : 1));
+  return rows[rows.length - 1] || null;
+};
+
+const hrPct = (n, d) => (d ? Math.round((n / d) * 1000) / 10 : null);
+
+// Shared shape for the breakdowns the ERP truncates. The visible bars account
+// for part of the workforce; the remainder gets its own row rather than being
+// left for the reader to work out from a total that does not add up.
+const hrRank = (rows, month, total, restLabel) => {
+  const mine = (rows || []).filter((r) => !month || r.month === month);
+  if (!mine.length) return [];
+  const sorted = mine.slice().sort((a, b) => (+b.headcount || 0) - (+a.headcount || 0));
+  const listed = d3.sum(sorted, (r) => +r.headcount || 0);
+  const out = sorted.map((r) => ({ label: r.name, headcount: +r.headcount || 0, kind: 'row' }));
+  const gap = (+total || 0) - listed;
+  if (gap > 0 && restLabel) out.push({ label: restLabel, headcount: gap, kind: 'gap' });
+  const max = d3.max(out, (r) => r.headcount) || 1;
+  return out.map((r) => Object.assign({}, r, {
+    share: Math.round((r.headcount / max) * 100),
+    pct: total ? Math.round((r.headcount / total) * 1000) / 10 : null,
+  }));
+};
+
+// A composition bar: the parts of one whole, largest first, with the share of
+// the total each part carries.
+const hrSplit = (rows, month) => {
+  const mine = (rows || []).filter((r) => !month || r.month === month);
+  const total = d3.sum(mine, (r) => +r.headcount || 0);
+  if (!total) return [];
+  return mine.slice().sort((a, b) => (+b.headcount || 0) - (+a.headcount || 0))
+    .map((r) => ({ label: r.name, headcount: +r.headcount || 0, pct: hrPct(+r.headcount || 0, total) }));
+};
+
+dash.calc('hr_now', {
+  title: 'Workforce snapshot',
+  description: 'The latest monthly HR snapshot: headcount, how it is made up, how much of it the site reports actually cover, and the register problems the HR system is flagging. Company-wide; the report is not broken down by site except for headcount.',
+  inputs: ['hr_month', 'hr_gender', 'hr_nationality', 'hr_employment'],
+  fn: (months, gender, nationality, employment) => {
+    const r = hrLatest(months);
+    // Nothing typed in is not the same as nobody on the register.
+    if (!r) {
+      return [{ month: null, snapshot_on: null, active: null, active_sites: null, subcontractors: null, expatriates: null,
+        own_staff: null, female: null, female_pct: null, male: null, gender_unknown: null,
+        nigerian: null, nigerian_pct: null, non_nigerian: null, non_nigerian_pct: null,
+        sites_reported: null, sites_expected: null, reporting_pct: null, sites_missing: null, week_ending: null,
+        attendance_clocked: null, attendance_expected: null, attendance_pct: null, attendance_coverage_pct: null,
+        unmatched_punches: null, new_hires: null, exits: null, terminations: null, transfers: null, net_change: null,
+        internal_grievances: null, employees_without_division: null, source: null }];
+    }
+    const m = r.month;
+    const pick = (rows, names) => d3.sum((rows || []).filter((x) => x.month === m && names.includes(x.name)), (x) => +x.headcount || 0);
+    const active = +r.active || null;
+    const female = pick(gender, ['Female']);
+    const male = pick(gender, ['Male']);
+    const genderUnknown = pick(gender, ['Not recorded', 'Unknown', 'Not specified']);
+    const nigerian = pick(nationality, ['Nigerian']);
+    const nonNigerian = pick(nationality, ['Non-Nigerian', 'Non Nigerian', 'Expatriate']);
+    const subcon = r.subcontractors == null ? pick(employment, ['Subcontractor']) : +r.subcontractors;
+    const reported = r.sites_reported == null ? null : +r.sites_reported;
+    const expected = r.sites_expected == null ? null : +r.sites_expected;
+    const hires = r.new_hires == null ? null : +r.new_hires;
+    const exits = r.exits == null ? null : +r.exits;
+    const transfers = r.transfers == null ? null : +r.transfers;
+    return [{
+      month: m,
+      snapshot_on: r.snapshot_on || null,
+      source: r.source || null,
+      active,
+      active_sites: r.active_sites == null ? null : +r.active_sites,
+      subcontractors: subcon || null,
+      subcontractor_pct: hrPct(subcon, active),
+      expatriates: r.expatriates == null ? null : +r.expatriates,
+      own_staff: active == null ? null : active - (subcon || 0),
+      female: female || null, female_pct: hrPct(female, active),
+      male: male || null, gender_unknown: genderUnknown || null,
+      nigerian: nigerian || null, nigerian_pct: hrPct(nigerian, active),
+      non_nigerian: nonNigerian || null, non_nigerian_pct: hrPct(nonNigerian, active),
+      sites_reported: reported, sites_expected: expected,
+      reporting_pct: reported == null || !expected ? null : Math.round((reported / expected) * 1000) / 10,
+      sites_missing: reported == null || expected == null ? null : expected - reported,
+      week_ending: r.week_ending || null,
+      attendance_clocked: r.attendance_clocked == null ? null : +r.attendance_clocked,
+      attendance_expected: r.attendance_expected == null ? null : +r.attendance_expected,
+      attendance_pct: r.attendance_expected ? Math.round((+r.attendance_clocked / +r.attendance_expected) * 1000) / 10 : null,
+      // The figure that decides whether "100% attendance" means anything: how
+      // much of the workforce the clocking system expects to see at all.
+      attendance_coverage_pct: hrPct(+r.attendance_expected || 0, active),
+      unmatched_punches: r.unmatched_punches == null ? null : +r.unmatched_punches,
+      new_hires: hires, exits: exits,
+      terminations: r.terminations == null ? null : +r.terminations,
+      resignations: exits == null || r.terminations == null ? null : exits - +r.terminations,
+      transfers: transfers,
+      net_change: hires == null || exits == null ? null : hires - exits,
+      internal_grievances: r.internal_grievances == null ? null : +r.internal_grievances,
+      employees_without_division: r.employees_without_division == null ? null : +r.employees_without_division,
+      sites_itemised: r.sites_itemised == null ? null : +r.sites_itemised,
+      departments_itemised: r.departments_itemised == null ? null : +r.departments_itemised,
+      roles_itemised: r.roles_itemised == null ? null : +r.roles_itemised,
+    }];
+  },
+});
+
+dash.calc('hr_months', {
+  title: 'Workforce by month',
+  description: 'The headcount in each monthly HR snapshot, oldest first. One bar per month sent in; the series grows as months are added.',
+  inputs: ['hr_month'],
+  fn: (months) => {
+    const rows = (months || []).filter((r) => r && r.month).slice().sort((a, b) => (a.month < b.month ? -1 : 1));
+    const last = rows[rows.length - 1];
+    if (!last) return [];
+    // The 12 months to the latest snapshot, like every other monthly chart on
+    // the dashboard. Months with no snapshot draw nothing, which is the point:
+    // the gaps say how much of the year has actually been collected.
+    const by = new Map(rows.map((r) => [r.month, r]));
+    const [y, m] = last.month.split('-').map(Number);
+    return d3.range(11, -1, -1).map((k) => {
+      const mo = new Date(Date.UTC(y, m - 1 - k, 1)).toISOString().slice(0, 7);
+      const r = by.get(mo);
+      const active = r ? +r.active || 0 : 0;
+      const sub = r ? +r.subcontractors || 0 : 0;
+      return { month: mo, active, subcontractors: sub, own_staff: active - sub };
+    });
+  },
+});
+
+dash.calc('hr_division_split', {
+  title: 'Where they work, by division',
+  description: 'The headcount split across the operating divisions in the latest snapshot. Company-wide.',
+  inputs: ['hr_divisions', 'hr_month'],
+  fn: (rows, months) => hrSplit(rows, (hrLatest(months) || {}).month),
+});
+
+dash.calc('hr_employment_split', {
+  title: 'Employment type',
+  description: 'Direct employees against subcontractor workers in the latest snapshot. Company-wide.',
+  inputs: ['hr_employment', 'hr_month'],
+  fn: (rows, months) => hrSplit(rows, (hrLatest(months) || {}).month),
+});
+
+dash.calc('hr_gender_split', {
+  title: 'Gender',
+  description: 'The gender recorded on the register in the latest snapshot, including those with none recorded. Company-wide. IFC PS2 asks for this; it is not a performance figure but it is a reported one.',
+  inputs: ['hr_gender', 'hr_month'],
+  fn: (rows, months) => hrSplit(rows, (hrLatest(months) || {}).month),
+});
+
+dash.calc('hr_nationality_split', {
+  title: 'Nationality',
+  description: 'Nigerian against non-Nigerian workers in the latest snapshot -- the local-content figure a lender asks for. Company-wide.',
+  inputs: ['hr_nationality', 'hr_month'],
+  fn: (rows, months) => hrSplit(rows, (hrLatest(months) || {}).month),
+});
+
+dash.calc('hr_site_rows', {
+  title: 'Headcount by site',
+  description: 'The sites itemised in the monthly HR report, largest first, and everyone at the sites it does not itemise as one further row. The report lists only its largest sites, so the bars alone do not account for the workforce.',
+  inputs: ['hr_sites', 'hr_month'],
+  fn: (rows, months) => {
+    const r = hrLatest(months) || {};
+    const others = r.active_sites && r.sites_itemised ? r.active_sites - r.sites_itemised : null;
+    return hrRank(rows, r.month, r.active, others ? `Other sites (${others})` : 'Sites not itemised in the report');
+  },
+});
+
+dash.calc('hr_department_rows', {
+  title: 'Headcount by department',
+  description: 'The departments itemised in the monthly HR report, largest first, and the remainder of the workforce as one further row.',
+  inputs: ['hr_departments', 'hr_month'],
+  fn: (rows, months) => {
+    const r = hrLatest(months) || {};
+    return hrRank(rows, r.month, r.active, 'Departments not itemised in the report');
+  },
+});
+
+dash.calc('hr_role_rows', {
+  title: 'Headcount by job role',
+  description: 'The job roles itemised in the monthly HR report, largest first, and the remainder of the workforce as one further row.',
+  inputs: ['hr_roles', 'hr_month'],
+  fn: (rows, months) => {
+    const r = hrLatest(months) || {};
+    return hrRank(rows, r.month, r.active, 'Roles not itemised in the report');
+  },
+});
+
+dash.calc('hr_attention', {
+  title: 'Workforce: needs attention',
+  description: 'What the HR system itself is flagging in the latest snapshot: sites that have not sent their report, employees missing a division, and clock-ins that match no employee record. These are data-quality problems, and they are what decides how much of the rest of this tab can be relied on.',
+  inputs: ['hr_now', 'hr_departments'],
+  fn: (now, departments) => {
+    const r = (now || [])[0] || {};
+    const out = [];
+    if (r.sites_missing) {
+      out.push({ key: 'reporting', tone: r.reporting_pct != null && r.reporting_pct < 50 ? 'bad' : 'watch',
+        count: r.sites_missing,
+        title: `${SK.format(r.sites_missing, 'int')} of ${SK.format(r.sites_expected, 'int')} sites have not sent their weekly HR report`,
+        detail: r.week_ending ? `For the week ending ${SK.format(r.week_ending, 'date')}. Hires, exits and transfers are counted from submitted reports only, so they understate the company.`
+          : 'Hires, exits and transfers are counted from submitted reports only, so they understate the company.' });
+    }
+    if (r.employees_without_division) {
+      // Not "missing from the split", which is how the HR system words it: the
+      // chart shows them as their own segment and the segments sum to the
+      // headcount exactly. Both statements cannot be true on one screen.
+      out.push({ key: 'division', tone: 'watch', count: r.employees_without_division,
+        title: `${SK.format(r.employees_without_division, 'int')} employees have no division recorded`,
+        detail: 'They are counted in the headcount and drawn as “Unassigned” in the division bar, not left out of it.' });
+    }
+    // The HR system raises an alert for the few with no division and none for
+    // the people with no department, which is the far larger gap. Every
+    // department figure on the tab sits on a base short by this much.
+    const noDept = (departments || []).find((x) => x.month === r.month && /^unassigned$/i.test(x.name || ''));
+    if (noDept && noDept.headcount) {
+      const pct = r.active ? Math.round((noDept.headcount / r.active) * 1000) / 10 : null;
+      out.push({ key: 'department', tone: 'watch', count: noDept.headcount,
+        title: `${SK.format(noDept.headcount, 'int')} employees have no department recorded`,
+        detail: pct == null ? 'Every department figure below is short by this many people.'
+          : `${SK.format(pct, 'pct1')} of the workforce. Every department figure below sits on a base missing this many people.` });
+    }
+    if (r.unmatched_punches) {
+      out.push({ key: 'punches', tone: 'watch', count: r.unmatched_punches,
+        title: `${SK.format(r.unmatched_punches, 'int')} clock-ins match no employee record`,
+        detail: 'Attendance cannot be attributed to a person for these punches.' });
     }
     return out;
   },

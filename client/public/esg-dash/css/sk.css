@@ -598,3 +598,60 @@
    MutationObserver would make `hidden` permanent and the plot would never
    come back when the data arrives. */
 .sk-plot.is-empty { display: none; }
+
+/* ---------------------------------------------------------------- workforce: composition bars
+   One whole split into its parts, with a key beneath: divisions, employment
+   type, gender, nationality. A bar reads composition far better than four
+   cards do, and the key carries the count as well as the share so neither has
+   to be inferred from the other. */
+/* Two charts to a row rather than four: a ranked bar list needs the width
+   more than the page needs the density. */
+.sk-cols-2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 620px), 1fr)); }
+
+.sk-split { margin-top: 14px; }
+.sk-split-track {
+  display: flex;
+  height: 18px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--sk-thead);
+  border: 1px solid var(--sk-line);
+}
+/* A 0.1% division is still a division: give every segment enough width to be
+   seen and hovered, rather than letting it round away to nothing. */
+.sk-split-seg { min-width: 4px; }
+.sk-split-seg + .sk-split-seg { box-shadow: inset 1px 0 0 var(--sk-card); }
+.sk-split-keys {
+  list-style: none;
+  margin: 13px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px 24px;
+}
+.sk-split-keys li { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; min-width: 0; }
+.sk-split-keys .sk-sw { width: 11px; height: 11px; border-radius: 3px; }
+.sk-split-name { color: var(--color-fg-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sk-split-keys b { font-weight: 750; font-variant-numeric: tabular-nums; }
+.sk-split-keys small { color: var(--color-fg-muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+
+/* The headline figure of a tab: larger than a KPI card, with its sentence
+   beside it rather than beneath, so the band stays one line deep. */
+.sk-bigstat { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.sk-bigstat-n {
+  font-size: clamp(32px, 3.4vw, 46px);
+  font-weight: 800;
+  letter-spacing: -.025em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.sk-bigstat-txt { color: var(--color-fg-muted); font-size: 13.5px; line-height: 1.4; }
+.sk-bigstat-txt b { color: var(--color-fg); font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* Chips beside the headline: the sub-populations of the same total. */
+.sk-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+.sk-chips .sk-keypill { white-space: nowrap; }
+
+/* The attention list carries a sentence under each item, which the alert grid
+   was not built for. */
+.sk-alert .sk-note { margin: 2px 0 0; font-size: 12px; }

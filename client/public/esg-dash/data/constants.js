@@ -29,6 +29,17 @@ window.SK_DATA = {
   ohs_departments: [],
   ohs_conditions: [],
 
+  // The monthly workforce snapshot, transcribed from the ERP's HR dashboard
+  // (server/config/hrMonthly.js) and pushed in by the host page.
+  hr_month: [],
+  hr_divisions: [],
+  hr_sites: [],
+  hr_departments: [],
+  hr_roles: [],
+  hr_employment: [],
+  hr_gender: [],
+  hr_nationality: [],
+
   // The ERP's datasets. Empty until that system is connected; every tab that
   // reads them reports "No data" rather than summing nothing to zero.
   erp_sites: [],

@@ -116,4 +116,140 @@
     SK.diverge(el, { rows: sorted, cap: 100,
       tip: (r) => ({ title: r.label, lines: [{ label: 'Now', value: fmt(r.value, Number.isInteger(r.value) ? 'int' : 'd2') }, { label: 'Before', value: fmt(r.previous, Number.isInteger(r.previous) ? 'int' : 'd2') }, { label: 'Change', value: (r.change_pct > 0 ? '+' : '') + r.change_pct + '%' }] }) });
   });
+
+  /* ------------------------------------------------------------ workforce (monthly HR snapshot) */
+
+  // A composition bar: one whole, split into its parts, with a key beneath.
+  // The source is named on the element rather than baked into the drawing, so
+  // the same bar serves divisions, employment type, gender and nationality.
+  const COLOR_OF = (name) => `var(--sk-${name})`;
+  dash.draw('splitbar', (el) => {
+    const id = el.dataset.src;
+    const res = id ? dash.data(id) : { status: 'missing' };
+    if (res.status === 'loading') return;
+    const card = el.closest('.sk-card');
+    const empty = card && card.querySelector('.sk-empty');
+    const failed = card && card.querySelector('.sk-failed');
+    el.classList.remove('dash-skeleton');
+    const rows = res.status === 'ok' && Array.isArray(res.data) ? res.data : [];
+    const total = d3.sum(rows, (r) => +r.headcount || 0);
+    if (failed) failed.hidden = res.status === 'ok';
+    if (empty) empty.hidden = !(res.status === 'ok' && !total);
+    if (!total) { el.replaceChildren(); return; }
+
+    const names = (el.dataset.colors || '').split(',').map((s) => s.trim()).filter(Boolean);
+    const colorAt = (i) => (names.length ? COLOR_OF(names[i % names.length]) : SK.palette[i % SK.palette.length]);
+
+    const track = document.createElement('div');
+    track.className = 'sk-split-track';
+    const keys = document.createElement('ul');
+    keys.className = 'sk-split-keys';
+
+    rows.forEach((r, i) => {
+      const seg = document.createElement('span');
+      seg.className = 'sk-split-seg';
+      seg.style.width = (r.pct == null ? 0 : r.pct) + '%';
+      seg.style.background = colorAt(i);
+      // The whole row is in the title so a hover says what a 0.1% sliver is.
+      seg.title = `${r.label} — ${SK.format(r.headcount, 'int')} (${SK.format(r.pct, 'pct1')})`;
+      track.appendChild(seg);
+
+      const li = document.createElement('li');
+      const sw = document.createElement('i');
+      sw.className = 'sk-sw';
+      sw.style.background = colorAt(i);
+      const name = document.createElement('span');
+      name.className = 'sk-split-name';
+      name.textContent = r.label;
+      const val = document.createElement('b');
+      val.textContent = SK.format(r.headcount, 'int');
+      const pct = document.createElement('small');
+      pct.textContent = SK.format(r.pct, 'pct1');
+      li.append(sw, name, val, pct);
+      keys.appendChild(li);
+    });
+    el.replaceChildren(track, keys);
+  });
+
+  // The three breakdowns the HR report truncates. The row holding everyone the
+  // report does not itemise is drawn in a different colour and labelled, so it
+  // cannot be mistaken for a department or a site of its own.
+  const hrRanked = (name, id, iconMap) => SK.chart(name, [id], (el, [rows]) => {
+    if (!rows.length) return false;
+    const mapped = rows.map((r) => ({
+      label: r.label, kind: r.kind, pct: r.pct, headcount: r.headcount,
+      listed: r.kind === 'gap' ? 0 : r.headcount,
+      rest: r.kind === 'gap' ? r.headcount : 0,
+    }));
+    SK.hbars(el, {
+      rows: mapped, barH: 15,
+      series: [
+        { key: 'listed', label: 'Headcount', color: 'var(--sk-ink)' },
+        { key: 'rest', label: 'Not itemised', color: 'var(--sk-ctrl)' },
+      ],
+      icon: iconMap ? (r) => SK.iconFor(iconMap, r.label) : null,
+      label: (r) => r.label,
+      endLabel: (r) => fmt(r.headcount, 'int'),
+      tip: (r) => ({
+        title: r.label,
+        lines: [
+          { label: 'Headcount', value: fmt(r.headcount, 'int'), color: r.kind === 'gap' ? 'var(--sk-ctrl)' : 'var(--sk-ink)' },
+          { label: 'Share of workforce', value: fmt(r.pct, 'pct1') },
+        ].concat(r.kind === 'gap' ? [{ label: 'Note', value: 'Not itemised in the monthly report' }] : []),
+      }),
+    });
+  });
+  hrRanked('ch_hr_sites', 'hr_site_rows', 'sitetype');
+  hrRanked('ch_hr_depts', 'hr_department_rows', 'dept');
+  hrRanked('ch_hr_roles', 'hr_role_rows', null);
+
+  // Headcount by month. One bar today; it becomes a trend as snapshots are
+  // added, which is the whole point of taking one every month.
+  SK.chart('ch_hr_trend', ['hr_months'], (el, [rows]) => {
+    if (!rows.length) return false;
+    SK.bars(el, {
+      rows, series: SK.shown(SK.legend(el)), stacked: true, xLabel: month, height: 200,
+      tip: (r, ss) => ({ title: monthLong(r), lines: lines(r, ss, 'int').concat([{ label: 'Total', value: fmt(r.active, 'int') }]) }),
+    });
+  });
+
+  // What the HR system itself is flagging. These are data-quality items, and
+  // they are listed first because they decide how much of the rest of the tab
+  // can be relied on.
+  dash.draw('hr_attn', (el) => {
+    const res = dash.data('hr_attention');
+    if (res.status === 'loading') return;
+    const card = el.closest('.sk-card');
+    const empty = card && card.querySelector('.sk-empty');
+    const failed = card && card.querySelector('.sk-failed');
+    el.classList.remove('dash-skeleton');
+    const rows = res.status === 'ok' && Array.isArray(res.data) ? res.data : [];
+    if (failed) failed.hidden = res.status === 'ok';
+    if (empty) empty.hidden = !(res.status === 'ok' && !rows.length);
+    el.replaceChildren();
+    const SEV = { bad: 'sk-sev-critical', watch: 'sk-sev-medium', none: 'sk-sev-low' };
+    const ICON = { reporting: 'file', division: 'useralert', punches: 'clock' };
+    rows.forEach((r) => {
+      const li = document.createElement('li');
+      li.className = 'sk-alert ' + (SEV[r.tone] || 'sk-sev-low');
+      const ic = document.createElement('span');
+      ic.className = 'sk-alert-ic';
+      ic.appendChild(SK.icon(ICON[r.key] || 'alert'));
+      const body = document.createElement('span');
+      body.className = 'sk-alert-body';
+      const h = document.createElement('span');
+      h.className = 'sk-alert-text';
+      h.textContent = r.title;
+      const d = document.createElement('span');
+      d.className = 'sk-note';
+      d.textContent = r.detail;
+      body.append(h, d);
+      const n = document.createElement('b');
+      n.className = 'sk-alert-n';
+      n.textContent = SK.format(r.count, 'int');
+      li.append(ic, body, n);
+      el.appendChild(li);
+    });
+  });
+
 })();

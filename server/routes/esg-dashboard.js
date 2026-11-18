@@ -17,6 +17,7 @@ const { LEVEL_VALUES, toCanonicalLevel } = require('../config/escalationLevels')
 const { toCanonical, NATURE_GROUPS } = require('../config/grievanceNatures');
 const HITECH = require('../config/hitechSites');
 const OHS = require('../config/ohsOctober2026');
+const HR = require('../config/hrMonthly');
 
 const router = express.Router();
 
@@ -259,6 +260,12 @@ function buildFeed(grievances, projects, asOf, registers = [], items = [], check
       // Company-wide for October, with no per-yard split in the report.
       ohs_departments: OHS.OHS_DEPARTMENTS,
       ohs_conditions: OHS.OHS_CONDITIONS,
+      // The monthly workforce snapshot, typed in from the ERP's HR dashboard.
+      // Like the OHS reports it is kept out of erp_site_month: Safety and
+      // Environment are judged connected by that dataset, and an HR headcount
+      // says nothing about either.
+      ...HR.buildHrDatasets(),
+      hr_problems: HR.checkHrMonths(),
       generated_at: new Date().toISOString(),
       dd_grievances: rows,
       dd_sites: sites.sort((a, b) => a.org.localeCompare(b.org) || a.site.localeCompare(b.site)),

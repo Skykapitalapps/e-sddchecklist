@@ -80,6 +80,16 @@ export default function GlobalDashboard({ user }) {
     win.SK_DATA.ohs_totals = feed.ohs_totals || [];
     win.SK_DATA.ohs_departments = feed.ohs_departments || [];
     win.SK_DATA.ohs_conditions = feed.ohs_conditions || [];
+    // The monthly workforce snapshot, typed in from the ERP's HR dashboard.
+    // One block per month, so the Workforce tab stands up without the ERP.
+    win.SK_DATA.hr_month = feed.hr_month || [];
+    win.SK_DATA.hr_divisions = feed.hr_divisions || [];
+    win.SK_DATA.hr_sites = feed.hr_sites || [];
+    win.SK_DATA.hr_departments = feed.hr_departments || [];
+    win.SK_DATA.hr_roles = feed.hr_roles || [];
+    win.SK_DATA.hr_employment = feed.hr_employment || [];
+    win.SK_DATA.hr_gender = feed.hr_gender || [];
+    win.SK_DATA.hr_nationality = feed.hr_nationality || [];
     // Hitech's real yards become the site register, replacing the demo sites.
     win.SK_DATA.erp_sites = feed.erp_sites;
     // And with them gone, so are the figures that were attached to them. The
