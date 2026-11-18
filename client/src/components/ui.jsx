@@ -71,13 +71,15 @@ export function Glyph({ d, className = '', style, stroke = 1.75 }) {
 }
 
 // ── Layout ──────────────────────────────────────────────────────────────────
-// `wide` for the screens carrying a wide table (the check-list's item list,
-// the monitoring matrix) so they get the extra room without each page
-// inventing its own container.
+// Every screen runs the full width of the window, with one set of gutters.
+// These are dashboards: the figures, tables and charts should use the monitor
+// they are opened on rather than sit in a column with empty space either side.
+// `wide` is kept so existing callers do not have to change; it no longer
+// narrows anything.
 export function Page({ children, wide = false }) {
   return (
     <div className="min-h-screen" style={{ background: C.page }}>
-      <div className={`${wide ? 'max-w-[1600px]' : 'max-w-[1400px]'} mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-4`}>
+      <div className="px-4 sm:px-6 lg:px-8 py-6 space-y-4">
         {children}
       </div>
     </div>

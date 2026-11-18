@@ -604,7 +604,7 @@ export default function ExternalGrievances({ user, embedded = false }) {
     ? ({ children }) => <div>{children}</div>
     : ({ children }) => (
       <div className="min-h-screen" style={{ background: C.page }}>
-        <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-6">{children}</div>
+        <div className="px-4 sm:px-6 lg:px-8 py-6">{children}</div>
       </div>
     );
 

@@ -543,7 +543,8 @@
    =========================================================================== */
 
 /* ONE MEASURE, matching the host page's gutters. */
-.sk-main, .sk-top-in { max-width: 1400px; margin-left: auto; margin-right: auto; }
+/* Fill the window. The dashboard is the page here, not a column in one. */
+.sk-main, .sk-top-in { max-width: none; margin-left: 0; margin-right: 0; }
 
 /* FIXED COLUMN COUNTS, NEVER AUTO-FILL. repeat(auto-fill, minmax(200px,1fr))
    is what shattered the hero row into six slivers on a wide screen -- the

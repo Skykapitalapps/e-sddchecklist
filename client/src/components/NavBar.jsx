@@ -210,7 +210,7 @@ export default function NavBar({ user, onLogout }) {
 
   return (
     <nav className="bg-[#152238] shadow-md sticky top-0 z-40 border-b border-[#22334e]">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between py-3">
           {/* Logo + nav */}
           <div className="flex items-center gap-6">

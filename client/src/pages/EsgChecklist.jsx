@@ -1734,7 +1734,7 @@ export default function EsgChecklist({ user }) {
       {/* Set an owner, a date or a status across everything ticked */}
       {canEdit && selected.size > 0 && (
         <div className="fixed bottom-0 left-0 right-0 z-40 text-white shadow-2xl" style={{ background: C.navy }}>
-          <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center gap-2.5">
+          <div className="px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center gap-2.5">
             <span className="text-[13px] font-bold whitespace-nowrap">{selected.size} selected</span>
             <input type="text" list="esg-people" value={bulk.assigned_to} placeholder="Assign to..."
               onChange={e => setBulk(b => ({ ...b, assigned_to: e.target.value }))}

@@ -34,7 +34,7 @@ export default function ResolvingSolutions({ user }) {
 
   return (
     <div className="min-h-screen" style={{ background: '#fff9ec' }}>
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+      <div className="px-4 sm:px-6 lg:px-8 py-6">
 
         {/* Header */}
         <div className="bg-white rounded-xl shadow-sm border border-[#ebdcc0] p-5 mb-5">
