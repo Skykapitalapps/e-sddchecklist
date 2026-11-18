@@ -863,9 +863,8 @@
     } else {
       add('none', 'Obligations — feed not wired');
     }
-    add(p.erp_wired ? 'live' : 'none', p.erp_wired
-      ? 'Safety · Health · Environment · Workforce — live'
-      : 'Safety · Health · Environment · Workforce — ERP not connected');
+    // The ERP domains are not named here: the five pillars above say it per
+    // domain, and saying it twice reads as two different statements.
     add('none', `Site register — ${SK.format(p.yards, 'int')} Hitech yards`);
 
     el.replaceChildren(...clauses);

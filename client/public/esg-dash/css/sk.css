@@ -480,7 +480,7 @@
    line when the two will not fit, and the name is clipped rather than spilled
    if it still cannot. */
 .sk-pillar-top { flex-wrap: wrap; row-gap: 6px; }
-.sk-pillar-name { min-width: 7ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sk-pillar-name { min-width: 11ch; }
 .sk-pillar-ic { width: 30px; height: 30px; border-radius: 8px; }
 
 /* --- Running inside the app -------------------------------------------- */
@@ -518,7 +518,9 @@
 
 /* A long pillar name wraps onto a second line rather than being cut: the
    fifth one is "External Grievances", which no sensible width fits on one. */
-.sk-pillar-name { white-space: normal; overflow: visible; overflow-wrap: anywhere; line-height: 1.25; }
+/* Enough room that a long name keeps the line and the status chip wraps
+   underneath instead, rather than the name being broken mid-word. */
+.sk-pillar-name { white-space: normal; overflow: visible; overflow-wrap: break-word; line-height: 1.25; min-width: 11ch; }
 
 /* "No data" — a tab with nothing measured in it. Neutral, so it reads as an
    absence rather than as a pass; and the flag count beside the tab name is
