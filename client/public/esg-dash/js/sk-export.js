@@ -5,7 +5,7 @@
  * the page width instead of being screenshotted — and it gives the reader
  * "Save as PDF" without this page shipping a PDF library.
  *
- * Two things make it more than a call to window.print():
+ * Three things make it more than a call to window.print():
  *
  *  1. A drawing inside a hidden panel is NEVER run (the runtime skips anything
  *     under [hidden]). Printing without opening every tab first gives a
@@ -14,19 +14,39 @@
  *  2. A PDF outlives the screen it was taken from. A filtered dashboard
  *     printed without saying so is a document that quietly claims to be the
  *     whole company, so the cover states the organisation, the site, the
- *     period and the as-of date, and names the sections that are empty and
- *     why.
+ *     period and the as-of date, every section page repeats them, and the
+ *     contents page marks which sections have no figures and why.
+ *  3. It goes to lenders. So it is laid out as a report — cover, contents,
+ *     numbered sections, a running header carrying the client's mark — rather
+ *     than as a screenshot of a web page.
  */
 (function () {
   const SK = window.SK;
   const root = () => document.getElementById('dash-root');
   const PANEL_ORDER = ['esg-overview', 'esg-safety', 'esg-health', 'esg-environment', 'esg-workforce', 'esg-communities'];
+  const CLIENT = 'Hitech Construction';
+  const LOGO = 'hitech-logo.png';
 
   const dataOf = (id) => {
     try {
       const res = dash.data(id);
       return res.status === 'ok' && Array.isArray(res.data) ? res.data : [];
     } catch (e) { return []; }
+  };
+
+  const el = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined && text !== null) n.textContent = text;
+    return n;
+  };
+
+  const logo = (cls) => {
+    const img = document.createElement('img');
+    img.src = LOGO;
+    img.alt = CLIENT;
+    if (cls) img.className = cls;
+    return img;
   };
 
   // The label a filter actually shows, not the code behind it: "All sites" has
@@ -47,42 +67,50 @@
     return copy.textContent.replace(/\s+/g, ' ').trim();
   };
 
-  const el = (tag, cls, text) => {
-    const n = document.createElement(tag);
-    if (cls) n.className = cls;
-    if (text !== undefined && text !== null) n.textContent = text;
-    return n;
-  };
-
   const context = () => {
-    const win = dataOf('period').find((w) => w.window === 'current') || {};
+    const windows = dataOf('period');
+    const cur = windows.find((w) => w.window === 'current') || {};
     const seg = document.querySelector('#sk-f-period .sk-seg-btn.is-on, #sk-f-period .sk-seg-btn[aria-pressed="true"]');
-    const asOf = (dataOf('scope')[0] || {}).as_of || null;
+    const org = selLabel('sk-f-org', 'All organisations');
+    const site = selLabel('sk-f-site', 'All sites');
     return {
-      org: selLabel('sk-f-org', 'All organisations'),
-      site: selLabel('sk-f-site', 'All sites'),
-      period: [seg ? seg.textContent.trim() : null, win.label].filter(Boolean).join(' · ') || '—',
-      comparedWith: (dataOf('period').find((w) => w.window === 'previous') || {}).label || null,
-      asOf,
+      org,
+      site,
+      period: [seg ? seg.textContent.trim() : null, cur.label].filter(Boolean).join(' · ') || '—',
+      comparedWith: (windows.find((w) => w.window === 'previous') || {}).label || null,
+      asOf: (dataOf('scope')[0] || {}).as_of || null,
+      filtered: site !== 'All sites' || org !== 'All organisations',
     };
   };
 
-  // Which sections carry no figures, and the one-line reason. A reader who
-  // finds three empty pages should not have to guess whether the contractor
-  // reported nothing or the source was never connected.
-  const emptySections = () => {
+  // Which sections carry no figures. A reader who finds three empty pages
+  // should not have to guess whether the contractor reported nothing or the
+  // source was never connected.
+  const sectionStatus = () => {
     const flags = dataOf('tab_flags');
-    return PANEL_ORDER
-      .map((id) => ({ id, flag: flags.find((f) => 'esg-' + f.tab === id) }))
-      .filter((x) => x.flag && x.flag.badge === 'empty')
-      .map((x) => tabTitle(x.id));
+    return PANEL_ORDER.map((id, i) => {
+      const flag = flags.find((f) => 'esg-' + f.tab === id);
+      return { id, n: i + 1, title: tabTitle(id), empty: !!flag && flag.badge === 'empty' };
+    });
   };
 
-  const buildCover = (ctx) => {
+  const buildCover = (ctx, sections) => {
     const cover = el('section', 'sk-cover sk-printonly');
-    cover.append(el('p', 'sk-cover-kicker', 'Skykapital · Operational ESG Dashboard'));
-    cover.append(el('h1', 'sk-cover-title', 'Hitech Construction'));
 
+    const head = el('div', 'sk-cover-head');
+    head.append(logo('sk-cover-logo'));
+    const titles = el('div');
+    titles.append(el('p', 'sk-cover-kicker', 'Skykapital · Operational ESG Dashboard'));
+    titles.append(el('h1', 'sk-cover-title', CLIENT));
+    titles.append(el('p', 'sk-cover-sub', 'Reported against IFC Performance Standards'));
+    head.append(titles);
+    cover.append(head);
+
+    const cols = el('div', 'sk-cover-cols');
+
+    // Left: exactly what this document covers.
+    const scope = el('div', 'sk-cover-col');
+    scope.append(el('h2', 'sk-cover-h', 'Reporting scope'));
     const meta = el('dl', 'sk-cover-meta');
     const pair = (k, v) => {
       if (!v) return;
@@ -98,42 +126,67 @@
     pair('Exported', new Date().toLocaleString('en-GB', {
       day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
     }));
-    cover.append(meta);
+    scope.append(meta);
+    cols.append(scope);
 
-    const sections = PANEL_ORDER.map(tabTitle).join(' · ');
-    cover.append(el('p', 'sk-cover-note', 'Sections in this export: ' + sections + '.'));
+    // Right: what is in the document, and what is missing from it.
+    const toc = el('div', 'sk-cover-col');
+    toc.append(el('h2', 'sk-cover-h', 'Contents'));
+    const list = el('ol', 'sk-toc');
+    sections.forEach((s) => {
+      const li = el('li');
+      li.append(el('span', 'sk-toc-n', String(s.n)));
+      li.append(el('span', 'sk-toc-t', s.title));
+      if (s.empty) li.append(el('span', 'sk-toc-flag', 'No data'));
+      list.append(li);
+    });
+    toc.append(list);
+    cols.append(toc);
+    cover.append(cols);
 
-    const empties = emptySections();
+    const notes = el('div', 'sk-cover-notes');
+    const empties = sections.filter((s) => s.empty).map((s) => s.title);
     if (empties.length) {
-      // "Safety, Environment are empty" reads as a glitch; a reader who
+      // "Safety, Environment carry no figures" reads as a glitch; a reader who
       // trips over the sentence stops trusting the figures around it.
-      const list = empties.length === 1 ? empties[0]
+      const phrase = empties.length === 1 ? empties[0]
         : empties.slice(0, -1).join(', ') + ' and ' + empties[empties.length - 1];
-      cover.append(el('p', 'sk-cover-note',
-        list + (empties.length === 1 ? ' is' : ' are')
-        + ' empty in this export because the source system is not connected to this app. '
+      notes.append(el('p', 'sk-cover-note',
+        phrase + (empties.length === 1 ? ' carries' : ' carry')
+        + ' no figures in this export because the source system is not connected to this app. '
         + 'An empty section here means nothing was measured, not that nothing happened.'));
     }
 
     const prov = dataOf('provenance')[0] || {};
     const lines = [];
-    if (prov.grievances > 0) lines.push(SK.format(prov.grievances, 'int') + ' grievances read live from the E&S DD Tracker');
+    if (prov.grievances > 0) lines.push(SK.format(prov.grievances, 'int') + ' grievances read live from the E&S Due Diligence Tracker');
     if (prov.yards > 0) lines.push(SK.format(prov.yards, 'int') + ' sites on the register');
-    if (lines.length) cover.append(el('p', 'sk-cover-note', 'Sources: ' + lines.join('; ') + '.'));
+    lines.push('health and workforce figures transcribed monthly from the contractor’s own reports');
+    notes.append(el('p', 'sk-cover-note', 'Sources: ' + lines.join('; ') + '.'));
 
-    if (ctx.site !== 'All sites' || ctx.org !== 'All organisations') {
-      cover.append(el('p', 'sk-cover-warn',
+    if (ctx.filtered) {
+      notes.append(el('p', 'sk-cover-warn',
         'Filtered export. Every figure in this document is for ' + ctx.site
         + (ctx.org !== 'All organisations' ? ' (' + ctx.org + ')' : '')
         + ' only, except the cards marked company-wide, which the source reports do not break down by site.'));
     }
+    cover.append(notes);
     return cover;
   };
 
-  const buildPanelHead = (panelId, ctx) => {
-    const head = el('div', 'sk-panelhead sk-printonly');
-    head.append(el('h2', null, tabTitle(panelId)));
-    head.append(el('p', null, [ctx.org, ctx.site, ctx.period].filter(Boolean).join(' · ')));
+  const buildPanelHead = (section, ctx) => {
+    const head = el('header', 'sk-panelhead sk-printonly');
+
+    const run = el('div', 'sk-run');
+    run.append(logo('sk-run-logo'));
+    run.append(el('span', 'sk-run-client', CLIENT + ' · Operational ESG Dashboard'));
+    run.append(el('span', 'sk-run-n', section.n + ' / ' + PANEL_ORDER.length));
+    head.append(run);
+
+    const line = el('div', 'sk-panelhead-line');
+    line.append(el('h2', null, section.title));
+    line.append(el('p', 'sk-panelhead-scope', [ctx.org, ctx.site, ctx.period].filter(Boolean).join(' · ')));
+    head.append(line);
     return head;
   };
 
@@ -172,10 +225,14 @@
       document.documentElement.classList.add('sk-printing');
 
       const ctx = context();
-      panels.forEach((p) => {
-        p.hidden = false;
-        const head = buildPanelHead(p.id, ctx);
-        p.insertBefore(head, p.firstChild);
+      const sections = sectionStatus();
+
+      sections.forEach((s) => {
+        const panel = document.getElementById(s.id);
+        if (!panel) return;
+        panel.hidden = false;
+        const head = buildPanelHead(s, ctx);
+        panel.insertBefore(head, panel.firstChild);
         injected.push(head);
       });
 
@@ -184,7 +241,7 @@
       // outside that subtree inherits the browser's default serif. The cover
       // looked like a different document until it moved in here.
       const main = document.querySelector('.sk-main') || r;
-      const cover = buildCover(ctx);
+      const cover = buildCover(ctx, sections);
       main.insertBefore(cover, main.firstChild);
       injected.push(cover);
 
@@ -192,12 +249,16 @@
       // against a real width.
       dash.setParams({});
 
-      // A beat for layout and for webfonts, which the charts measure text
-      // against. Deliberately NOT requestAnimationFrame: a window that is
-      // behind another one, or a tab that is not being composited, never
-      // fires it, and the export would hang with every panel open and the
-      // button stuck on 'Preparing'.
+      // A beat for layout and for the logo to decode. Deliberately NOT
+      // requestAnimationFrame: a window that is behind another one, or a tab
+      // that is not being composited, never fires it, and the export would
+      // hang with every panel open and the button stuck on "Preparing".
       await new Promise((res) => setTimeout(res, 450));
+      // The charts measure text against the webfont; printing before it has
+      // loaded lays out the axis labels against a fallback and clips them.
+      try {
+        await Promise.race([document.fonts.ready, new Promise((res) => setTimeout(res, 1500))]);
+      } catch (e) { /* older browsers have no font loading API */ }
 
       window.addEventListener('afterprint', restore);
       window.print();

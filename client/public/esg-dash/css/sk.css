@@ -716,22 +716,68 @@
   .sk-card, .sk-kpi, .sk-alert { box-shadow: none !important; }
   .sk-legend li { border-color: var(--sk-line) !important; }
 
-  /* The cover */
-  .sk-cover { display: block; break-after: page; page-break-after: always; padding: 18mm 4mm 0; }
-  .sk-cover-kicker { margin: 0; font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--color-fg-muted); }
-  .sk-cover-title { margin: 6px 0 22px; font-size: 34px; font-weight: 800; letter-spacing: -.02em; }
-  .sk-cover-meta { margin: 0 0 20px; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 36px; max-width: 150mm; }
-  .sk-cover-meta div { display: flex; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--sk-line); padding-bottom: 6px; }
+  /* Wide tables have to fit the page. On screen they scroll sideways; on
+     paper a column past the right edge is a column nobody reads. The site
+     risk heatmap was 1441px against 1265px of page. */
+  .sk-table { font-size: 9.5px; }
+  .sk-table th { white-space: normal !important; padding: 5px 7px !important; font-size: 8.5px; letter-spacing: .04em; }
+  .sk-table td { padding: 5px 7px !important; }
+  .sk-table td.sk-wrap { min-width: 0 !important; }
+  .sk-cell-title { min-width: 0 !important; gap: 6px; }
+  .sk-heatmap td { padding: 5px 6px !important; }
+  .sk-scroll { border-radius: 0; }
+  /* With the sideways scroll turned off for print, a table wider than its
+     card spills over the page edge instead of scrolling. Let its cells wrap. */
+  .sk-scroll > table, .sk-tablebox table { max-width: 100% !important; }
+  /* Headers wrap AT SPACES, and nothing breaks mid-word. Allowing cells to
+     break anywhere did fit the table, but the layout algorithm then starved
+     the narrow columns: "Ref" came out as "RE / F" and "Days open" as four
+     stacked letters. */
+  .sk-table th { overflow-wrap: normal; word-break: normal; }
+  /* Long pills ("L3 - Senior management") wrap at their spaces so the last
+     column is not pushed off the page; short ones never break because
+     nothing in the table breaks mid-word any more. */
+  .sk-table .sk-pill, .sk-table .sk-sevpill { white-space: normal !important; overflow-wrap: normal; word-break: keep-all; }
+
+  /* ---- the cover ------------------------------------------------------ */
+  .sk-cover { display: block; break-after: page; page-break-after: always; padding: 14mm 2mm 0; }
+  .sk-cover-head { display: flex; align-items: center; gap: 16px; padding-bottom: 14px; border-bottom: 3px solid var(--sk-navy); }
+  .sk-cover-logo { width: 62px; height: 62px; object-fit: contain; flex: none; }
+  .sk-cover-kicker { margin: 0; font-size: 10.5px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--color-fg-muted); }
+  .sk-cover-title { margin: 3px 0 2px; font-size: 32px; font-weight: 800; letter-spacing: -.02em; line-height: 1.05; }
+  .sk-cover-sub { margin: 0; font-size: 12px; color: var(--color-fg-muted); }
+
+  .sk-cover-cols { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 0 26mm; margin-top: 16px; }
+  .sk-cover-h { margin: 0 0 9px; font-size: 10.5px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--color-fg-muted); }
+
+  .sk-cover-meta { margin: 0; padding: 0; }
+  .sk-cover-meta div { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 6px 0; border-bottom: 1px solid var(--sk-line); }
   .sk-cover-meta dt { margin: 0; color: var(--color-fg-muted); font-size: 11.5px; }
   .sk-cover-meta dd { margin: 0; font-weight: 700; font-size: 11.5px; text-align: right; }
-  .sk-cover-note { margin: 8px 0 0; max-width: 165mm; font-size: 11px; line-height: 1.55; color: var(--color-fg-muted); }
-  .sk-cover-warn { margin: 14px 0 0; max-width: 165mm; font-size: 11px; line-height: 1.55; padding: 9px 12px; border-left: 3px solid var(--sk-amber); background: color-mix(in srgb, var(--sk-amber) 8%, transparent); }
 
-  /* Each tab's name, repeated with the filters, because a PDF gets split up
-     and a single page has to say what it is a page of. */
-  .sk-panelhead { display: block; margin: 0 0 12px; padding-bottom: 8px; border-bottom: 2px solid var(--sk-navy); }
-  .sk-panelhead h2 { margin: 0; font-size: 19px; font-weight: 800; letter-spacing: -.01em; }
-  .sk-panelhead p { margin: 3px 0 0; font-size: 11px; color: var(--color-fg-muted); }
+  .sk-toc { margin: 0; padding: 0; list-style: none; counter-reset: none; }
+  .sk-toc li { display: flex; align-items: baseline; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--sk-line); font-size: 11.5px; }
+  .sk-toc-n { width: 16px; flex: none; color: var(--color-fg-muted); font-variant-numeric: tabular-nums; }
+  .sk-toc-t { font-weight: 650; }
+  /* A section with nothing in it is marked here rather than discovered three
+     pages later. */
+  .sk-toc-flag { margin-left: auto; font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--color-fg-muted); border: 1px solid var(--sk-line); border-radius: 999px; padding: 1px 7px; }
+
+  .sk-cover-notes { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--sk-line); }
+  .sk-cover-note { margin: 0 0 6px; max-width: 185mm; font-size: 10.5px; line-height: 1.55; color: var(--color-fg-muted); }
+  .sk-cover-warn { margin: 10px 0 0; max-width: 185mm; font-size: 10.5px; line-height: 1.55; padding: 8px 11px; border-left: 3px solid var(--sk-amber); background: color-mix(in srgb, var(--sk-amber) 9%, transparent); color: var(--color-fg); }
+
+  /* ---- the running header on every section page ------------------------ */
+  /* A PDF gets split up and forwarded a page at a time, so each page has to
+     say whose it is, which section it belongs to and what was filtered. */
+  .sk-panelhead { display: block; margin: 0 0 13px; }
+  .sk-run { display: flex; align-items: center; gap: 9px; padding-bottom: 6px; border-bottom: 1px solid var(--sk-line); }
+  .sk-run-logo { width: 17px; height: 17px; object-fit: contain; flex: none; }
+  .sk-run-client { font-size: 9.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--color-fg-muted); }
+  .sk-run-n { margin-left: auto; font-size: 9.5px; font-weight: 700; color: var(--color-fg-muted); font-variant-numeric: tabular-nums; }
+  .sk-panelhead-line { display: flex; align-items: baseline; justify-content: space-between; gap: 18px; margin-top: 8px; padding-bottom: 7px; border-bottom: 2px solid var(--sk-navy); }
+  .sk-panelhead h2 { margin: 0; font-size: 18px; font-weight: 800; letter-spacing: -.01em; }
+  .sk-panelhead-scope { margin: 0; font-size: 10.5px; color: var(--color-fg-muted); text-align: right; }
 
   .sk-printonly { display: block; }
 }
