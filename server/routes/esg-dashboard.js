@@ -18,6 +18,7 @@ const { toCanonical, NATURE_GROUPS } = require('../config/grievanceNatures');
 const HITECH = require('../config/hitechSites');
 const OHS = require('../config/ohsOctober2026');
 const HR = require('../config/hrMonthly');
+const HSE = require('../config/hseMonthly');
 
 const router = express.Router();
 
@@ -266,6 +267,11 @@ function buildFeed(grievances, projects, asOf, registers = [], items = [], check
       // says nothing about either.
       ...HR.buildHrDatasets(),
       hr_problems: HR.checkHrMonths(),
+      // The weekly HSE reports, aggregated by month. Company totals, kept out
+      // of erp_site_month for the same reason as the OHS and HR figures: that
+      // dataset is what "the ERP is connected" means on this dashboard.
+      ...HSE.buildHseDatasets(),
+      hse_problems: HSE.checkHseMonths(),
       generated_at: new Date().toISOString(),
       dd_grievances: rows,
       dd_sites: sites.sort((a, b) => a.org.localeCompare(b.org) || a.site.localeCompare(b.site)),

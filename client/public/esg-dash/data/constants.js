@@ -40,6 +40,10 @@ window.SK_DATA = {
   hr_gender: [],
   hr_nationality: [],
 
+  // The monthly HSE figures, transcribed from the ERP's weekly reports panel
+  // (server/config/hseMonthly.js) and pushed in by the host page.
+  hse_month: [],
+
   // The ERP's datasets. Empty until that system is connected; every tab that
   // reads them reports "No data" rather than summing nothing to zero.
   erp_sites: [],

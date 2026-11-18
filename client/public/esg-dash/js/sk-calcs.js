@@ -4,8 +4,8 @@
 dash.calc('period', {
   title: 'Reporting window',
   description: 'The months covered by the chosen period, and the window they are compared with. The latest month is the last month reported — from the ERP monthly report, or from the grievances when the ERP is not connected.',
-  inputs: ['erp_site_month', 'dd_grievances', 'scope', 'ohs_month', 'hr_month'],
-  fn: (erpMonths, grievances, scope, ohs, hr) => {
+  inputs: ['erp_site_month', 'dd_grievances', 'scope', 'ohs_month', 'hr_month', 'hse_month'],
+  fn: (erpMonths, grievances, scope, ohs, hr, hse) => {
     const period = dash.params().period || 'ytd';
     // The clock used to come from the ERP alone, so with the ERP not connected
     // every period-based figure on the page silently went blank -- including
@@ -19,6 +19,7 @@ dash.calc('period', {
       d3.max(erpMonths || [], (r) => r.month),
       d3.max(ohs || [], (r) => r.month),
       d3.max(hr || [], (r) => r.month),
+      d3.max(hse || [], (r) => r.month),
       d3.max(grievances || [], (r) => (r.received_on || '').slice(0, 7)),
       ((scope || [])[0] || {}).as_of?.slice(0, 7),
     ].filter(Boolean));
@@ -51,9 +52,13 @@ dash.calc('scope', {
 dash.calc('safety', {
   title: 'Safety: period KPIs',
   description: 'KPIs 1–5, 11–13, 25, 26 and 31 for the period and the comparison window. LTIFR = LTI × 1,000,000 ÷ manhours; TRIR = TRI × 200,000 ÷ manhours.',
-  inputs: ['erp_site_month', 'period'],
-  fn: (rows, period) => {
+  inputs: ['erp_site_month', 'period', 'hse_month'],
+  fn: (erpRows, period, hseRows) => {
     const { org, site } = dash.params();
+    // The ERP's per-site monthly file is not connected; the weekly HSE
+    // reports are, as a company total with no site against them. Prefer the
+    // per-site file so nothing changes here once the ERP arrives.
+    const rows = (erpRows && erpRows.length) ? erpRows : (hseRows || []);
     return (period || []).map((w) => {
       const rs = rows.filter((r) => (!org || r.org === org) && (!site || r.site === site) && r.month >= w.from && r.month <= w.to);
       // No rows in this window means the figure is unknown, not zero: a 0 here
@@ -64,9 +69,20 @@ dash.calc('safety', {
         ? d3.sum(rs, (r) => +r[f] || 0)
         : null);
       const mh = sum('manhours');
+      // The weekly reports print LTIFR and TRIR themselves, and their two
+      // manhours figures contradict each other, so a derived rate would be
+      // divided by a denominator the source does not agree on. Take the
+      // reported rate where there is exactly one report in the window;
+      // otherwise derive, which needs a manhours figure to be trustworthy.
+      const reported = (f) => (rs.length === 1 && rs[0][f] !== null && rs[0][f] !== undefined ? +rs[0][f] : null);
+      const rate = (f, incidents, k) => {
+        const r = reported(f);
+        if (r !== null) return r;
+        return mh ? Math.round((incidents * k / mh) * 100) / 100 : null;
+      };
       return {
         window: w.window, label: w.label, manhours: mh, lti: sum('lti'), tri: sum('tri'),
-        ltifr: mh ? Math.round((sum('lti') * 1e6 / mh) * 100) / 100 : null, trir: mh ? Math.round((sum('tri') * 2e5 / mh) * 100) / 100 : null,
+        ltifr: rate('ltifr', sum('lti'), 1e6), trir: rate('trir', sum('tri'), 2e5),
         fatalities: sum('fatalities'), near_misses: sum('near_misses'), hpi: sum('hpi'),
         trainings: sum('trainings'), persons_trained: sum('persons_trained'), inspections: sum('inspections'),
       };
@@ -113,10 +129,19 @@ dash.calc('safety_now', {
     const rs = sites.filter((s) => (!org || s.org === org) && (!site || s.site === site));
     if (!rs.length) return [];
     const day = (d) => Date.parse(d + 'T00:00:00Z');
+    // A column no site carries is unknown, not zero. The register holds
+    // nulls for all of these today, and `|| 0` turned that into four cards
+    // reporting a clean sheet.
+    const sum = (f) => (rs.some((x) => x[f] !== null && x[f] !== undefined)
+      ? d3.sum(rs, (x) => +x[f] || 0)
+      : null);
+    const since = rs.filter((x) => (x.last_lti_date || x.site_start) && x.as_of);
     return [{
-      days_since_lti: d3.min(rs, (s) => Math.round((day(s.as_of) - day(s.last_lti_date || s.site_start)) / 864e5)),
-      open_high_risk: d3.sum(rs, (s) => +s.open_high_risk || 0), grade_a_to_notify: d3.sum(rs, (s) => +s.grade_a_to_notify || 0),
-      ca_open: d3.sum(rs, (s) => +s.ca_open || 0), ca_overdue: d3.sum(rs, (s) => +s.ca_overdue || 0),
+      days_since_lti: since.length
+        ? d3.min(since, (x) => Math.round((day(x.as_of) - day(x.last_lti_date || x.site_start)) / 864e5))
+        : null,
+      open_high_risk: sum('open_high_risk'), grade_a_to_notify: sum('grade_a_to_notify'),
+      ca_open: sum('ca_open'), ca_overdue: sum('ca_overdue'),
     }];
   },
 });
@@ -271,9 +296,11 @@ dash.calc('health_sites', {
 dash.calc('environment', {
   title: 'Environment: period KPIs',
   description: 'Carbon footprint (KPIs 35 and 36: diesel × diesel factor, grid kWh × grid factor) and the ESG rows of the weekly HSE reports (KPI 37) for the period and the comparison window. Noise and dust are averaged.',
-  inputs: ['erp_site_month', 'period', 'targets_factors'],
-  fn: (rows, period, refs) => {
+  inputs: ['erp_site_month', 'period', 'targets_factors', 'hse_month'],
+  fn: (erpRows, period, refs, hseRows) => {
     const { org, site } = dash.params();
+    // Same fallback as safety: the resource rows of the weekly HSE reports.
+    const rows = (erpRows && erpRows.length) ? erpRows : (hseRows || []);
     const factor = (k) => +((refs.find((r) => r.key === k) || {}).value || 0);
     return (period || []).map((w) => {
       const rs = rows.filter((r) => (!org || r.org === org) && (!site || r.site === site) && r.month >= w.from && r.month <= w.to);
@@ -650,8 +677,8 @@ dash.calc('community_priority', {
 dash.calc('cards', {
   title: 'KPI cards',
   description: 'Each card’s value for the filters, its change on the comparison window, and its colour: red or amber only when the KPI itself calls for it (a fatality, an open risk or overdue item above zero, readings outside limits, or the 80% closure target in the catalogue).',
-  inputs: ['safety', 'safety_now', 'health', 'environment', 'monitoring', 'workforce', 'hr_moves', 'worker_grievances', 'community', 'community_now', 'targets_factors', 'hr_now'],
-  fn: (safety, safetyNow, health, environment, monitoring, workforce, hrMoves, workerGrievances, community, communityNow, refs, hrNow) => {
+  inputs: ['safety', 'safety_now', 'health', 'environment', 'monitoring', 'workforce', 'hr_moves', 'worker_grievances', 'community', 'community_now', 'targets_factors', 'hr_now', 'hse_now'],
+  fn: (safety, safetyNow, health, environment, monitoring, workforce, hrMoves, workerGrievances, community, communityNow, refs, hrNow, hseNow) => {
     const cur = (rows) => (rows || []).find((r) => r.window === 'current') || {};
     const prev = (rows) => (rows || []).find((r) => r.window === 'previous') || {};
     const one = (rows) => (rows || [])[0] || {};
@@ -668,6 +695,21 @@ dash.calc('cards', {
       open_high_risk: ['safety', ...N(safetyNow, 'open_high_risk', 'red')], grade_a: ['safety', ...N(safetyNow, 'grade_a_to_notify', 'red')],
       ca_open: ['safety', ...N(safetyNow, 'ca_open')], ca_overdue: ['safety', ...N(safetyNow, 'ca_overdue', 'red')],
       trainings: ['safety', ...P(safety, 'trainings', 'higher')], persons_trained: ['safety', ...P(safety, 'persons_trained', 'higher')], inspections: ['safety', ...P(safety, 'inspections', 'higher')],
+      // The leading indicators: what is being done so that the lagging
+      // figures stay at zero. A month of no incidents on one site report in
+      // ten says nothing; thirty inspections at least say someone looked.
+      toolbox_talks: ['safety', ...N(hseNow, 'toolbox_talks')], pep_talks: ['safety', ...N(hseNow, 'pep_talks')],
+      emergency_drills: ['safety', ...N(hseNow, 'emergency_drills')],
+      leading_total: ['safety', ...N(hseNow, 'leading_total')],
+      // Unsafe acts and conditions seen and written down. These are the one
+      // pair here where a LOW number is the worrying one, so no tone rule
+      // is attached: amber on 22 observations would read as a failure.
+      unsafe_acts: ['safety', ...N(hseNow, 'unsafe_acts')], unsafe_conditions: ['safety', ...N(hseNow, 'unsafe_conditions')],
+      first_aid_cases: ['safety', ...N(hseNow, 'first_aid_cases')],
+      medical_treatment_cases: ['safety', ...N(hseNow, 'medical_treatment_cases')],
+      hse_reporting: ['safety', ...N(hseNow, 'reporting_pct', 'coverage')],
+      manhours_all_staff: ['safety', ...N(hseNow, 'manhours_all_staff')],
+      manhours_hitech_staff: ['safety', ...N(hseNow, 'manhours_hitech_staff')],
       consultations: ['health', ...P(health, 'consultations', null)], referrals: ['health', ...P(health, 'referrals', 'lower')],
       recorded_injuries: ['health', ...P(health, 'recorded_injuries', 'lower')], clinic_fatalities: ['health', ...P(health, 'fatalities', 'lower', 'red')],
       major_injuries: ['health', ...P(health, 'major_injuries', 'lower')], lost_working_days: ['health', ...P(health, 'lost_working_days', 'lower')],
@@ -730,18 +772,20 @@ dash.calc('cards', {
 dash.calc('tab_flags', {
   title: 'Red and amber cards by tab',
   description: 'How many KPI cards are red or amber in each tab, for the filters.',
-  inputs: ['cards', 'erp_site_month', 'erp_workforce', 'dd_env_monitoring', 'dd_grievances', 'ohs_month', 'hr_month', 'filter_scope'],
-  fn: (cards, erpMonths, workforce, readings, grievances, ohs, hr, scope) => {
+  inputs: ['cards', 'erp_site_month', 'erp_workforce', 'dd_env_monitoring', 'dd_grievances', 'ohs_month', 'hr_month', 'filter_scope', 'hse_month'],
+  fn: (cards, erpMonths, workforce, readings, grievances, ohs, hr, scope, hse) => {
     // Nothing measured is not the same as nothing wrong. Summing an empty
     // dataset gives 0, and a card reading 0 fatalities looks like a clean
     // record rather than an absent one -- so the tab is judged on whether its
     // source has any rows at all, not on the figures that fall out of it.
     const rows = {
-      safety: (erpMonths || []).length,
+      // Safety is fed by the weekly HSE reports, typed in monthly, so it
+      // stands up without the ERP's per-site file.
+      safety: (erpMonths || []).length + (hse || []).length,
       // Health is fed by the OHS reports, not by the ERP's monthly file, so it
       // can be connected while Safety is not.
       health: (ohs || []).length,
-      environment: (erpMonths || []).length + (readings || []).length,
+      environment: (erpMonths || []).length + (readings || []).length + (hse || []).length,
       // Workforce is fed by the monthly HR snapshot, typed in from the
       // contractor's HR system, so it stands up without the ERP.
       workforce: (erpMonths || []).length + (workforce || []).length + (hr || []).length,
@@ -1453,6 +1497,78 @@ dash.calc('filter_scope', {
       // 'none' when nothing is filtered; otherwise which register answers.
       kind: !site && !org ? 'none' : inErp && inDd ? 'both' : inErp ? 'operational' : inDd ? 'community' : 'unknown',
       site_headcount: row ? +row.headcount || 0 : null,
+    }];
+  },
+});
+
+/* ------------------------------------------------------------------ HSE weekly reports */
+
+/* The leading indicators, the observations and the coverage behind them, from
+   the latest monthly aggregate of the weekly HSE reports.
+
+   Leading indicators are the point of this panel. Lagging figures tell you
+   what already went wrong; trainings, toolbox talks, inspections and drills
+   tell you what is being done so it does not. A month of zero incidents on
+   one site report in ten says nothing; thirty inspections and seventeen
+   toolbox talks at least say someone was looking. */
+dash.calc('hse_now', {
+  title: 'HSE reports: leading indicators and coverage',
+  description: 'The latest month of the weekly HSE reports: leading indicators (trainings, people trained, toolbox talks, pep talks, inspections, emergency drills), the unsafe acts and conditions observed, and how many sites actually reported. Company totals; the reports are not broken down by site on this panel.',
+  inputs: ['hse_month', 'period'],
+  fn: (rows, period) => {
+    const cur = (period || []).find((w) => w.window === 'current');
+    const { org, site } = dash.params();
+    const inScope = (rows || []).filter((r) => (!org || r.org === org) && (!site || r.site === site));
+    const rs = cur ? inScope.filter((r) => r.month >= cur.from && r.month <= cur.to) : inScope;
+    if (!rs.length) {
+      return [{ month: null, trainings: null, people_trained: null, toolbox_talks: null, pep_talks: null,
+        inspections: null, emergency_drills: null, leading_total: null,
+        first_aid_cases: null, medical_treatment_cases: null, unsafe_acts: null, unsafe_conditions: null,
+        observations: null, sites_reported: null, sites_expected: null, reporting_pct: null,
+        sites_missing: null, week_ending: null, weekly_reports_in_month: null,
+        manhours_all_staff: null, manhours_hitech_staff: null, manhours_conflict: 'no',
+        snapshot_on: null }];
+    }
+    const sum = (f) => (rs.some((r) => r[f] !== null && r[f] !== undefined) ? d3.sum(rs, (r) => +r[f] || 0) : null);
+    const last = rs[rs.length - 1];
+    const add = (...vals) => (vals.every((v) => v === null) ? null : d3.sum(vals, (v) => +v || 0));
+
+    const all = last.manhours_all_staff == null ? null : +last.manhours_all_staff;
+    const hitech = last.manhours_hitech_staff == null ? null : +last.manhours_hitech_staff;
+    const reported = last.sites_reported == null ? null : +last.sites_reported;
+    const expected = last.sites_expected == null ? null : +last.sites_expected;
+
+    return [{
+      month: last.month,
+      snapshot_on: last.snapshot_on || null,
+      trainings: sum('trainings'),
+      people_trained: sum('persons_trained'),
+      toolbox_talks: sum('toolbox_talks'),
+      pep_talks: sum('pep_talks'),
+      inspections: sum('inspections'),
+      emergency_drills: sum('emergency_drills'),
+      // One number for "how much prevention work was recorded at all".
+      leading_total: add(sum('trainings'), sum('toolbox_talks'), sum('pep_talks'), sum('inspections'), sum('emergency_drills')),
+
+      first_aid_cases: sum('first_aid_cases'),
+      medical_treatment_cases: sum('mtc'),
+      unsafe_acts: sum('unsafe_acts'),
+      unsafe_conditions: sum('unsafe_conditions'),
+      observations: add(sum('unsafe_acts'), sum('unsafe_conditions')),
+
+      sites_reported: reported,
+      sites_expected: expected,
+      reporting_pct: reported == null || !expected ? null : Math.round((reported / expected) * 1000) / 10,
+      sites_missing: reported == null || expected == null ? null : expected - reported,
+      week_ending: last.week_ending || null,
+      weekly_reports_in_month: last.weekly_reports_in_month == null ? null : +last.weekly_reports_in_month,
+
+      manhours_all_staff: all,
+      manhours_hitech_staff: hitech,
+      // All staff cannot be fewer hours than a subset of staff. Flagged rather
+      // than resolved, because resolving it would mean choosing a denominator
+      // the source itself does not agree on.
+      manhours_conflict: all !== null && hitech !== null && all < hitech ? 'yes' : 'no',
     }];
   },
 });

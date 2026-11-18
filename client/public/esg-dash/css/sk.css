@@ -780,13 +780,15 @@
     gap: 8px !important;
     margin-top: 8px !important;
   }
-  .sk-kpis { grid-template-columns: repeat(6, minmax(0, 1fr)) !important; gap: 7px !important; }
+  /* Seven to a row rather than six: Safety alone carries twenty-five KPI
+     cards across four bands, and the seventh column is a whole row saved. */
+  .sk-kpis { grid-template-columns: repeat(7, minmax(0, 1fr)) !important; gap: 6px !important; }
   /* Five pillars, one row: at the page width they otherwise fall 4 + 1 and
      leave a hole on the first page of the report. */
   .sk-pillars { gap: 7px !important; grid-template-columns: repeat(5, minmax(0, 1fr)) !important; }
 
   /* Density. Every one of these is a screen measurement, not a print one. */
-  .sk-kpi { padding: 8px 9px 7px !important; gap: 3px !important; }
+  .sk-kpi { padding: 6px 8px 6px !important; gap: 2px !important; }
   .sk-kpi-value { font-size: 15px !important; margin-top: 0 !important; }
   .sk-kpi-label { font-size: 8.5px !important; }
   .sk-kpi-sub { font-size: 8.5px !important; min-height: 0 !important; }
@@ -830,6 +832,7 @@
   #esg-workforce .sk-alert-text { font-size: 10px !important; }
   #esg-workforce .sk-alert-n { font-size: 13px !important; }
   #esg-workforce .sk-bigstat-n { font-size: 22px !important; }
+  #esg-workforce > .sk-note { font-size: 7.5px !important; margin-top: 3px !important; }
 
   /* The site risk heatmap is a site-by-site matrix: the widest thing on the
      page, and the one that reads worst once it is shrunk to fit. Out. */

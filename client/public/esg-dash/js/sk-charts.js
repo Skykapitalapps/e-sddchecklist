@@ -10,6 +10,9 @@
     const b = card && card.querySelector(`.sk-view[data-view="${SK.viewOf(el)}"]`);
     return b ? b.textContent.trim() : '';
   };
+  // A chart is about two thirds as tall on paper. The height goes into the
+  // SVG viewBox, so CSS cannot shrink it without letterboxing the drawing.
+  const chartH = (h) => (document.documentElement.classList.contains('sk-printing') ? Math.round(h * 0.62) : h);
   const VIEW_FMT = { ltifr: 'd2', trir: 'd2' };
   const VIEW_COLOR = {
     ltifr: 'var(--sk-red)', trir: 'var(--sk-orange)', inspections: 'var(--sk-blue)', trainings: 'var(--sk-purple)', persons_trained: 'var(--sk-teal)',
@@ -24,7 +27,7 @@
   const monthly = (name, id, stacked, f, unit) => SK.chart(name, [id], (el, [rows]) => {
     if (!rows.length) return false;
     const series = SK.shown(SK.legend(el));
-    SK.bars(el, { rows, series, stacked, xLabel: month, height: 210,
+    SK.bars(el, { rows, series, stacked, xLabel: month, height: chartH(210),
       tip: (r, ss) => ({ title: monthLong(r), lines: lines(r, ss, f || 'int', unit) }) });
   });
   monthly('ch_injuries', 'safety_months', false);
@@ -39,7 +42,7 @@
     if (!rows.length) return false;
     const series = single(el);
     const f = VIEW_FMT[series[0].key] || 'int';
-    SK.bars(el, { rows, series, stacked: true, xLabel: month, height: 210, fmt: f === 'd2' ? (v) => d3.format('~f')(v) : undefined,
+    SK.bars(el, { rows, series, stacked: true, xLabel: month, height: chartH(210), fmt: f === 'd2' ? (v) => d3.format('~f')(v) : undefined,
       tip: (r, ss) => ({ title: monthLong(r), lines: lines(r, ss, f) }) });
   });
   monthlyView('ch_rates', 'safety_months');
@@ -90,7 +93,7 @@
 
   SK.chart('ch_moves', ['hr_moves_months'], (el, [rows]) => {
     if (!rows.length) return false;
-    SK.bars(el, { rows, series: SK.shown(SK.legend(el)), stacked: true, xLabel: month, height: 210, fmt: (v) => d3.format(',~f')(Math.abs(v)),
+    SK.bars(el, { rows, series: SK.shown(SK.legend(el)), stacked: true, xLabel: month, height: chartH(210), fmt: (v) => d3.format(',~f')(Math.abs(v)),
       tip: (r, ss) => ({ title: monthLong(r), lines: lines(r, ss, 'int') }) });
   });
 
@@ -103,7 +106,7 @@
 
   SK.chart('ch_monitoring', ['monitoring'], (el, [rows]) => {
     if (!rows.length) return false;
-    SK.bars(el, { rows, series: [{ key: 'exceedances', label: 'Readings outside limits', color: 'var(--sk-red)' }], stacked: true, height: 180,
+    SK.bars(el, { rows, series: [{ key: 'exceedances', label: 'Readings outside limits', color: 'var(--sk-red)' }], stacked: true, height: chartH(180),
       xLabel: (r) => d3.utcFormat('%b %y')(SK.parseDay(r.campaign_date)),
       tip: (r, ss) => ({ title: 'Campaign of ' + fmt(r.campaign_date, 'date'), lines: lines(r, ss, 'int').concat([{ label: 'Readings', value: fmt(r.readings, 'int') }]) }) });
   });
@@ -113,7 +116,7 @@
     if (!rows.length) return false;
     const view = SK.viewOf(el) || 'ltifr';
     const series = [{ key: view, label: viewLabel(el), color: view === 'ltifr' ? 'var(--sk-red)' : 'var(--sk-orange)' }];
-    SK.lines(el, { rows, series, xLabel: month, valueFmt: (v) => fmt(v, 'd2'), fmt: (v) => d3.format('~f')(v), height: 220,
+    SK.lines(el, { rows, series, xLabel: month, valueFmt: (v) => fmt(v, 'd2'), fmt: (v) => d3.format('~f')(v), height: chartH(220),
       tip: (r, ss) => ({ title: '12 months to ' + monthLong(r), lines: lines(r, ss, 'd2').concat([
         { label: view === 'ltifr' ? 'Lost time injuries' : 'Recordable injuries', value: fmt(view === 'ltifr' ? r.lti : r.tri, 'int') },
         { label: 'Manhours', value: fmt(r.manhours, 'int') }]) }) });
@@ -239,7 +242,7 @@
   SK.chart('ch_hr_trend', ['hr_months'], (el, [rows]) => {
     if (!rows.length) return false;
     SK.bars(el, {
-      rows, series: SK.shown(SK.legend(el)), stacked: true, xLabel: month, height: 200,
+      rows, series: SK.shown(SK.legend(el)), stacked: true, xLabel: month, height: chartH(200),
       tip: (r, ss) => ({ title: monthLong(r), lines: lines(r, ss, 'int').concat([{ label: 'Total', value: fmt(r.active, 'int') }]) }),
     });
   });

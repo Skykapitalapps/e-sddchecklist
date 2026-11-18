@@ -90,6 +90,9 @@ export default function GlobalDashboard({ user }) {
     win.SK_DATA.hr_employment = feed.hr_employment || [];
     win.SK_DATA.hr_gender = feed.hr_gender || [];
     win.SK_DATA.hr_nationality = feed.hr_nationality || [];
+    // The weekly HSE reports by month: safety, and the resource half of
+    // environment.
+    win.SK_DATA.hse_month = feed.hse_month || [];
     // Hitech's real yards become the site register, replacing the demo sites.
     win.SK_DATA.erp_sites = feed.erp_sites;
     // And with them gone, so are the figures that were attached to them. The

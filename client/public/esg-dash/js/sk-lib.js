@@ -652,7 +652,10 @@
     const rows = o.rows, series = o.series.filter((s) => !s.ref);
     el.replaceChildren();
     const W = Math.max(240, Math.floor(el.clientWidth || 600));
-    const barH = o.barH || 15, gap = 11, top = 4, iconW = o.icon ? 22 : 0;
+    // Tighter rows on paper: a page is 730px and a long list of these is
+    // what pushes a tab onto a third page.
+    const printing = document.documentElement.classList.contains('sk-printing');
+    const barH = printing ? 11 : (o.barH || 15), gap = printing ? 7 : 11, top = 4, iconW = o.icon ? 22 : 0;
     const H = top + rows.length * (barH + gap);
     const svg = SK.svg(el, W, H);
     const labels = rows.map(o.label);
