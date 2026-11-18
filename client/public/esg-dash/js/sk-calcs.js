@@ -151,7 +151,12 @@ dash.calc('health', {
     const { org, site } = dash.params();
     const scoped = rows.filter((r) => (!org || r.org === org) && (!site || r.site === site));
     return (period || []).map((w) => {
-      const rs = scoped.filter((r) => r.month >= w.from && r.month <= w.to && r.ohs_status === 'approved');
+      const inWindow = scoped.filter((r) => r.month >= w.from && r.month <= w.to);
+      const rs = inWindow.filter((r) => r.ohs_status === 'approved');
+      // "The last month of the window" means the last month that REPORTED in
+      // it. The window now runs to the latest month any register reached, so
+      // it can end after the last medical report and w.to would match nothing.
+      const lastReported = d3.max(inWindow, (r) => r.month);
       // No rows in this window means the figure is unknown, not zero: a 0 here
       // reads as "no fatalities" when it means "nothing reported". And a
       // column that no row carries is equally unknown -- the October reports
@@ -170,11 +175,11 @@ dash.calc('health', {
         occupational_diseases: sum('ohs_occupational_diseases'),
         // Only the yards whose ambulance was actually inspected this month.
         ambulance_items_nok: (() => {
-          const insp = scoped.filter((r) => r.month === w.to && r.ohs_status !== 'missing'
+          const insp = scoped.filter((r) => r.month === lastReported && r.ohs_status !== 'missing'
             && r.ohs_ambulance_items_nok !== null && r.ohs_ambulance_items_nok !== undefined);
           return insp.length ? d3.sum(insp, (r) => +r.ohs_ambulance_items_nok || 0) : null;
         })(),
-        ambulance_inspected: scoped.filter((r) => r.month === w.to
+        ambulance_inspected: scoped.filter((r) => r.month === lastReported
           && r.ohs_ambulance_items_nok !== null && r.ohs_ambulance_items_nok !== undefined).length,
       };
     });
@@ -227,7 +232,9 @@ dash.calc('health_sites', {
     // register: 35 of the 55 yards filed nothing this month, and a row of
     // zeros for each of them would read as 35 quiet months.
     return d3.groups(inScope, (r) => r.site).map(([code, rs]) => {
-      const last = rs.find((r) => r.month === cur.to);
+      // Likewise per yard: the yard's own last reported month, not the last
+      // month of a window that may run past every medical report.
+      const last = rs.find((r) => r.month === d3.max(rs, (x) => x.month));
       const has = (f) => rs.some((r) => r[f] !== null && r[f] !== undefined);
       const sum = (f) => (has(f) ? d3.sum(rs, (r) => +r[f] || 0) : null);
       return {
