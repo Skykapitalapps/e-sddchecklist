@@ -241,13 +241,19 @@
       // the app around a document that is about to collapse again.
       document.documentElement.classList.add('sk-printing');
 
+      // Open every panel and refresh BEFORE reading anything for the cover.
+      // Read first and the cover is built from whatever was in the calc cache,
+      // which can be the state before the register was pushed in — the cover
+      // then declares every section empty while the pages behind it are full.
+      panels.forEach((p) => { p.hidden = false; });
+      dash.setParams({});
+
       const ctx = context();
       const sections = sectionStatus();
 
       sections.forEach((s) => {
         const panel = document.getElementById(s.id);
         if (!panel) return;
-        panel.hidden = false;
         const head = buildPanelHead(s, ctx);
         panel.insertBefore(head, panel.firstChild);
         injected.push(head);
@@ -261,10 +267,6 @@
       const cover = buildCover(ctx, sections);
       main.insertBefore(cover, main.firstChild);
       injected.push(cover);
-
-      // Everything is visible now, so every drawing runs and measures itself
-      // against a real width.
-      dash.setParams({});
 
       // A beat for layout and for the logo to decode. Deliberately NOT
       // requestAnimationFrame: a window that is behind another one, or a tab

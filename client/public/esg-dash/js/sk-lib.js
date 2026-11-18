@@ -247,17 +247,33 @@
     const empty = box ? box.querySelector('.sk-empty') : null;
     const failed = box ? box.querySelector('.sk-failed') : null;
     const ok = res.status === 'ok' && Array.isArray(res.data);
-    const rows = ok ? res.data : [];
+    const all = ok ? res.data : [];
     if (failed) failed.hidden = ok || res.status === 'connect';
-    if (empty) empty.hidden = !ok || rows.length > 0;
+    if (empty) empty.hidden = !ok || all.length > 0;
+    // A table with a long tail is capped for print, and the cut is stated in
+    // a final row rather than the table simply stopping.
+    const cap = +(table.dataset.printMax || 0);
+    const printing = document.documentElement.classList.contains('sk-printing');
+    const rows = cap && printing && all.length > cap ? all.slice(0, cap) : all;
+    const cut = all.length - rows.length;
     const keys = (table.dataset.rowKey || '').split(',');
     const ths = [...table.querySelectorAll('thead th')];
-    tbody.replaceChildren(...rows.map((r) => {
+    const body = rows.map((r) => {
       const tr = document.createElement('tr');
       tr.dataset.key = keys.map((k) => encodeURIComponent(String(r[k] ?? ''))).join(',');
       ths.forEach((th) => { const td = document.createElement('td'); SK.cell(td, th, r); tr.appendChild(td); });
       return tr;
-    }));
+    });
+    if (cut > 0) {
+      const tr = document.createElement('tr');
+      tr.className = 'sk-cutrow';
+      const td = document.createElement('td');
+      td.colSpan = ths.length;
+      td.textContent = `${cut} more row${cut === 1 ? '' : 's'} not shown in this export \u2014 open the dashboard for the full list.`;
+      tr.appendChild(td);
+      body.push(tr);
+    }
+    tbody.replaceChildren(...body);
   });
 
   /* ---------------------------------------------------------------- filters */
@@ -754,7 +770,17 @@
     if (!table) return;
     const res = dash.data(table.dataset.source);
     if (res.status === 'loading') return;
-    const rows = res.status === 'ok' && Array.isArray(res.data) ? res.data : [];
+    const ok = res.status === 'ok' && Array.isArray(res.data);
+    const rows = ok ? res.data : [];
+    // The heatmap had no empty state at all: it only ever worked because its
+    // source walked the whole site register and emitted a row per site
+    // regardless. With that fixed it can legitimately come back with nothing,
+    // and a table of headers over no rows says nothing about why.
+    const box = table.closest('.sk-tablebox');
+    const empty = box ? box.querySelector('.sk-empty') : null;
+    const failed = box ? box.querySelector('.sk-failed') : null;
+    if (failed) failed.hidden = ok || res.status === 'connect';
+    if (empty) empty.hidden = !ok || rows.length > 0;
     const ths = [...table.querySelectorAll('thead th')];
     const max = {};
     ths.forEach((th) => { if (th.dataset.kind === 'heat') max[th.dataset.field] = d3.max(rows, (r) => +r[th.dataset.field] || 0) || 0; });

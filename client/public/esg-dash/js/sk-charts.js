@@ -52,7 +52,17 @@
     if (!rows.length) return false;
     const series = useView ? single(el) : SK.shown(SK.legend(el));
     const keys = series.map((s) => s.key);
-    const sorted = rows.slice().sort((a, b) => d3.sum(keys, (k) => +b[k] || 0) - d3.sum(keys, (k) => +a[k] || 0));
+    let sorted = rows.slice().sort((a, b) => d3.sum(keys, (k) => +b[k] || 0) - d3.sum(keys, (k) => +a[k] || 0));
+    // On paper a long site list runs to a page of its own. Keep the ten
+    // largest and roll the rest into one labelled row, so the reader is told
+    // the list was cut rather than left to assume it was the whole thing.
+    if (document.documentElement.classList.contains('sk-printing') && sorted.length > 12) {
+      const head = sorted.slice(0, 10);
+      const tail = sorted.slice(10);
+      const rest = { site: null, site_name: `${tail.length} further sites`, site_type: null };
+      keys.forEach((k) => { rest[k] = d3.sum(tail, (r) => +r[k] || 0); });
+      sorted = head.concat([rest]);
+    }
     SK.hbars(el, { rows: sorted, series, icon: siteIcon, label: (r) => r.site_name, barH: 15,
       endLabel: (r, t) => fmt(t, endFmt || 'int'), isActive: SK.siteActive, onClick: SK.siteClick,
       tip: (r, ss) => ({ title: r.site_name, lines: lines(r, ss, endFmt || 'int') }) });
@@ -176,6 +186,22 @@
   // cannot be mistaken for a department or a site of its own.
   const hrRanked = (name, id, iconMap) => SK.chart(name, [id], (el, [rows]) => {
     if (!rows.length) return false;
+    // On paper the 65-site list is a page of its own. Cap it, and say so in
+    // the rolled-up row rather than quietly cutting the tail off.
+    const printing = document.documentElement.classList.contains('sk-printing');
+    if (printing && rows.length > 8) {
+      const keep = rows.filter((r) => r.kind !== 'gap');
+      const gap = rows.filter((r) => r.kind === 'gap');
+      const head = keep.slice(0, 6);
+      const tail = keep.slice(6);
+      if (tail.length) {
+        const sum = d3.sum(tail, (r) => r.headcount);
+        const max = d3.max(head.concat(gap), (r) => r.headcount) || 1;
+        head.push({ label: `${tail.length} further rows`, headcount: sum, kind: 'gap',
+          share: Math.round((sum / max) * 100), pct: tail[0] && tail[0].pct !== null ? null : null });
+      }
+      rows = head.concat(gap);
+    }
     const mapped = rows.map((r) => ({
       label: r.label, kind: r.kind, pct: r.pct, headcount: r.headcount, site: r.site,
       listed: r.kind === 'gap' ? 0 : r.headcount,

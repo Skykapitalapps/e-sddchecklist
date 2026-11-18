@@ -130,15 +130,24 @@ dash.calc('safety_sites', {
     if (!cur) return [];
     const { org } = dash.params();
     const day = (d) => Date.parse(d + 'T00:00:00Z');
+    const num = (v) => (v === null || v === undefined || v === '' ? null : +v);
     return sites.filter((s) => !org || s.org === org).map((s) => {
       const rs = rows.filter((r) => r.site === s.site && r.month >= cur.from && r.month <= cur.to);
       const mh = d3.sum(rs, (r) => +r.manhours || 0), lti = d3.sum(rs, (r) => +r.lti || 0);
+      // Null, not zero, wherever the register holds nothing. The site register
+      // carries no site_start and no last_lti_date, so this used to come out
+      // as NaN and the open-item columns as a coerced 0.
+      const anchorDay = s.last_lti_date || s.site_start;
       return {
         site: s.site, site_name: s.site_name, site_type: s.site_type, ltifr: mh ? Math.round((lti * 1e6 / mh) * 100) / 100 : null,
-        days_since_lti: Math.round((day(s.as_of) - day(s.last_lti_date || s.site_start)) / 864e5),
-        open_high_risk: +s.open_high_risk || 0, grade_a_to_notify: +s.grade_a_to_notify || 0, ca_overdue: +s.ca_overdue || 0, ca_open: +s.ca_open || 0,
+        days_since_lti: anchorDay && s.as_of ? Math.round((day(s.as_of) - day(anchorDay)) / 864e5) : null,
+        open_high_risk: num(s.open_high_risk), grade_a_to_notify: num(s.grade_a_to_notify),
+        ca_overdue: num(s.ca_overdue), ca_open: num(s.ca_open),
       };
-    });
+      // A site with nothing measured is not a site reporting zero. Walking the
+      // register and emitting a row each drew 65 zero bars on an empty tab.
+    }).filter((r) => r.ltifr !== null || r.days_since_lti !== null
+      || r.open_high_risk || r.grade_a_to_notify || r.ca_overdue || r.ca_open);
   },
 });
 

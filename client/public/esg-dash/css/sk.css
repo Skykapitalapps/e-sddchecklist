@@ -693,8 +693,14 @@
 }
 .sk-scopenote .sk-ic { flex: none; margin-top: 1px; color: var(--sk-blue); }
 
+/* The row a printed table ends on when it was capped. */
+.sk-cutrow td { font-size: 8.5px; font-style: italic; color: var(--color-fg-muted); background: var(--sk-thead); }
+
 @media print {
-  @page { size: A4 landscape; margin: 11mm 10mm 12mm; }
+  /* Tighter than a letter, because this is a dashboard: every millimetre
+     of margin is a row of a chart. 9mm still clears every printer's
+     unprintable edge. */
+  @page { size: A4 landscape; margin: 8mm 9mm 9mm; }
 
   /* Browsers drop background colour by default. Here the bar fills, the
      red/amber tones and the division bar are the figures, not decoration. */
@@ -747,6 +753,13 @@
   /* With the sideways scroll turned off for print, a table wider than its
      card spills over the page edge instead of scrolling. Let its cells wrap. */
   .sk-scroll > table, .sk-tablebox table { max-width: 100% !important; }
+  /* The priority table is six columns inside a half-width card, and was the
+     one table still 30px over the page. A fixed layout fixed the width but
+     crushed the category column to five lines a row, so it is simply set a
+     size smaller instead. The full list is on the dashboard. */
+  #cm-priority .sk-table { font-size: 7.5px; }
+  #cm-priority .sk-table th { font-size: 7px; }
+  #cm-priority .sk-cell-sub { font-size: 6.5px; }
   /* Headers wrap AT SPACES, and nothing breaks mid-word. Allowing cells to
      break anywhere did fit the table, but the layout algorithm then starved
      the narrow columns: "Ref" came out as "RE / F" and "Days open" as four
@@ -756,6 +769,71 @@
      column is not pushed off the page; short ones never break because
      nothing in the table breaks mid-word any more. */
   .sk-table .sk-pill, .sk-table .sk-sevpill { white-space: normal !important; overflow-wrap: normal; word-break: keep-all; }
+
+
+  /* ---- fit each tab to one or two pages -------------------------------- */
+  /* The grids are sized for a browser window. At 1047px of page they fall to
+     a single column and every card stacks, which is what took Workforce to
+     seven pages. Two columns on paper, always. */
+  .sk-grid, .sk-grid2, .sk-cols-2, .sk-two {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+    margin-top: 8px !important;
+  }
+  .sk-kpis { grid-template-columns: repeat(6, minmax(0, 1fr)) !important; gap: 7px !important; }
+  /* Five pillars, one row: at the page width they otherwise fall 4 + 1 and
+     leave a hole on the first page of the report. */
+  .sk-pillars { gap: 7px !important; grid-template-columns: repeat(5, minmax(0, 1fr)) !important; }
+
+  /* Density. Every one of these is a screen measurement, not a print one. */
+  .sk-kpi { padding: 8px 9px 7px !important; gap: 3px !important; }
+  .sk-kpi-value { font-size: 15px !important; margin-top: 0 !important; }
+  .sk-kpi-label { font-size: 8.5px !important; }
+  .sk-kpi-sub { font-size: 8.5px !important; min-height: 0 !important; }
+  .sk-kpi-ic { display: none !important; }
+  .sk-card { padding: 9px 11px !important; }
+  .sk-card-ic { width: 20px !important; height: 20px !important; border-radius: 6px !important; }
+  .sk-card-ic .sk-ic { width: 12px !important; height: 12px !important; }
+  .sk-h3 { font-size: 12px !important; }
+  .sk-h2 { font-size: 15px !important; }
+  .sk-label { margin: 7px 0 3px !important; font-size: 8.5px !important; }
+  .sk-note, .sk-cardnote { font-size: 8px !important; line-height: 1.35 !important; margin-top: 4px !important; }
+  .sk-block { margin-top: 6px !important; }
+  .sk-plot { margin-top: 6px !important; }
+  .sk-legend { margin: 5px 0 0 !important; font-size: 8.5px !important; gap: 3px 10px !important; }
+  .sk-legend li { padding: 1px 6px 1px 4px !important; }
+  .sk-alert { padding: 6px 9px !important; gap: 8px !important; border-radius: 7px !important; }
+  .sk-alert-ic { width: 22px !important; height: 22px !important; }
+  .sk-alert-ic .sk-ic { width: 12px !important; height: 12px !important; }
+  .sk-alert-n { font-size: 15px !important; }
+  .sk-alerts { gap: 5px !important; }
+  .sk-pillar { padding: 8px 10px !important; }
+  .sk-pillar-val { font-size: 19px !important; }
+  .sk-split-track { height: 13px !important; }
+  .sk-split-keys { margin-top: 8px !important; gap: 4px 14px !important; font-size: 8.5px !important; }
+  .sk-chips { gap: 5px !important; }
+  .sk-bigstat-n { font-size: 26px !important; }
+  .sk-bigstat-txt { font-size: 10px !important; }
+  .sk-scopenote { padding: 6px 9px !important; font-size: 9px !important; margin-bottom: 8px !important; }
+  .sk-table { font-size: 8.5px; }
+  .sk-table th { font-size: 7.5px; padding: 4px 6px !important; }
+  .sk-table td { padding: 4px 6px !important; }
+
+  /* Workforce is the densest tab: hero, attention list, division bar, two KPI
+     bands, four breakdown charts and three composition bars. Four charts on
+     one row did fit it in two pages, but at 255px each the site names were
+     unreadable — so the charts keep two columns and the three composition
+     bars, which read fine narrow, take three. */
+  #esg-workforce .sk-grid:not(.sk-cols-2) { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+  #esg-workforce .sk-alert { padding: 4px 8px !important; }
+  #esg-workforce .sk-alert .sk-note { font-size: 8px !important; line-height: 1.35 !important; }
+  #esg-workforce .sk-alert-text { font-size: 10px !important; }
+  #esg-workforce .sk-alert-n { font-size: 13px !important; }
+  #esg-workforce .sk-bigstat-n { font-size: 22px !important; }
+
+  /* The site risk heatmap is a site-by-site matrix: the widest thing on the
+     page, and the one that reads worst once it is shrunk to fit. Out. */
+  #ov-heat { display: none !important; }
 
   /* ---- the cover ------------------------------------------------------ */
   .sk-cover { display: block; break-after: page; page-break-after: always; padding: 14mm 2mm 0; }
@@ -788,12 +866,12 @@
   /* ---- the running header on every section page ------------------------ */
   /* A PDF gets split up and forwarded a page at a time, so each page has to
      say whose it is, which section it belongs to and what was filtered. */
-  .sk-panelhead { display: block; margin: 0 0 13px; }
-  .sk-run { display: flex; align-items: center; gap: 9px; padding-bottom: 6px; border-bottom: 1px solid var(--sk-line); }
+  .sk-panelhead { display: block; margin: 0 0 8px; }
+  .sk-run { display: flex; align-items: center; gap: 9px; padding-bottom: 4px; border-bottom: 1px solid var(--sk-line); }
   .sk-run-logo { width: 17px; height: 17px; object-fit: contain; flex: none; }
   .sk-run-client { font-size: 9.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--color-fg-muted); }
   .sk-run-n { margin-left: auto; font-size: 9.5px; font-weight: 700; color: var(--color-fg-muted); font-variant-numeric: tabular-nums; }
-  .sk-panelhead-line { display: flex; align-items: baseline; justify-content: space-between; gap: 18px; margin-top: 8px; padding-bottom: 7px; border-bottom: 2px solid var(--sk-navy); }
+  .sk-panelhead-line { display: flex; align-items: baseline; justify-content: space-between; gap: 18px; margin-top: 5px; padding-bottom: 4px; border-bottom: 2px solid var(--sk-navy); }
   .sk-panelhead h2 { margin: 0; font-size: 18px; font-weight: 800; letter-spacing: -.01em; }
   .sk-panelhead-scope { margin: 0; font-size: 10.5px; color: var(--color-fg-muted); text-align: right; }
 
