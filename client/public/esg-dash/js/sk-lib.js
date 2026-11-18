@@ -210,7 +210,12 @@
       const wrap = el('div', 'sk-cellbar');
       const bar = el('span', 'sk-minibar');
       const fill = el('i');
-      fill.style.width = Math.max(0, Math.min(100, +val || 0)) + '%';
+      // data-bar-field lets the bar be drawn from one field and labelled with
+      // another, so a count can be shown at a length relative to the biggest
+      // row rather than being read as a percentage.
+      const width = th.dataset.barField ? r[th.dataset.barField] : val;
+      fill.style.width = Math.max(0, Math.min(100, +width || 0)) + '%';
+      if (th.dataset.barTone) fill.classList.add('sk-minibar-' + th.dataset.barTone);
       bar.appendChild(fill);
       wrap.append(el('span', '', SK.format(val, th.dataset.fmt || 'pct1')), bar);
       td.appendChild(wrap);
@@ -805,4 +810,85 @@
         .on('pointermove', show).on('pointerdown', show).on('pointerleave', () => tip.hide());
     });
   };
+})();
+
+/* ===========================================================================
+   Drawings for the Overview's own two registers.
+   =========================================================================== */
+(function () {
+  const SK = window.SK;
+
+  // Which hero row to show. The obligations pair only earns the top of the
+  // page when the register behind it is actually connected; otherwise the
+  // grievance figures move up and fill the row. Toggling `hidden` on a
+  // CONTAINER is safe -- it is how the runtime already drives the tab panels.
+  // The drawing sits on a WRAPPER that is never hidden, and toggles the rows
+  // inside it. It cannot sit on the rows themselves: runDrawing skips
+  // `el.closest('[hidden]')`, and closest() matches the element itself, so a
+  // row that hides itself can never be drawn again.
+  dash.draw('heroset', (el) => {
+    const res = dash.data('provenance');
+    if (res.status !== 'ok') return;
+    const want = (res.data[0] || {}).hero || 'b';
+    el.querySelectorAll('[data-hero]').forEach((row) => {
+      row.hidden = row.dataset.hero !== want;
+    });
+  });
+
+  // One line saying which registers are live and which are not, so no figure
+  // on the page has to be taken on trust.
+  dash.draw('prov', (el) => {
+    const res = dash.data('provenance');
+    if (res.status !== 'ok') return;
+    const p = res.data[0] || {};
+    const clauses = [];
+
+    const add = (tone, text) => {
+      const span = document.createElement('span');
+      span.className = 'sk-prov-item';
+      const dot = document.createElement('i');
+      dot.className = 'sk-prov-dot sk-prov-' + tone;
+      span.append(dot, text);
+      clauses.push(span);
+    };
+
+    // "live, 0 rows" is a contradiction: with nothing pushed in, the register
+    // was never read. The page opened on its own says so.
+    if (p.grievances > 0) add('live', `Grievance register — live, ${SK.format(p.grievances, 'int')} rows`);
+    else add('none', 'Grievance register — not loaded; open this dashboard from the app');
+    if (p.obligations_wired && p.registers_live > 0) {
+      add('live', `Obligations — live, ${SK.format(p.obligations_items, 'int')} items across ${p.registers_live} register${p.registers_live === 1 ? '' : 's'}`);
+    } else if (p.obligations_wired) {
+      add('none', 'Obligations — no register in this selection');
+    } else {
+      add('none', 'Obligations — feed not wired');
+    }
+    add(p.erp_wired ? 'live' : 'none', p.erp_wired
+      ? 'Safety · Health · Environment · Workforce — live'
+      : 'Safety · Health · Environment · Workforce — ERP not connected');
+    add('none', `Site register — ${SK.format(p.yards, 'int')} Hitech yards`);
+
+    el.replaceChildren(...clauses);
+  });
+})();
+
+// The covenant bar: fill to the rate, tick at the target, and the card takes
+// its tone from whether the one clears the other.
+(function () {
+  dash.draw('covbar', (el) => {
+    const res = dash.data('grievance_now');
+    if (res.status !== 'ok') return;
+    const r = res.data[0] || {};
+    const rate = r.closure_rate == null ? 0 : Math.max(0, Math.min(100, +r.closure_rate));
+    const target = r.closure_target == null ? null : Math.max(0, Math.min(100, +r.closure_target));
+    el.style.width = rate + '%';
+    const track = el.parentElement;
+    const tick = track && track.querySelector('.sk-cov-tick');
+    if (tick) { tick.style.left = (target == null ? 80 : target) + '%'; tick.hidden = target == null; }
+    const card = el.closest('.sk-card');
+    if (card) {
+      card.classList.remove('sk-t-ok', 'sk-t-bad', 'sk-t-none');
+      card.classList.add('sk-t-' + (r.closure_tone || 'none'));
+    }
+  });
 })();

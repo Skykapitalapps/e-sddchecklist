@@ -30,7 +30,7 @@
   monthly('ch_injuries', 'safety_months', false);
   monthly('ch_nm', 'safety_months', false);
   monthly('ch_carbon', 'environment_months', true, 'd1', ' tCO₂e');
-  monthly('ch_ctrend', 'community_months', false);
+  monthly('ch_ctrend', 'community_months', true);
   monthly('ch_hinjuries', 'health_months', false);
   monthly('ch_wgriev', 'worker_grievance_months', false);
 

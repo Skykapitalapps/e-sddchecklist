@@ -35,8 +35,8 @@ dash.calc('period', {
 dash.calc('scope', {
   title: 'Snapshot date',
   description: 'The as-of date of open items, workforce and open grievances.',
-  inputs: ['erp_sites'],
-  fn: (sites) => [{ as_of: sites.length ? sites[0].as_of : null }],
+  inputs: ['asof'],
+  fn: (asof) => [{ as_of: (asof || [])[0] ? asof[0].as_of : null }],
 });
 
 /* ------------------------------------------------------------------ safety (ERP HSE) */
@@ -467,10 +467,10 @@ dash.calc('community', {
 dash.calc('community_now', {
   title: 'Community grievances now',
   description: 'On the as-of date: open (KPI 102), overdue (105: open past the deadline) and escalated (107: open at level 3 or above, L3–L5).',
-  inputs: ['dd_grievances', 'erp_sites'],
+  inputs: ['dd_grievances', 'asof'],
   fn: (grievances, sites) => {
     const { org, site } = dash.params();
-    const asOf = sites.length ? sites[0].as_of : '';
+    const asOf = (sites || [])[0] ? sites[0].as_of : '';
     const open = grievances.filter((r) => (!org || r.org === org) && (!site || r.site === site) && r.status === 'open');
     return [{ open: open.length, overdue: open.filter((r) => r.deadline < asOf).length, escalated: open.filter((r) => +r.escalation_level >= 3).length }];
   },
@@ -489,7 +489,12 @@ dash.calc('community_months', {
     return d3.range(11, -1, -1).map((k) => {
       const mo = new Date(Date.UTC(y, m - 1 - k, 1)).toISOString().slice(0, 7);
       const got = rs.filter((r) => r.received_on.slice(0, 7) === mo);
-      return { month: mo, received: got.length, closed: got.filter((r) => r.status === 'closed').length };
+      const closed = got.filter((r) => r.status === 'closed').length;
+      // The cohort split: of the grievances RECEIVED in this month, how many
+      // have since been closed and how many are still open. Stacked, the two
+      // add back to what was received. This needs no closure dates, which is
+      // just as well -- most imported rows do not carry one.
+      return { month: mo, received: got.length, closed, still_open: got.length - closed };
     });
   },
 });
@@ -511,35 +516,40 @@ dash.calc('community_nature', {
 dash.calc('community_sites', {
   title: 'Community grievances: by site',
   description: 'For each site with community grievances: those received in the period, and open, overdue and escalated on the as-of date. Most received first.',
-  inputs: ['dd_grievances', 'erp_sites', 'period'],
+  inputs: ['dd_grievances', 'asof', 'period'],
   fn: (grievances, sites, period) => {
     const cur = (period || []).find((w) => w.window === 'current');
     if (!cur) return [];
     const { org } = dash.params();
-    const asOf = sites.length ? sites[0].as_of : '';
+    const asOf = (sites || [])[0] ? sites[0].as_of : '';
     // Grouped by the sites that actually have grievances, rather than walked
     // down the ERP's site register: the grievances come from the E&S DD
     // Tracker, which is organised by project section, so a register built
     // elsewhere would list sites that can never match and hide the ones that do.
     const rows = grievances.filter((r) => !org || r.org === org);
-    return d3.groups(rows, (r) => r.site).map(([code, rs]) => {
+    const rows2 = d3.groups(rows, (r) => r.site).map(([code, rs]) => {
       const meta = sites.find((s) => s.site === code) || {};
       const open = rs.filter((r) => r.status === 'open');
       return { site: code, site_name: meta.site_name || code, site_type: meta.site_type || '',
         received: rs.filter((r) => r.received_on.slice(0, 7) >= cur.from && r.received_on.slice(0, 7) <= cur.to).length,
         open: open.length, overdue: open.filter((r) => r.deadline && r.deadline < asOf).length,
         escalated: open.filter((r) => +r.escalation_level >= 3).length };
-    }).sort((a, b) => d3.descending(a.received, b.received) || d3.ascending(a.site_name, b.site_name));
+    });
+    // Worst first, by what is actually late, and each row carries its length
+    // as a share of the worst so a count can be drawn as a bar.
+    rows2.sort((a, b) => d3.descending(a.overdue, b.overdue) || d3.ascending(a.site_name, b.site_name));
+    const worst = d3.max(rows2, (r) => r.overdue) || 1;
+    return rows2.map((r) => ({ ...r, share: Math.round((r.overdue / worst) * 100) }));
   },
 });
 
 dash.calc('community_priority', {
   title: 'Priority action: community grievances',
   description: 'Open grievances escalated to level 3 or above, or past their deadline: highest escalation first, then the oldest deadline. The 15 most urgent.',
-  inputs: ['dd_grievances', 'erp_sites'],
+  inputs: ['dd_grievances', 'asof'],
   fn: (grievances, sites) => {
     const { org, site } = dash.params();
-    const asOf = sites.length ? sites[0].as_of : '';
+    const asOf = (sites || [])[0] ? sites[0].as_of : '';
     const levels = { 1: 'L1 · Site team', 2: 'L2 · Project management', 3: 'L3 · Senior management', 4: 'L4 · External mediator', 5: 'L5 · Court' };
     const siteName = (c) => (sites.find((s) => s.site === c) || {}).site_name || c;
     const day = (d) => Date.parse(d + 'T00:00:00Z');
@@ -746,4 +756,198 @@ dash.calc('attention_summary', {
   description: 'How many KPIs need board attention for the filters.',
   inputs: ['attention'],
   fn: (attention) => [{ flagged: (attention || []).filter((a) => a.flagged === 'yes').length }],
+});
+
+/* ===========================================================================
+   The two registers this app actually owns.
+
+   Everything above this line was written for the ERP. These are fed from the
+   E&S DD Tracker's own database through /api/esg-dashboard, so the Overview
+   has real figures to show on the day the ERP is still not connected.
+   =========================================================================== */
+
+// The snapshot date, from the feed rather than from erp_sites[0].as_of. The
+// grievance figures must not be judged against a date the ERP happened to set.
+dash.calc('asof', {
+  title: 'Snapshot date',
+  description: 'The date open, overdue and escalated are counted against. Set by the server to the day the figures were read.',
+  inputs: ['dd_asof', 'erp_sites'],
+  fn: (asof, sites) => [{
+    as_of: (asof || [])[0]?.as_of || (sites.length ? sites[0].as_of : null),
+  }],
+});
+
+// One row, already shaped by the server. Filtering by org/site narrows the
+// registers, so the item figures are recomputed from the rows that remain.
+dash.calc('obligations', {
+  title: 'Obligations to the lenders',
+  description: 'Live ESAP, RFI, SMR and management-plan items: how many are past their agreed date, how many fall due within 30 days, and how much of the paper trail is missing. An item on a superseded revision is not counted twice.',
+  inputs: ['dd_obligations', 'dd_registers'],
+  fn: (obligations, registers) => {
+    const base = (obligations || [])[0];
+    if (!base) return [];
+    const { org, site } = dash.params();
+    if (!org && !site) return [base];
+    // Scoped: the register rows carry their own counts, so a filtered view is
+    // the sum of the registers that survive the filter.
+    const rs = (registers || []).filter((r) => (!org || r.org === org) && (!site || r.site === site));
+    const withPct = rs.filter((r) => r.pct !== null);
+    return [{
+      ...base,
+      registers_live: rs.length,
+      items: d3.sum(rs, (r) => +r.items || 0),
+      overdue: d3.sum(rs, (r) => +r.overdue || 0),
+      due_30d: d3.sum(rs, (r) => +r.due_30d || 0),
+      pct_complete: withPct.length ? Math.round(d3.mean(withPct, (r) => r.pct)) : null,
+      scoped: true,
+    }];
+  },
+});
+
+dash.calc('registers', {
+  title: 'Live registers',
+  description: 'One row per live ESAP, RFI, SMR or plan: how far through it is, what is overdue, what falls due within 30 days, and the next date it is measured against. Worst first.',
+  inputs: ['dd_registers'],
+  fn: (registers) => {
+    const { org, site } = dash.params();
+    return (registers || [])
+      .filter((r) => (!org || r.org === org) && (!site || r.site === site))
+      .slice(0, 6);
+  },
+});
+
+dash.calc('ps_overdue', {
+  title: 'Overdue obligations by Performance Standard',
+  description: 'The IFC Performance Standard each overdue obligation sits under. PS1-PS8 is the vocabulary every ESAP, RFI and SMR is structured by.',
+  inputs: ['dd_ps_overdue'],
+  fn: (rows) => {
+    const top = (rows || []).slice(0, 8);
+    const max = d3.max(top, (r) => r.overdue) || 1;
+    // share of the longest row, so a count can be drawn at a readable length
+    // without being mistaken for a percentage of anything.
+    return top.map((r) => ({ ...r, share: Math.round((r.overdue / max) * 100) }));
+  },
+});
+
+dash.calc('nature_groups', {
+  title: 'Open grievances by IFC group',
+  description: 'The four headings the grievance categories are grouped under for IFC reporting. Not the same axis as the Performance Standards beside it, and not summed with them.',
+  inputs: ['dd_grievances'],
+  fn: (grievances) => {
+    const { org, site } = dash.params();
+    const open = (grievances || []).filter((r) =>
+      (!org || r.org === org) && (!site || r.site === site) && r.status === 'open');
+    const rows = d3.groups(open, (r) => r.nature_group || 'Project and governance')
+      .map(([group, g]) => ({ group, open: g.length }))
+      .sort((a, b) => b.open - a.open);
+    const max = d3.max(rows, (r) => r.open) || 1;
+    return rows.map((r) => ({ ...r, share: Math.round((r.open / max) * 100) }));
+  },
+});
+
+// The grievance figures the hero row and the covenant card need, counted
+// against the feed's own snapshot date.
+dash.calc('grievance_now', {
+  title: 'Grievances now',
+  description: 'Open, overdue, escalated to L3 or above, high risk, untouched for 14 days and open longer than 90 days -- all among OPEN grievances, on the snapshot date.',
+  inputs: ['dd_grievances', 'asof', 'community', 'targets_factors'],
+  fn: (grievances, scope, community, refs) => {
+    const asOf = (scope || [])[0] && (scope || [])[0].as_of;
+    if (!asOf) return [];
+    const { org, site } = dash.params();
+    const rs = (grievances || []).filter((r) => (!org || r.org === org) && (!site || r.site === site));
+    const open = rs.filter((r) => r.status === 'open');
+    const day = (d) => Date.parse(d + 'T00:00:00Z');
+    const sinceStamp = (ts) => Math.round((day(asOf) - Date.parse(ts)) / 864e5);
+    const ageDays = (r) => Math.round((day(asOf) - day(r.received_on)) / 864e5);
+    // A grievance with no deadline is not on time -- it has no deadline. It is
+    // counted out loud rather than folded in with the rest.
+    const overdue = open.filter((r) => r.deadline && r.deadline < asOf);
+    const target = +((refs || []).find((r) => r.key === 'grievance_closure_rate') || {}).value;
+    const cur = (community || []).find((w) => w.window === 'current') || {};
+    return [{
+      open: open.length,
+      overdue: overdue.length,
+      no_deadline: open.filter((r) => !r.deadline).length,
+      escalated: open.filter((r) => +r.escalation_level >= 3).length,
+      high_risk: open.filter((r) => r.risk === 'high').length,
+      risk_unknown: open.filter((r) => !r.risk).length,
+      untouched_14d: open.filter((r) => r.last_touched_at && sinceStamp(r.last_touched_at) >= 14).length,
+      backlog_90d: open.filter((r) => ageDays(r) >= 90).length,
+      oldest_open_days: open.length ? d3.max(open, ageDays) : null,
+      worst_overdue_days: overdue.length
+        ? d3.max(overdue, (r) => Math.round((day(asOf) - day(r.deadline)) / 864e5))
+        : null,
+      // A work order, not a complaint: how many more closures reach the target.
+      closures_needed: cur.received && !isNaN(target)
+        ? Math.max(0, Math.ceil((target / 100) * cur.received) - (cur.closed || 0))
+        : null,
+      closure_rate: cur.closure_rate ?? null,
+      closure_target: isNaN(target) ? null : target,
+      // A covenant is met or it is not; there is no amber band on a target.
+      closure_tone: cur.closure_rate == null || isNaN(target) ? 'none'
+        : cur.closure_rate >= target ? 'ok' : 'bad',
+      received: cur.received ?? null,
+      closed: cur.closed ?? null,
+      received_90d: rs.filter((r) => ageDays(r) < 90).length,
+      received_prior_90d: rs.filter((r) => ageDays(r) >= 90 && ageDays(r) < 180).length,
+    }];
+  },
+});
+
+// The named, dated, owned list. Everything on it is open and flagged for a
+// reason the reader can see in the row.
+dash.calc('grievance_worklist', {
+  title: 'Open grievances needing action',
+  description: 'Open grievances that are escalated to L3 or above, past their deadline, high risk, or untouched for 14 days. Highest escalation first, then the longest overdue.',
+  inputs: ['dd_grievances', 'asof'],
+  fn: (grievances, scope) => {
+    const asOf = (scope || [])[0] && (scope || [])[0].as_of;
+    if (!asOf) return [];
+    const { org, site } = dash.params();
+    const day = (d) => Date.parse(d + 'T00:00:00Z');
+    return (grievances || [])
+      .filter((r) => (!org || r.org === org) && (!site || r.site === site) && r.status === 'open')
+      .map((r) => ({
+        ...r,
+        days_overdue: r.deadline && r.deadline < asOf
+          ? Math.round((day(asOf) - day(r.deadline)) / 864e5) : null,
+        untouched: r.last_touched_at
+          ? Math.round((day(asOf) - Date.parse(r.last_touched_at)) / 864e5) : null,
+      }))
+      .filter((r) => +r.escalation_level >= 3 || r.days_overdue !== null
+        || r.risk === 'high' || (r.untouched !== null && r.untouched >= 14))
+      .sort((a, b) =>
+        (+b.escalation_level || 0) - (+a.escalation_level || 0)
+        || (b.days_overdue || 0) - (a.days_overdue || 0)
+        || d3.ascending(a.received_on, b.received_on))
+      .slice(0, 8)
+      .map((r) => ({
+        ...r,
+        level_chip: +r.escalation_level >= 3 ? 'L' + r.escalation_level : '',
+        risk_label: r.risk || 'unknown',
+        deadline_text: r.days_overdue !== null ? 'Overdue — ' + r.days_overdue + ' d' : '—',
+      }));
+  },
+});
+
+// What is live and what is not, said once at the top of the Overview.
+dash.calc('provenance', {
+  title: 'What is live and what is not',
+  description: 'Which of the dashboard registers are actually connected on this screen, so no figure has to be taken on trust.',
+  inputs: ['dd_grievances', 'dd_obligations', 'erp_site_month', 'erp_sites'],
+  fn: (grievances, obligations, erpMonths, sites) => {
+    const ob = (obligations || [])[0];
+    return [{
+      grievances: (grievances || []).length,
+      obligations_wired: !!(ob && ob.feed_wired),
+      obligations_items: ob ? ob.items : null,
+      registers_live: ob ? ob.registers_live : null,
+      erp_wired: (erpMonths || []).length > 0,
+      yards: (sites || []).length,
+      // Which hero row to show: the obligations pair only earns its place when
+      // the register behind it is actually connected.
+      hero: ob && ob.feed_wired && ob.registers_live > 0 ? 'a' : 'b',
+    }];
+  },
 });

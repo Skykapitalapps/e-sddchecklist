@@ -14,7 +14,7 @@ const express = require('express');
 const { requireAuth } = require('../auth');
 const { isOwner } = require('../workspace');
 const { LEVEL_VALUES, toCanonicalLevel } = require('../config/escalationLevels');
-const { toCanonical } = require('../config/grievanceNatures');
+const { toCanonical, NATURE_GROUPS } = require('../config/grievanceNatures');
 const HITECH = require('../config/hitechSites');
 
 const router = express.Router();
@@ -42,15 +42,38 @@ const asDate = v => {
 
 const RISKS = ['low', 'medium', 'high'];
 
+// Category -> the IFC heading it sits under, so the dashboard can group by the
+// vocabulary the lenders read without re-deriving it on the client.
+const GROUP_OF = Object.fromEntries(
+  NATURE_GROUPS.flatMap(g => g.options.map(o => [o, g.label])),
+);
+
 // The columns the mapping needs, named once so the query and the test script
 // cannot drift apart.
 const GRIEVANCE_COLS = 'id, reference_no, status, risk_significance, escalation_level,'
-  + ' nature_of_grievance, date_of_receipt, date_of_registration, created_at, deadline,'
-  + ' closed_at, project_id, sub_section_id';
+  + ' nature_of_grievance, date_of_receipt, date_of_registration, created_at, updated_at,'
+  + ' deadline, closed_at, project_id, sub_section_id';
+
+// The obligations side: the ESAP / RFI / SMR items this app already tracks.
+const REGISTER_COLS = 'id, name, type, revision, archived, status, project_id, sub_section_id,'
+  + ' lenders, iesc, issued_date, due_date, fc_target_date, period_end, supersedes_id';
+const CHECKLIST_COLS = 'id, register_id, status, deadline, ifc_ps, reference, topic,'
+  + ' evidence_sent_date, lender_comment_ref, project_id, sub_section_id';
+
+// The document types, normalised to the short label the dashboard shows.
+const REGISTER_KIND = {
+  'esap': 'ESAP',
+  'esdd rfi': 'RFI',
+  'rfi': 'RFI',
+  'smr': 'SMR',
+  'management plan / policy': 'Plan',
+  'esia / study / permit': 'Study',
+};
+const kindOf = t => REGISTER_KIND[String(t || '').toLowerCase().trim()] || 'Other';
 
 // Pure, so it can be run against the real rows from a script without a server
 // or a login. Returns exactly what the dashboard reads.
-function buildFeed(grievances, projects, asOf) {
+function buildFeed(grievances, projects, asOf, registers = [], items = [], checklistFeed = false) {
     const projectById = new Map(projects.map(p => [p.id, p]));
     const subById = new Map();
     projects.forEach(p => (p.grv_sub_sections || []).forEach(s => subById.set(s.id, { ...s, project: p })));
@@ -77,9 +100,20 @@ function buildFeed(grievances, projects, asOf) {
         deadline: asDate(g.deadline),
         closed_on: asDate(g.closed_at),
         escalation_level: levelNumber(g.escalation_level),
-        risk: RISKS.includes(g.risk_significance) ? g.risk_significance : 'low',
+        // An unrecognised significance is unknown, NOT low. Coercing it to the
+        // mildest value under-reports severity, which is the one direction a
+        // compliance figure must never be wrong in.
+        risk: RISKS.includes(g.risk_significance) ? g.risk_significance : null,
+        // The IFC heading the category sits under, so the dashboard can group
+        // by the vocabulary a lender reads without re-deriving it.
+        nature_group: GROUP_OF[toCanonical(g.nature_of_grievance) || 'Other'] || 'Project and governance',
+        // Full timestamp, not a date: "untouched for 14 days" is measured from
+        // the last time anyone changed the row.
+        last_touched_at: g.updated_at || g.created_at || null,
       };
     }).filter(r => r.received_on);
+
+    const riskUnknown = rows.filter(r => r.risk === null).length;
 
     // The organisations and sites the real grievances belong to, so the
     // dashboard's filters can offer them beside the ERP's own sites.
@@ -110,10 +144,107 @@ function buildFeed(grievances, projects, asOf) {
       ca_overdue: null,
     }));
 
+    // ── The obligations register ────────────────────────────────────────
+    // A register is LIVE when it is neither archived nor superseded. An item
+    // on a superseded Rev1 stays readable for an auditor, but the Rev2 item
+    // that carried it forward is the same obligation: counting both would
+    // inflate every figure here.
+    const supersededIds = new Set(registers.map(r => r.supersedes_id).filter(Boolean));
+    const liveRegisters = registers.filter(r => !r.archived && !supersededIds.has(r.id));
+    const liveIds = new Set(liveRegisters.map(r => r.id));
+    // register_id NULL is the deliberate "Unfiled" bucket, and it is live.
+    const isLive = i => i.register_id === null || liveIds.has(i.register_id);
+
+    const liveItems = items.filter(isLive);
+    const counted = liveItems.filter(i => i.status !== 'na');
+    const openItem = i => i.status !== 'complete' && i.status !== 'na';
+    const plus30 = new Date(Date.parse(asOf + 'T00:00:00Z') + 30 * 864e5).toISOString().slice(0, 10);
+
+    const overdueItems = counted.filter(i => openItem(i) && i.deadline && i.deadline < asOf);
+    const dueSoonItems = counted.filter(i => openItem(i) && i.deadline && i.deadline >= asOf && i.deadline <= plus30);
+
+    // The paper trail the IESC audits: an ESAP item called done or submitted
+    // with no date recorded for when the evidence went to the lenders. ESAP
+    // only -- it is the one document type whose importer carries that date, so
+    // counting the others would invent a gap rather than find one.
+    const kindById = new Map(registers.map(r => [r.id, kindOf(r.type)]));
+    const esapItems = liveItems.filter(i => kindById.get(i.register_id) === 'ESAP');
+    const evidenceGap = esapItems
+      .filter(i => ['complete', 'submitted'].includes(i.status) && !i.evidence_sent_date)
+      .sort((a, b) => String(a.reference || '').localeCompare(String(b.reference || ''), undefined, { numeric: true }));
+    const smrExcluded = liveItems.filter(i =>
+      kindById.get(i.register_id) === 'SMR' && ['complete', 'submitted'].includes(i.status)).length;
+
+    const itemsOf = id => liveItems.filter(i => i.register_id === id);
+    const registerRows = liveRegisters.map(r => {
+      const own = itemsOf(r.id);
+      const ownCounted = own.filter(i => i.status !== 'na');
+      const project = projectById.get(r.project_id);
+      const sub = subById.get(r.sub_section_id);
+      return {
+        id: r.id,
+        name: r.name,
+        kind: kindOf(r.type),
+        revision: r.revision || null,
+        org: project?.name || sub?.project?.name || UNASSIGNED,
+        site: sub?.name || project?.name || UNASSIGNED,
+        lenders: Array.isArray(r.lenders) ? r.lenders : [],
+        iesc: r.iesc || null,
+        items: own.length,
+        pct: ownCounted.length
+          ? Math.round((ownCounted.filter(i => i.status === 'complete').length / ownCounted.length) * 100)
+          : null,
+        overdue: ownCounted.filter(i => openItem(i) && i.deadline && i.deadline < asOf).length,
+        due_30d: ownCounted.filter(i => openItem(i) && i.deadline && i.deadline >= asOf && i.deadline <= plus30).length,
+        next_date: asDate(r.fc_target_date) || asDate(r.period_end) || asDate(r.due_date),
+      };
+    }).sort((a, b) => b.overdue - a.overdue || b.due_30d - a.due_30d);
+
+    const unfiled = liveItems.filter(i => i.register_id === null);
+
+    // Overdue obligations by Performance Standard: the vocabulary every ESAP,
+    // RFI and SMR is structured by, and the one subject axis the two registers
+    // can both be read along.
+    const byPs = new Map();
+    overdueItems.forEach(i => {
+      const ps = i.ifc_ps || null;
+      if (!ps) return;
+      byPs.set(ps, (byPs.get(ps) || 0) + 1);
+    });
+
     return {
       // "Now" on the dashboard -- open, overdue and escalated -- is counted
       // against this date.
       as_of: asOf,
+      dd_asof: [{ as_of: asOf }],
+      dd_registers: registerRows,
+      dd_obligations: [{
+        items: liveItems.length,
+        overdue: overdueItems.length,
+        due_30d: dueSoonItems.length,
+        pct_complete: counted.length
+          ? Math.round((counted.filter(i => i.status === 'complete').length / counted.length) * 100)
+          : null,
+        evidence_gap: evidenceGap.length,
+        evidence_oldest_ref: evidenceGap[0]?.reference || null,
+        evidence_oldest_topic: evidenceGap[0]?.topic || null,
+        evidence_smr_excluded: smrExcluded,
+        esap_registers: liveRegisters.filter(r => kindOf(r.type) === 'ESAP').length,
+        unfiled_items: unfiled.length,
+        unfiled_overdue: unfiled.filter(i => openItem(i) && i.deadline && i.deadline < asOf).length,
+        registers_live: liveRegisters.length,
+        registers_total: registers.length,
+        // Set by the server from whether the query actually ran, never guessed
+        // from a length: "no register in this selection" and "the plumbing is
+        // broken" must not look the same.
+        feed_wired: checklistFeed,
+      }],
+      dd_ps_overdue: [...byPs.entries()]
+        .map(([ps, overdue]) => ({ ps, overdue }))
+        .sort((a, b) => b.overdue - a.overdue || a.ps.localeCompare(b.ps)),
+      ps_unset_overdue: overdueItems.filter(i => !i.ifc_ps).length,
+      checklist_feed: checklistFeed,
+      risk_unknown_count: riskUnknown,
       generated_at: new Date().toISOString(),
       dd_grievances: rows,
       dd_sites: sites.sort((a, b) => a.org.localeCompare(b.org) || a.site.localeCompare(b.site)),
@@ -126,15 +257,26 @@ function buildFeed(grievances, projects, asOf) {
 
 router.get('/', async (req, res) => {
   try {
-    const [gRes, pRes] = await Promise.all([
+    const [gRes, pRes, rRes, iRes] = await Promise.all([
       req.db.from('grievances').select(GRIEVANCE_COLS),
       req.db.from('grv_projects').select('id, name, grv_sub_sections(id, name)'),
+      // The obligations register. It fails soft: if the check-list migration
+      // has not been run, the dashboard says the feed is not wired rather than
+      // reporting zero obligations, which would read as "nothing outstanding".
+      req.db.from('esg_registers').select(REGISTER_COLS),
+      req.db.from('esg_checklist_items').select(CHECKLIST_COLS),
     ]);
     if (gRes.error) throw gRes.error;
     if (pRes.error) throw pRes.error;
 
+    const checklistFeed = !rRes.error && !iRes.error;
+    if (!checklistFeed) console.warn('esg-dashboard: obligations feed unavailable:', rRes.error?.message || iRes.error?.message);
+
     const today = new Date().toISOString().slice(0, 10);
-    res.json(buildFeed(gRes.data || [], pRes.data || [], today));
+    res.json(buildFeed(
+      gRes.data || [], pRes.data || [], today,
+      rRes.data || [], iRes.data || [], checklistFeed,
+    ));
   } catch (err) {
     console.error('esg-dashboard data:', err.message);
     res.status(500).json({ error: 'Could not load the dashboard data.' });

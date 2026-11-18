@@ -42,6 +42,16 @@ export default function GlobalDashboard({ user }) {
   const [feed, setFeed] = useState(null);
   const [feedState, setFeedState] = useState('loading');
 
+  // Read straight from the register every time. Nothing is cached, copied or
+  // imported, so a grievance recorded a minute ago is in these figures as soon
+  // as the page is opened or Refresh is pressed.
+  const load = useCallback(() => {
+    setFeedState(s => (s === 'live' ? s : 'loading'));
+    return api.get('/esg-dashboard')
+      .then(r => { setFeed(r.data); setFeedState('live'); })
+      .catch(() => setFeedState('sample'));
+  }, []);
+
   useEffect(() => {
     let alive = true;
     api.get('/esg-dashboard')
@@ -58,6 +68,13 @@ export default function GlobalDashboard({ user }) {
     if (!win?.SK_DATA || !feed) return;
     win.SK_DATA.dd_grievances = feed.dd_grievances;
     win.SK_DATA.dd_sites = feed.dd_sites;
+    // The two registers this app actually owns. The Overview is built from
+    // these, which is why it has something real to show while the ERP is not
+    // connected.
+    win.SK_DATA.dd_asof = feed.dd_asof || [{ as_of: feed.as_of }];
+    win.SK_DATA.dd_obligations = feed.dd_obligations || [];
+    win.SK_DATA.dd_registers = feed.dd_registers || [];
+    win.SK_DATA.dd_ps_overdue = feed.dd_ps_overdue || [];
     // Hitech's real yards become the site register, replacing the demo sites.
     win.SK_DATA.erp_sites = feed.erp_sites;
     // And with them gone, so are the figures that were attached to them. The
@@ -133,10 +150,14 @@ export default function GlobalDashboard({ user }) {
     return () => clearInterval(t);
   }, [measure]);
 
+  // Refresh re-reads the register as well as redrawing the frame. It used to
+  // only reload the frame, which re-applied the figures already in hand -- so
+  // a grievance recorded while the page was open stayed invisible until a full
+  // page reload.
   function reload() {
-    if (frame.current) frame.current.src = DASH_URL;
     setLoaded(false);
     setHeight(FALLBACK_HEIGHT);
+    load().then(() => { if (frame.current) frame.current.src = DASH_URL; });
   }
 
   const live = feedState === 'live';

@@ -531,3 +531,67 @@
    Skykapital's dashboard, Hitech's figures. */
 .sk-client { display: flex; align-items: center; margin-left: 14px; padding-left: 14px; border-left: 1px solid rgba(255, 255, 255, .22); }
 .sk-client img { display: block; width: 34px; height: 34px; border-radius: 8px; object-fit: contain; background: #fff; }
+
+/* ===========================================================================
+   The Overview, rebuilt around the two registers this app owns.
+
+   The old Overview was 3,484px tall, of which a 52-row site heatmap of empty
+   cells took 2,477. What replaces it is budgeted to fit a 1500x950 window
+   down to the IFC card.
+   =========================================================================== */
+
+/* ONE MEASURE, matching the host page's gutters. */
+.sk-main, .sk-top-in { max-width: 1400px; margin-left: auto; margin-right: auto; }
+
+/* FIXED COLUMN COUNTS, NEVER AUTO-FILL. repeat(auto-fill, minmax(200px,1fr))
+   is what shattered the hero row into six slivers on a wide screen -- the
+   literal cause of "it doesn't fit the page". */
+.sk-kpis-4 { grid-template-columns: 1fr; gap: 16px; }
+@media (min-width: 640px)  { .sk-kpis-4 { grid-template-columns: repeat(2, 1fr); } }
+@media (min-width: 1024px) { .sk-kpis-4 { grid-template-columns: repeat(4, 1fr); } }
+.sk-kpi-value { font-size: 34px; }
+
+/* BODY ROWS: 1.4fr / 1fr, and `align-items: start` so one tall card cannot
+   drag its neighbour to its own height. */
+.sk-row2 { display: grid; grid-template-columns: 1fr; gap: 16px; margin-top: 16px; align-items: start; }
+@media (min-width: 1200px) { .sk-row2 { grid-template-columns: 1.4fr 1fr; } }
+.sk-row2 > .sk-col { display: grid; gap: 16px; align-content: start; }
+
+/* Provenance: one line, no card. */
+.sk-prov { margin: 14px 0 0; display: flex; flex-wrap: wrap; gap: 6px 18px;
+  font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--color-fg-muted); }
+.sk-prov-item { display: inline-flex; align-items: center; gap: 7px; }
+.sk-prov-dot { width: 6px; height: 6px; border-radius: 999px; background: var(--sk-ctrl); flex: none; }
+.sk-prov-live { background: var(--sk-green); }
+.sk-prov-none { background: var(--sk-ctrl); }
+
+/* The covenant card: the target made visual, then the work order. */
+.sk-cov-value { margin: 10px 0 0; font-size: 34px; font-weight: 800; letter-spacing: -.025em; line-height: 1; color: var(--sk-red-num); }
+#ov-covenant.sk-t-ok .sk-cov-value { color: var(--sk-green-num); }
+.sk-cov-track { position: relative; height: 6px; border-radius: 999px; background: var(--sk-sand-2); margin: 12px 0 10px; overflow: visible; }
+.sk-cov-track > i { display: block; height: 100%; border-radius: 999px; background: var(--sk-red-num); width: 0; transition: width .2s ease; }
+#ov-covenant.sk-t-ok .sk-cov-track > i { background: var(--sk-green-num); }
+.sk-cov-tick { position: absolute; top: -3px; width: 2px; height: 12px; border-radius: 1px; background: var(--sk-navy); }
+.sk-cov-order { margin: 0 0 12px; font-size: 13px; font-weight: 600; color: var(--sk-navy); }
+.sk-cov-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+
+.sk-subhead { margin: 0 0 8px; font-size: 11px; font-weight: 700; letter-spacing: .05em;
+  text-transform: uppercase; color: var(--color-fg-muted); }
+/* A note under a card. NOT .sk-foot -- that is the page footer, a flex
+   column, which turned every value span into its own line. */
+.sk-cardnote { margin: 10px 0 0; font-size: 12px; line-height: 1.5; color: var(--sk-faint); }
+.sk-two { display: grid; grid-template-columns: 1fr; gap: 20px; }
+@media (min-width: 900px) { .sk-two { grid-template-columns: 1fr 1fr; } }
+
+/* Bar tables: the hand-drawn pattern, not a chart library. */
+.sk-table-bars td { padding-top: 5px; padding-bottom: 5px; }
+.sk-table-bars .sk-cellbar { min-width: 120px; }
+
+/* NO TABLE SCROLLS SIDEWAYS. Text wraps; dates and numbers opt out. */
+.sk-table td { white-space: normal; }
+.sk-table td.sk-num, .sk-table td.sk-nowrap, .sk-table th.sk-nowrap { white-space: nowrap; }
+
+/* NO FIXED-HEIGHT EMPTY BOXES. A class, never el.hidden -- the runtime's
+   MutationObserver would make `hidden` permanent and the plot would never
+   come back when the data arrives. */
+.sk-plot.is-empty { display: none; }
