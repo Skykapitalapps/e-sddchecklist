@@ -696,6 +696,19 @@
 /* The row a printed table ends on when it was capped. */
 .sk-cutrow td { font-size: 8.5px; font-style: italic; color: var(--color-fg-muted); background: var(--sk-thead); }
 
+/* A compact row of figures inside an Overview card: the same stat shape the
+   pillars use, laid out on its own. */
+.sk-statgrid {
+  margin-top: 14px;
+  display: grid;
+  /* Three to a row, so six figures read as two tidy rows rather than
+     wrapping four-and-two. */
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+.sk-statgrid .sk-pstat b { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.sk-statgrid .sk-pstat small { color: var(--color-fg-muted); font-size: 11px; line-height: 1.3; }
+
 @media print {
   /* Tighter than a letter, because this is a dashboard: every millimetre
      of margin is a row of a chart. 9mm still clears every printer's
