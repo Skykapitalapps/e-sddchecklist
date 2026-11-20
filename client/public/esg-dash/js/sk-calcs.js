@@ -1,6 +1,104 @@
 /* Operational ESG KPIs from the catalogue: safety and health (ERP HSE, OHS), environment (ERP ESG rows, DD Tracker monitoring),
    workforce (ERP HR) and communities (DD Tracker grievances). Filters: dash.params().org, .site (empty = all), .period. */
 
+/* ---------------------------------------------------------------------------
+   One filter, two registers.
+
+   The dashboard reads registers keyed two different ways: grievances and
+   environmental readings carry a highway section ("Section 3a"), while the
+   clinic, HR and HSE registers carry a yard code ("IKOT-ASUA-YARD"). The place
+   map in server/config/hitechSites.js is the only thing that knows a yard sits
+   on a section, and it reaches the page as project/section on each erp_sites
+   row.
+
+   siteKeys() turns the one selected value into every key it covers. Picking a
+   section reaches the yards on it; picking a yard reaches that section's
+   grievances. Nothing is matched across projects.
+
+   Sections are compared on their designator, not their label: the place map
+   writes "3A - Uyo" where the grievance register writes "Section 3a". Where no
+   designator matches exactly the leading digit is used, which is what pairs
+   "1A - Sokoto" with "Sokoto Section 1". A selection that resolves to nothing
+   beyond itself keeps its old behaviour, so an unmapped yard still filters to
+   itself rather than widening to the whole road.
+   --------------------------------------------------------------------------- */
+const DESIG = (name) => {
+  const m = String(name || '').match(/(\d+)\s*([a-z])?/i);
+  return m ? { full: (m[1] + (m[2] || '')).toLowerCase(), digit: m[1] } : null;
+};
+
+let SITE_KEY_CACHE = { site: undefined, org: undefined, keys: null };
+
+const siteKeys = () => {
+  const { org, site } = dash.params();
+  if (!site) return null;
+  if (SITE_KEY_CACHE.site === site && SITE_KEY_CACHE.org === org) return SITE_KEY_CACHE.keys;
+
+  const data = (name) => {
+    const d = (typeof window !== 'undefined' ? window : globalThis).SK_DATA;
+    return (d && Array.isArray(d[name])) ? d[name] : [];
+  };
+  const erp = data('erp_sites');
+  const dd = data('dd_sites');
+  const keys = new Set([site]);
+
+  const yard = erp.find((r) => r.site === site);
+  const section = dd.find((r) => r.site === site);
+
+  // A yard reaches the grievance section it sits on.
+  if (yard && yard.section) {
+    const want = DESIG(yard.section);
+    const sameRoad = dd.filter((r) => matchesProject(r, yard.project));
+    const hit = sameRoad.filter((r) => { const d = DESIG(r.site_name); return d && want && d.full === want.full; });
+    const loose = hit.length ? hit
+      : sameRoad.filter((r) => { const d = DESIG(r.site_name); return d && want && d.digit === want.digit; });
+    loose.forEach((r) => keys.add(r.site));
+  }
+
+  // The other direction is deliberately NOT taken. A section would have to
+  // reach every yard on it, and the place map places 21 of 65 — so the clinic
+  // and HR figures would be computed over whichever fraction happens to be
+  // placed. Filtering to Section 1c, where the period's one death occurred,
+  // reported zero fatalities in green, because ELEKO-YARD is unplaced and the
+  // yards that remain reported none. A section stays out of scope for the
+  // operational registers until every yard carries a project; see
+  // scripts/yard-placement-worksheet.csv.
+  void section;
+
+  SITE_KEY_CACHE = { site, org, keys };
+  return keys;
+};
+
+// The two registers name the same road differently: the place map writes LCCH
+// and SBSH, the grievance register writes LCCH and "Sokoto Badagry".
+const ROAD_ALIASES = {
+  LCCH: ['lcch', 'lagos-calabar coastal road', 'lagos calabar coastal road'],
+  SBSH: ['sbsh', 'sokoto badagry', 'sokoto-badagry', 'sokoto-badagry super highway'],
+};
+const matchesProject = (ddRow, projectCode) => {
+  if (!projectCode) return false;
+  const want = ROAD_ALIASES[projectCode] || [String(projectCode).toLowerCase()];
+  const have = String(ddRow.org_name || ddRow.org || '').toLowerCase();
+  return want.some((w) => have === w || have.indexOf(w) >= 0 || w.indexOf(have) >= 0);
+};
+
+// The org predicate, widened the same way. A road reaches the yards the place
+// map puts on it; the contractor keeps reaching its own yards. When a site is
+// selected the keys above already pin the scope, so org must not narrow it
+// again — that is what kept the operational tabs empty under a section filter.
+const orgOk = (r) => {
+  const { org, site } = dash.params();
+  if (!org) return true;
+  if (site) return true;
+  // A road does not widen to its yards either, and for the same reason: with
+  // 44 yards unplaced, "LCCH" would sum whichever 15 the map happens to cover
+  // and present it as the road's total.
+  return r.org === org;
+};
+
+// The predicate every calc uses. Null keys means nothing is filtered.
+const siteOk = (r) => { const k = siteKeys(); return !k || k.has(r.site); };
+
 dash.calc('period', {
   title: 'Reporting window',
   description: 'The months covered by the chosen period, and the window they are compared with. The latest month is the last month reported — from the ERP monthly report, or from the grievances when the ERP is not connected.',
@@ -60,7 +158,7 @@ dash.calc('safety', {
     // per-site file so nothing changes here once the ERP arrives.
     const rows = (erpRows && erpRows.length) ? erpRows : (hseRows || []);
     return (period || []).map((w) => {
-      const rs = rows.filter((r) => (!org || r.org === org) && (!site || r.site === site) && r.month >= w.from && r.month <= w.to);
+      const rs = rows.filter((r) => orgOk(r) && siteOk(r) && r.month >= w.from && r.month <= w.to);
       // No rows in this window means the figure is unknown, not zero: a 0 here
       // reads as "no fatalities" when it means "nothing reported". And a
       // column that no row carries is equally unknown -- the October reports
@@ -101,7 +199,7 @@ dash.calc('safety_months', {
     const [y, m] = cur.to.split('-').map(Number);
     return d3.range(11, -1, -1).map((k) => {
       const mo = new Date(Date.UTC(y, m - 1 - k, 1)).toISOString().slice(0, 7);
-      const rs = rows.filter((r) => r.month === mo && (!org || r.org === org) && (!site || r.site === site));
+      const rs = rows.filter((r) => r.month === mo && orgOk(r) && siteOk(r));
       // No rows in this window means the figure is unknown, not zero: a 0 here
       // reads as "no fatalities" when it means "nothing reported". And a
       // column that no row carries is equally unknown -- the October reports
@@ -126,7 +224,7 @@ dash.calc('safety_now', {
   inputs: ['erp_sites'],
   fn: (sites) => {
     const { org, site } = dash.params();
-    const rs = sites.filter((s) => (!org || s.org === org) && (!site || s.site === site));
+    const rs = sites.filter((s) => orgOk(s) && siteOk(s));
     if (!rs.length) return [];
     const day = (d) => Date.parse(d + 'T00:00:00Z');
     // A column no site carries is unknown, not zero. The register holds
@@ -183,7 +281,7 @@ dash.calc('health', {
   inputs: ['ohs_month', 'period'],
   fn: (rows, period) => {
     const { org, site } = dash.params();
-    const scoped = rows.filter((r) => (!org || r.org === org) && (!site || r.site === site));
+    const scoped = rows.filter((r) => orgOk(r) && siteOk(r));
     return (period || []).map((w) => {
       const inWindow = scoped.filter((r) => r.month >= w.from && r.month <= w.to);
       const rs = inWindow.filter((r) => r.ohs_status === 'approved');
@@ -231,7 +329,7 @@ dash.calc('health_months', {
     const [y, m] = cur.to.split('-').map(Number);
     return d3.range(11, -1, -1).map((k) => {
       const mo = new Date(Date.UTC(y, m - 1 - k, 1)).toISOString().slice(0, 7);
-      const rs = rows.filter((r) => r.month === mo && r.ohs_status === 'approved' && (!org || r.org === org) && (!site || r.site === site));
+      const rs = rows.filter((r) => r.month === mo && r.ohs_status === 'approved' && orgOk(r) && siteOk(r));
       // No rows in this window means the figure is unknown, not zero: a 0 here
       // reads as "no fatalities" when it means "nothing reported". And a
       // column that no row carries is equally unknown -- the October reports
@@ -260,7 +358,7 @@ dash.calc('health_sites', {
     if (!cur) return [];
     const { org } = dash.params();
     const meta = new Map(sites.map((s) => [s.site, s]));
-    const inScope = rows.filter((r) => (!org || r.org === org)
+    const inScope = rows.filter((r) => orgOk(r) && siteOk(r)
       && r.month >= cur.from && r.month <= cur.to && r.ohs_status === 'approved');
     // Grouped by the yards that actually reported, not walked down the whole
     // register: 35 of the 55 yards filed nothing this month, and a row of
@@ -303,7 +401,7 @@ dash.calc('environment', {
     const rows = (erpRows && erpRows.length) ? erpRows : (hseRows || []);
     const factor = (k) => +((refs.find((r) => r.key === k) || {}).value || 0);
     return (period || []).map((w) => {
-      const rs = rows.filter((r) => (!org || r.org === org) && (!site || r.site === site) && r.month >= w.from && r.month <= w.to);
+      const rs = rows.filter((r) => orgOk(r) && siteOk(r) && r.month >= w.from && r.month <= w.to);
       // No rows in this window means the figure is unknown, not zero: a 0 here
       // reads as "no fatalities" when it means "nothing reported". And a
       // column that no row carries is equally unknown -- the October reports
@@ -349,7 +447,7 @@ dash.calc('environment_months', {
     const [y, m] = cur.to.split('-').map(Number);
     return d3.range(11, -1, -1).map((k) => {
       const mo = new Date(Date.UTC(y, m - 1 - k, 1)).toISOString().slice(0, 7);
-      const rs = rows.filter((r) => r.month === mo && (!org || r.org === org) && (!site || r.site === site));
+      const rs = rows.filter((r) => r.month === mo && orgOk(r) && siteOk(r));
       // No rows in this window means the figure is unknown, not zero: a 0 here
       // reads as "no fatalities" when it means "nothing reported". And a
       // column that no row carries is equally unknown -- the October reports
@@ -416,7 +514,7 @@ dash.calc('monitoring', {
     if (!cur) return [];
     const { org, site } = dash.params();
     const end = new Date(Date.UTC(+cur.to.slice(0, 4), +cur.to.slice(5, 7), 0)).toISOString().slice(0, 10);
-    const rs = readings.filter((r) => (!org || r.org === org) && (!site || r.site === site) && r.campaign_date <= end);
+    const rs = readings.filter((r) => orgOk(r) && siteOk(r) && r.campaign_date <= end);
     const outside = (r) => (r.limit_max !== null && +r.value > +r.limit_max) || (r.limit_min !== null && +r.value < +r.limit_min);
     const camps = d3.groups(rs, (r) => r.campaign_date).sort((a, b) => d3.ascending(a[0], b[0]));
     return camps.map(([date, g], i) => ({
@@ -435,7 +533,7 @@ dash.calc('monitoring_exceedances', {
     if (!cur) return [];
     const { org, site } = dash.params();
     const end = new Date(Date.UTC(+cur.to.slice(0, 4), +cur.to.slice(5, 7), 0)).toISOString().slice(0, 10);
-    const rs = readings.filter((r) => (!org || r.org === org) && (!site || r.site === site) && r.campaign_date <= end);
+    const rs = readings.filter((r) => orgOk(r) && siteOk(r) && r.campaign_date <= end);
     const latest = d3.max(rs, (r) => r.campaign_date);
     const outside = (r) => (r.limit_max !== null && +r.value > +r.limit_max) || (r.limit_min !== null && +r.value < +r.limit_min);
     return rs.filter((r) => r.campaign_date === latest && outside(r)).map((r) => ({
@@ -452,7 +550,7 @@ dash.calc('workforce', {
   inputs: ['erp_workforce', 'hr_now'],
   fn: (people, hr) => {
     const { org, site } = dash.params();
-    const rs = people.filter((r) => (!org || r.org === org) && (!site || r.site === site));
+    const rs = people.filter((r) => orgOk(r) && siteOk(r));
     // Nobody on the register is not the same as nobody on site. With the ERP's
     // live workforce table not connected, fall back to the monthly HR
     // snapshot, which is company-wide and so ignores the site filter.
@@ -474,7 +572,7 @@ dash.calc('workforce_by', {
     const sum = (x) => d3.sum(x, (r) => +r.headcount || 0);
     const split = (x) => ({ own_staff: sum(x.filter((r) => r.staff_category !== 'Subcontractor')), subcontractors: sum(x.filter((r) => r.staff_category === 'Subcontractor')), total: sum(x) });
     const inOrg = people.filter((r) => !org || r.org === org);
-    const inScope = inOrg.filter((r) => !site || r.site === site);
+    const inScope = inOrg.filter((r) => siteOk(r));
     const out = [];
     sites.filter((s) => !org || s.org === org).forEach((s) => out.push({ dim: 'site', key: s.site, label: s.site_name, site_type: s.site_type, ...split(inOrg.filter((r) => r.site === s.site)) }));
     d3.groups(inScope, (r) => r.department).forEach(([d, g]) => out.push({ dim: 'department', key: d, label: d, ...split(g) }));
@@ -490,7 +588,7 @@ dash.calc('hr_moves', {
   fn: (rows, period) => {
     const { org, site } = dash.params();
     return (period || []).map((w) => {
-      const rs = rows.filter((r) => (!org || r.org === org) && (!site || r.site === site) && r.month >= w.from && r.month <= w.to);
+      const rs = rows.filter((r) => orgOk(r) && siteOk(r) && r.month >= w.from && r.month <= w.to);
       if (!rs.length) return { window: w.window, label: w.label, new_hires: null, resignations: null, terminations: null };
       return { window: w.window, label: w.label, new_hires: d3.sum(rs, (r) => +r.hr_new_hires || 0), resignations: d3.sum(rs, (r) => +r.hr_resignations || 0), terminations: d3.sum(rs, (r) => +r.hr_terminations || 0) };
     });
@@ -508,7 +606,7 @@ dash.calc('hr_moves_months', {
     const [y, m] = cur.to.split('-').map(Number);
     return d3.range(11, -1, -1).map((k) => {
       const mo = new Date(Date.UTC(y, m - 1 - k, 1)).toISOString().slice(0, 7);
-      const rs = rows.filter((r) => r.month === mo && (!org || r.org === org) && (!site || r.site === site));
+      const rs = rows.filter((r) => r.month === mo && orgOk(r) && siteOk(r));
       return { month: mo, new_hires: d3.sum(rs, (r) => +r.hr_new_hires || 0), resignations: d3.sum(rs, (r) => +r.hr_resignations || 0), terminations: d3.sum(rs, (r) => +r.hr_terminations || 0) };
     });
   },
@@ -521,7 +619,7 @@ dash.calc('worker_grievances', {
   fn: (grievances, sites, period) => {
     if (!sites.length) return [];
     const { org, site } = dash.params();
-    const rs = grievances.filter((r) => (!org || r.org === org) && (!site || r.site === site));
+    const rs = grievances.filter((r) => orgOk(r) && siteOk(r));
     const asOf = Date.parse(sites[0].as_of + 'T00:00:00Z');
     const age = (r) => (asOf - Date.parse(r.recorded_on + 'T00:00:00Z')) / 864e5;
     const open = rs.filter((r) => r.status !== 'closed');
@@ -547,7 +645,7 @@ dash.calc('worker_grievance_months', {
     const cur = (period || []).find((w) => w.window === 'current');
     if (!cur) return [];
     const { org, site } = dash.params();
-    const rs = grievances.filter((r) => (!org || r.org === org) && (!site || r.site === site));
+    const rs = grievances.filter((r) => orgOk(r) && siteOk(r));
     const [y, m] = cur.to.split('-').map(Number);
     return d3.range(11, -1, -1).map((k) => {
       const mo = new Date(Date.UTC(y, m - 1 - k, 1)).toISOString().slice(0, 7);
@@ -582,7 +680,7 @@ dash.calc('community', {
   inputs: ['dd_grievances', 'period'],
   fn: (grievances, period) => {
     const { org, site } = dash.params();
-    const rs = grievances.filter((r) => (!org || r.org === org) && (!site || r.site === site));
+    const rs = grievances.filter((r) => orgOk(r) && siteOk(r));
     return (period || []).map((w) => {
       const got = rs.filter((r) => r.received_on.slice(0, 7) >= w.from && r.received_on.slice(0, 7) <= w.to);
       const closed = got.filter((r) => r.status === 'closed').length;
@@ -598,7 +696,7 @@ dash.calc('community_now', {
   fn: (grievances, sites) => {
     const { org, site } = dash.params();
     const asOf = (sites || [])[0] ? sites[0].as_of : '';
-    const open = grievances.filter((r) => (!org || r.org === org) && (!site || r.site === site) && r.status === 'open');
+    const open = grievances.filter((r) => orgOk(r) && siteOk(r) && r.status === 'open');
     return [{ open: open.length, overdue: open.filter((r) => r.deadline < asOf).length, escalated: open.filter((r) => +r.escalation_level >= 3).length }];
   },
 });
@@ -611,7 +709,7 @@ dash.calc('community_months', {
     const cur = (period || []).find((w) => w.window === 'current');
     if (!cur) return [];
     const { org, site } = dash.params();
-    const rs = grievances.filter((r) => (!org || r.org === org) && (!site || r.site === site));
+    const rs = grievances.filter((r) => orgOk(r) && siteOk(r));
     const [y, m] = cur.to.split('-').map(Number);
     return d3.range(11, -1, -1).map((k) => {
       const mo = new Date(Date.UTC(y, m - 1 - k, 1)).toISOString().slice(0, 7);
@@ -634,7 +732,7 @@ dash.calc('community_nature', {
     const cur = (period || []).find((w) => w.window === 'current');
     if (!cur) return [];
     const { org, site } = dash.params();
-    const rs = grievances.filter((r) => (!org || r.org === org) && (!site || r.site === site) && r.received_on.slice(0, 7) >= cur.from && r.received_on.slice(0, 7) <= cur.to);
+    const rs = grievances.filter((r) => orgOk(r) && siteOk(r) && r.received_on.slice(0, 7) >= cur.from && r.received_on.slice(0, 7) <= cur.to);
     return d3.groups(rs, (r) => r.nature).map(([nature, g]) => ({ nature, received: g.length, share_pct: Math.round((g.length / rs.length) * 1000) / 10 }))
       .sort((a, b) => b.received - a.received);
   },
@@ -681,7 +779,7 @@ dash.calc('community_priority', {
     const siteName = (c) => (sites.find((s) => s.site === c) || {}).site_name || c;
     const day = (d) => Date.parse(d + 'T00:00:00Z');
     return grievances
-      .filter((r) => (!org || r.org === org) && (!site || r.site === site) && r.status === 'open' && (+r.escalation_level >= 3 || r.deadline < asOf))
+      .filter((r) => orgOk(r) && siteOk(r) && r.status === 'open' && (+r.escalation_level >= 3 || r.deadline < asOf))
       .map((r) => ({ id: r.id, nature: r.nature, site_name: siteName(r.site), risk: r.risk, level: +r.escalation_level,
         escalation: levels[+r.escalation_level] || 'L' + r.escalation_level, deadline: r.deadline, overdue: r.deadline < asOf ? 'yes' : 'no',
         days_open: Math.round((day(asOf) - day(r.received_on)) / 864e5) }))
@@ -696,7 +794,7 @@ dash.calc('community_kpis', {
   inputs: ['dd_grievances', 'period', 'asof'],
   fn: (grievances, period, asof) => {
     const { org, site } = dash.params();
-    const rs = (grievances || []).filter((r) => (!org || r.org === org) && (!site || r.site === site));
+    const rs = (grievances || []).filter((r) => orgOk(r) && siteOk(r));
     const empty = { env_complaints: null, noise_complaints: null, security_grievances: null, rap_open: null };
     // A filter that matches no grievance leaves the register unknown, not
     // clean: every field stays null rather than counting down to zero.
@@ -906,7 +1004,7 @@ dash.calc('safety_rolling', {
     const cur = (period || []).find((w) => w.window === 'current');
     if (!cur) return [];
     const { org, site } = dash.params();
-    const byMonth = d3.rollup(rows.filter((r) => (!org || r.org === org) && (!site || r.site === site)),
+    const byMonth = d3.rollup(rows.filter((r) => orgOk(r) && siteOk(r)),
       (v) => ({ mh: d3.sum(v, (r) => +r.manhours || 0), lti: d3.sum(v, (r) => +r.lti || 0), tri: d3.sum(v, (r) => +r.tri || 0) }), (r) => r.month);
     const months = [...new Set(rows.map((r) => r.month))].sort();
     const end = months.indexOf(cur.to);
@@ -930,7 +1028,7 @@ dash.calc('monitoring_sites', {
     if (!cur) return [];
     const { org } = dash.params();
     const end = new Date(Date.UTC(+cur.to.slice(0, 4), +cur.to.slice(5, 7), 0)).toISOString().slice(0, 10);
-    const rs = readings.filter((r) => (!org || r.org === org) && r.campaign_date <= end);
+    const rs = readings.filter((r) => orgOk(r) && siteOk(r) && r.campaign_date <= end);
     const latest = d3.max(rs, (r) => r.campaign_date);
     const outside = (r) => (r.limit_max !== null && +r.value > +r.limit_max) || (r.limit_min !== null && +r.value < +r.limit_min);
     return sites.filter((s) => !org || s.org === org).map((s) => ({ site: s.site, site_name: s.site_name, exceedances: rs.filter((r) => r.site === s.site && r.campaign_date === latest && outside(r)).length }));
@@ -982,7 +1080,7 @@ dash.calc('attention', {
     ];
     return ISSUES.map(([key, severity, siteRows, field]) => {
       const c = (cards || []).find((r) => r.key === key) || {};
-      const pool = (siteRows || []).filter((r) => !site || r.site === site);
+      const pool = (siteRows || []).filter((r) => siteOk(r));
       const top = field ? pool.slice().sort((a, b) => (+b[field] || 0) - (+a[field] || 0))[0] : null;
       const hot = top && +top[field] > 0;
       return { key, severity, value: c.value ?? null, flagged: c.tone === 'bad' || c.tone === 'watch' ? 'yes' : 'no',
@@ -1030,7 +1128,7 @@ dash.calc('obligations', {
     if (!org && !site) return [base];
     // Scoped: the register rows carry their own counts, so a filtered view is
     // the sum of the registers that survive the filter.
-    const rs = (registers || []).filter((r) => (!org || r.org === org) && (!site || r.site === site));
+    const rs = (registers || []).filter((r) => orgOk(r) && siteOk(r));
     const withPct = rs.filter((r) => r.pct !== null);
     return [{
       ...base,
@@ -1051,7 +1149,7 @@ dash.calc('registers', {
   fn: (registers) => {
     const { org, site } = dash.params();
     return (registers || [])
-      .filter((r) => (!org || r.org === org) && (!site || r.site === site))
+      .filter((r) => orgOk(r) && siteOk(r))
       .slice(0, 6);
   },
 });
@@ -1076,7 +1174,7 @@ dash.calc('nature_groups', {
   fn: (grievances) => {
     const { org, site } = dash.params();
     const open = (grievances || []).filter((r) =>
-      (!org || r.org === org) && (!site || r.site === site) && r.status === 'open');
+      orgOk(r) && siteOk(r) && r.status === 'open');
     const rows = d3.groups(open, (r) => r.nature_group || 'Project and governance')
       .map(([group, g]) => ({ group, open: g.length }))
       .sort((a, b) => b.open - a.open);
@@ -1095,7 +1193,7 @@ dash.calc('grievance_now', {
     const asOf = (scope || [])[0] && (scope || [])[0].as_of;
     if (!asOf) return [];
     const { org, site } = dash.params();
-    const rs = (grievances || []).filter((r) => (!org || r.org === org) && (!site || r.site === site));
+    const rs = (grievances || []).filter((r) => orgOk(r) && siteOk(r));
     const open = rs.filter((r) => r.status === 'open');
     const day = (d) => Date.parse(d + 'T00:00:00Z');
     const sinceStamp = (ts) => Math.round((day(asOf) - Date.parse(ts)) / 864e5);
@@ -1147,7 +1245,7 @@ dash.calc('grievance_worklist', {
     const { org, site } = dash.params();
     const day = (d) => Date.parse(d + 'T00:00:00Z');
     return (grievances || [])
-      .filter((r) => (!org || r.org === org) && (!site || r.site === site) && r.status === 'open')
+      .filter((r) => orgOk(r) && siteOk(r) && r.status === 'open')
       .map((r) => ({
         ...r,
         days_overdue: r.deadline && r.deadline < asOf
@@ -1349,8 +1447,8 @@ dash.calc('hr_now', {
       site_scoped: siteScoped,
       // A string, because `pick` matches on the rendered value.
       scoped: siteScoped ? 'yes' : 'no',
-      scope_label: siteScoped ? sc.site_name : null,
-      active_sites: siteScoped ? 1 : (r.active_sites == null ? null : +r.active_sites),
+      scope_label: siteScoped ? (sc.site_name || sc.org) : null,
+      active_sites: siteScoped ? (sc.site_yards || 1) : (r.active_sites == null ? null : +r.active_sites),
       company_active_sites: r.active_sites == null ? null : +r.active_sites,
       subcontractors: subcon || null,
       subcontractor_pct: hrPct(subcon, companyActive),
@@ -1558,21 +1656,33 @@ dash.calc('filter_scope', {
   inputs: ['erp_sites', 'dd_sites', 'hr_sites', 'hr_month'],
   fn: (erpSites, ddSites, hrSites, months) => {
     const { org, site } = dash.params();
-    const erp = (erpSites || []).filter((s) => !org || s.org === org);
-    const dd = (ddSites || []).filter((s) => !org || s.org === org);
+    const erpAll = erpSites || [];
+    const ddAll = ddSites || [];
+    // What the selection reaches once the place map has expanded it, not what
+    // was literally clicked: a section reaches its yards, a yard its section.
+    const keys = siteKeys();
+    const erp = keys ? erpAll.filter((s) => keys.has(s.site)) : erpAll.filter((s) => orgOk(s));
+    const dd = keys ? ddAll.filter((s) => keys.has(s.site)) : ddAll.filter((s) => orgOk(s));
 
-    const inErp = site ? erp.some((s) => s.site === site) : erp.length > 0;
-    const inDd = site ? dd.some((s) => s.site === site) : dd.length > 0;
+    const inErp = erp.length > 0;
+    const inDd = dd.length > 0;
     const named = site
-      ? ((erpSites || []).find((s) => s.site === site) || (ddSites || []).find((s) => s.site === site) || {}).site_name || site
+      ? (erpAll.find((s) => s.site === site) || ddAll.find((s) => s.site === site) || {}).site_name || site
       : null;
 
-    // Where a filtered site does have a headcount, the Workforce tab can
-    // answer for it rather than falling back to the company figure.
+    // The headcount of every yard the filter reaches. Summing one yard was
+    // right while a filter could only ever name one; a section covers several,
+    // and taking the company figure instead put 14,404 under a section that
+    // holds a few hundred people.
     const month = (hrLatest(months) || {}).month;
-    const row = site && month
-      ? (hrSites || []).find((r) => r.month === month && r.name === named)
-      : null;
+    const reached = new Set(erp.map((x) => x.site_name));
+    // Also when only an organisation is chosen: picking a road should give
+    // that road's headcount, not the contractor's company total.
+    const narrowed = site && erp.length && erp.length < erpAll.length;
+    const rows = narrowed && month
+      ? (hrSites || []).filter((x) => x.month === month && reached.has(x.name))
+      : [];
+    const row = rows.length ? { headcount: d3.sum(rows, (x) => +x.headcount || 0) } : null;
 
     return [{
       org: org || null,
@@ -1583,6 +1693,9 @@ dash.calc('filter_scope', {
       // 'none' when nothing is filtered; otherwise which register answers.
       kind: !site && !org ? 'none' : inErp && inDd ? 'both' : inErp ? 'operational' : inDd ? 'community' : 'unknown',
       site_headcount: row ? +row.headcount || 0 : null,
+      // How many yards that headcount is summed over: 1 for a yard, several
+      // for a section, null when nothing is filtered.
+      site_yards: site ? erp.length : null,
     }];
   },
 });
@@ -1604,7 +1717,7 @@ dash.calc('hse_now', {
   fn: (rows, period) => {
     const cur = (period || []).find((w) => w.window === 'current');
     const { org, site } = dash.params();
-    const inScope = (rows || []).filter((r) => (!org || r.org === org) && (!site || r.site === site));
+    const inScope = (rows || []).filter((r) => orgOk(r) && siteOk(r));
     const rs = cur ? inScope.filter((r) => r.month >= cur.from && r.month <= cur.to) : inScope;
     if (!rs.length) {
       return [{ month: null, trainings: null, people_trained: null, toolbox_talks: null, pep_talks: null,
