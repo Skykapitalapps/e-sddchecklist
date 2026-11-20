@@ -82,6 +82,16 @@ router.get('/stats/summary', async (req, res) => {
   try {
     let sq = req.db.from('grievances').select('*');
     sq = applyScope(sq, auditorScope(req));
+    // The same project / sub-section narrowing the list route applies. Without
+    // it the Monthly Trend chart drew the whole register beside KPI cards
+    // computed from the filtered rows.
+    const { project_id, sub_section_id } = req.query;
+    if (project_id) sq = sq.eq('project_id', project_id);
+    if (sub_section_id) {
+      const ids = String(sub_section_id).split(',').map(n => parseInt(n)).filter(Number.isInteger);
+      if (ids.length > 1) sq = sq.in('sub_section_id', ids);
+      else if (ids.length === 1) sq = sq.eq('sub_section_id', ids[0]);
+    }
     const { data: all, error } = await sq;
     if (error) throw error;
 

@@ -36,6 +36,10 @@ export default function GlobalDashboard({ user }) {
   const [loaded, setLoaded] = useState(false);
   const [height, setHeight] = useState(FALLBACK_HEIGHT);
   const [tab, setTab] = useState('');
+  // What the frame's own filter means for the grievance register, as the JSON
+  // string the frame published. A string so that re-reading it twice a second
+  // cannot churn an object identity through the tracker below.
+  const [grvScope, setGrvScope] = useState('');
 
   // 'loading' -> 'live' (real grievances) or 'sample' (the fetch failed, the
   // page is showing what it shipped with).
@@ -135,6 +139,17 @@ export default function GlobalDashboard({ user }) {
       const open = doc.querySelector('.sk-tab[aria-selected="true"]');
       const panel = open?.getAttribute('aria-controls') || '';
       setTab(prev => (prev === panel ? prev : panel));
+
+      // The Grievance Tracker is rendered by this component, not by the frame,
+      // so it has to be told what the frame is filtered to or it filters
+      // independently of everything above it.
+      try {
+        const scope = frame.current?.contentWindow?.SK?.grievanceScope?.();
+        if (scope) {
+          const next = JSON.stringify(scope);
+          setGrvScope(prev => (prev === next ? prev : next));
+        }
+      } catch { /* the frame may not have finished loading */ }
 
       // On Communities the frame is cut just under its tab strip and the
       // Grievance Tracker is rendered in its place, so the tracker IS that
@@ -264,11 +279,23 @@ export default function GlobalDashboard({ user }) {
           the same header, KPI cards and Dashboard / All / Open / Closed tabs,
           because it is literally the same component as the Grievances page
           rather than a copy of it. */}
-      {tab === COMMUNITIES && (
-        <div className={`${GUTTER} pt-4 pb-8`}>
-          <ExternalGrievances user={user} embedded />
-        </div>
-      )}
+      {tab === COMMUNITIES && (() => {
+        // Primitives, not an object: the tracker reloads on its filter
+        // changing, and a new object every poll would reload it twice a second.
+        const sc = grvScope ? JSON.parse(grvScope) : null;
+        return (
+          <div className={`${GUTTER} pt-4 pb-8`}>
+            <ExternalGrievances
+              user={user}
+              embedded
+              scopeActive={!!sc && sc.filtered}
+              scopeReaches={!!sc && sc.reaches}
+              scopeProject={sc ? sc.project : null}
+              scopeSections={sc ? sc.sections.join('|') : ''}
+            />
+          </div>
+        );
+      })()}
     </div>
   );
 }

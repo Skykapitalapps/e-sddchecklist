@@ -96,6 +96,36 @@ const orgOk = (r) => {
   return r.org === org;
 };
 
+// What the current filter means for the grievance register, for the host app.
+// The External Grievances tab is not drawn in this frame at all: the app cuts
+// the frame under the tab strip and renders the Grievance Tracker there, so it
+// has to be told what is selected or it filters independently of everything
+// else on the page.
+//
+// Sections by NAME, because the tracker's own filters are project and
+// sub-section and it already holds the id list. 'reaches' is false when the
+// selection touches no section at all — a contractor yard the place map has
+// not placed, say — so the tracker can show nothing rather than everything.
+if (typeof window !== 'undefined') {
+  window.SK = window.SK || {};
+  window.SK.grievanceScope = () => {
+    const { org, site } = dash.params();
+    const d = window.SK_DATA || {};
+    const dd = Array.isArray(d.dd_sites) ? d.dd_sites : [];
+    const keys = siteKeys();
+    const rows = keys
+      ? dd.filter((r) => keys.has(r.site))
+      : (org ? dd.filter((r) => r.org === org) : []);
+    const first = rows[0];
+    return {
+      filtered: !!(org || site),
+      reaches: rows.length > 0,
+      project: first ? (first.org_name || first.org) : null,
+      sections: rows.map((r) => r.site_name),
+    };
+  };
+}
+
 // The predicate every calc uses. Null keys means nothing is filtered.
 const siteOk = (r) => { const k = siteKeys(); return !k || k.has(r.site); };
 

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend,
@@ -306,7 +306,18 @@ function NatureBreakdown({ data }) {
   );
 }
 
-export default function ExternalGrievances({ user, embedded = false }) {
+export default function ExternalGrievances({
+  user,
+  embedded = false,
+  // Set by GlobalDashboard when this is rendered inside the ESG dashboard, so
+  // the tracker filters on the same selection as every tab above it instead of
+  // keeping a second, independent one. Primitives because the host re-reads
+  // the frame every 500ms.
+  scopeActive = false,
+  scopeReaches = false,
+  scopeProject = null,
+  scopeSections = '',
+} = {}) {
   const navigate = useNavigate();
   const isAdmin = user?.role === 'admin';
   const isAuditor = user?.role === 'auditor';
@@ -351,6 +362,9 @@ export default function ExternalGrievances({ user, embedded = false }) {
   const [natureOptions, setNatureOptions] = useState([]);
   const [escalationLevels, setEscalationLevels] = useState([]);
   const [subDropdownOpen, setSubDropdownOpen] = useState(false);
+  // Whether the dashboard's scope is currently written into `filters`, so it
+  // can be withdrawn without clobbering a filter the user set by hand.
+  const scopeWasApplied = useRef(false);
 
   // Listed under their project, so the Kebbi sections stay together under
   // Sokoto Badagry instead of being scattered among LCCH's.
@@ -436,7 +450,9 @@ export default function ExternalGrievances({ user, embedded = false }) {
       if (filters.sub_section_ids.length) actParams.set('sub_section_id', filters.sub_section_ids.join(','));
       const [gRes, sRes, pRes, aRes] = await Promise.all([
         api.get(`/grievances?${params}`),
-        api.get('/grievances/stats/summary'),
+        // Same scope as the list, so the Monthly Trend chart and the cards
+        // above it are drawn from one population.
+        api.get(`/grievances/stats/summary?${actParams}`),
         api.get('/grv-projects'),
         // Fail-soft so the page still works if the activities table isn't created yet
         api.get(`/esg-activities?${actParams}`).catch(() => ({ data: [] })),
@@ -455,6 +471,47 @@ export default function ExternalGrievances({ user, embedded = false }) {
   }, [filters, search]);
 
   useEffect(() => { loadAll(); }, [loadAll]);
+
+  // Follow the dashboard's filter. setFilters only when the resolved ids
+  // actually differ: `projects` is replaced on every load, so without the
+  // guard this effect would re-enter loadAll twice a second forever.
+  useEffect(() => {
+    // Withdraw what the dashboard put here when it stops driving, or the
+    // tracker stays filtered for ever while the page above shows everything —
+    // and a leftover '-1' leaves an empty list with both pickers reading "All".
+    if (!scopeActive) {
+      if (!scopeWasApplied.current) return;
+      scopeWasApplied.current = false;
+      setFilters(f => (
+        f.project_id === '' && f.sub_section_ids.length === 0
+          ? f
+          : { ...f, project_id: '', sub_section_ids: [] }
+      ));
+      return;
+    }
+    // Names can only be resolved once /grv-projects has landed. Writing a
+    // filter before then would send one request and immediately replace it.
+    if (!projects.length) return;
+
+    const proj = scopeProject ? projects.find(p => p.name === scopeProject) : null;
+    const want = scopeSections ? scopeSections.split('|').filter(Boolean) : [];
+    const ids = proj
+      ? (proj.grv_sub_sections || []).filter(x => want.includes(x.name)).map(x => String(x.id))
+      : [];
+    // Show nothing rather than everything whenever the selection cannot be
+    // resolved to actual sub-sections — including the case where it names a
+    // section the register does not have, which otherwise widened to the whole
+    // project. -1 is a real integer the API matches zero rows on, so the list,
+    // the stats and the activity log stay consistent with each other.
+    const nextIds = (scopeReaches && ids.length) ? ids : ['-1'];
+    const nextProject = proj ? String(proj.id) : '';
+    scopeWasApplied.current = true;
+    setFilters(f => (
+      f.project_id === nextProject && f.sub_section_ids.join(',') === nextIds.join(',')
+        ? f
+        : { ...f, project_id: nextProject, sub_section_ids: nextIds }
+    ));
+  }, [scopeActive, scopeReaches, scopeProject, scopeSections, projects]);
   // The escalation ladder comes from the API, so the filter and the detail
   // panel show exactly the levels the API accepts.
   useEffect(() => {
@@ -594,7 +651,9 @@ export default function ExternalGrievances({ user, embedded = false }) {
   // to what they may see. With a single section there is nothing to choose.
   const auditorHasChoice = projects.length > 1 ||
     projects.reduce((n, p) => n + (p.grv_sub_sections || []).length, 0) > 1;
-  const showScopeFilters = !isAuditor || auditorHasChoice;
+  // Hidden when the dashboard above is driving the scope, so the page cannot
+  // show two project pickers that disagree.
+  const showScopeFilters = (!isAuditor || auditorHasChoice) && !scopeActive;
 
   // `embedded` drops the full-screen shell so the whole dashboard -- the same
   // header, the same KPI cards, the same Dashboard / All / Open / Closed tabs
@@ -642,6 +701,13 @@ export default function ExternalGrievances({ user, embedded = false }) {
                   onChange={v => setFilters(f => ({ ...f, sub_section_ids: v.map(String) }))}
                   emptyText={`No sub-sections${filters.project_id ? ' for this project' : ''}.`} />
               )}
+              {scopeActive && (
+                <span className="px-3 py-2 text-sm font-bold text-[#152238] bg-blue-50 border border-blue-200 rounded-lg">
+                  {scopeReaches
+                    ? `${scopeProject || 'Dashboard filter'}${scopeSections ? ' · ' + scopeSections.split('|').join(', ') : ''}`
+                    : 'No grievance section in this selection'}
+                </span>
+              )}
               {isAuditor && auditScopeName && (
                 <span className="px-3 py-2 text-sm font-bold text-[#152238] bg-amber-50 border border-amber-200 rounded-lg">
                   🔒 {auditScopeName}
@@ -661,7 +727,7 @@ export default function ExternalGrievances({ user, embedded = false }) {
                 className="px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#152238]" />
               <input type="date" value={filters.to} onChange={e => setFilters(f=>({...f, to: e.target.value}))}
                 className="px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#152238]" />
-              {hasActiveFilters && (
+              {hasActiveFilters && !scopeActive && (
                 <button onClick={() => setFilters({project_id:'',sub_section_ids:[],escalation_level:'',from:'',to:'',risk_significance:'',nature_of_grievance:''})}
                   className="px-3 py-2 text-xs font-semibold text-red-600 border border-red-200 rounded-lg hover:bg-red-50 transition-colors">
                   Clear Filters
