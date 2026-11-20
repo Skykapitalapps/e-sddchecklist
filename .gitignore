@@ -16,3 +16,4 @@ scripts/.sokoto-merge-backup.json
 
 # Generated ESG reports: they carry live figures and are rebuilt on demand.
 esg-dashboard-report*.pdf
+SMR-report*.pdf
