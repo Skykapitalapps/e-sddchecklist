@@ -311,15 +311,25 @@ dash.calc('environment', {
       const sum = (f) => (rs.length && rs.some((r) => r[f] !== null && r[f] !== undefined)
         ? d3.sum(rs, (r) => +r[f] || 0)
         : null);
-      const avg = (f) => (rs.length ? Math.round(d3.mean(rs, (r) => +r[f]) * 10) / 10 : null);
+      // +null is 0, so a mean taken over the raw rows published "0 dB" for a
+      // month that reported no noise at all. Average only the rows that
+      // carry the column; a column no row carries is unknown.
+      const avg = (f) => {
+        const vs = rs.map((r) => (r[f] === null || r[f] === undefined ? NaN : +r[f])).filter((v) => Number.isFinite(v));
+        return vs.length ? Math.round(d3.mean(vs) * 10) / 10 : null;
+      };
+      // Math.round(null * x) is 0, so the derived figures need the same
+      // guard as the sums they are built from.
+      const derive = (v, f) => (v === null ? null : Math.round(f(v)));
+      // Scope 1 as the contractor's own report printed it; the diesel
+      // derivation only when the report does not carry the figure.
+      const scope1Reported = sum('scope1_reported');
       return {
         window: w.window, label: w.label,
-        // Math.round(null * x) is 0, so the derived figures need the same
-        // guard as the sums they are built from.
-        scope1: rs.length ? Math.round(sum('diesel_l') * factor('diesel_factor')) : null,
-        scope2: rs.length ? Math.round(sum('electricity_kwh') * factor('grid_factor')) : null,
+        scope1: scope1Reported !== null ? Math.round(scope1Reported) : derive(sum('diesel_l'), (v) => v * factor('diesel_factor')),
+        scope2: derive(sum('electricity_kwh'), (v) => v * factor('grid_factor')),
         diesel_l: sum('diesel_l'), electricity_kwh: sum('electricity_kwh'),
-        water_m3: rs.length ? Math.round(sum('water_l') / 1000) : null,
+        water_m3: derive(sum('water_l'), (v) => v / 1000),
         haz_waste_kg: sum('haz_waste_kg'), nonhaz_waste_kg: sum('nonhaz_waste_kg'), effluent_m3: sum('effluent_m3'),
         vegetation_m2: sum('vegetation_m2'), noise_db: avg('noise_db'), dust_pm: avg('dust_pm'),
       };
@@ -347,9 +357,16 @@ dash.calc('environment_months', {
       const sum = (f) => (rs.length && rs.some((r) => r[f] !== null && r[f] !== undefined)
         ? d3.sum(rs, (r) => +r[f] || 0)
         : null);
+      // Math.round(null * x) is 0. Without this guard every month with no row
+      // published a zero, and with the ERP not connected that was twelve zero
+      // bars of carbon on a chart a lender reads as performance.
+      const derive = (f, g) => { const v = sum(f); return v === null ? null : Math.round(g(v)) / 10; };
       return {
-        month: mo, scope1: Math.round(sum('diesel_l') * factor('diesel_factor') * 10) / 10, scope2: Math.round(sum('electricity_kwh') * factor('grid_factor') * 10) / 10,
-        diesel_l: sum('diesel_l'), electricity_kwh: sum('electricity_kwh'), water_m3: Math.round(sum('water_l') / 1000),
+        month: mo,
+        scope1: derive('diesel_l', (v) => v * factor('diesel_factor') * 10),
+        scope2: derive('electricity_kwh', (v) => v * factor('grid_factor') * 10),
+        diesel_l: sum('diesel_l'), electricity_kwh: sum('electricity_kwh'),
+        water_m3: (() => { const v = sum('water_l'); return v === null ? null : Math.round(v / 1000); })(),
         haz_waste_kg: sum('haz_waste_kg'), nonhaz_waste_kg: sum('nonhaz_waste_kg'),
       };
     });
@@ -673,47 +690,85 @@ dash.calc('community_priority', {
   },
 });
 
+dash.calc('community_kpis', {
+  title: 'Community grievances: environmental, security and resettlement',
+  description: 'Of the grievances received in the period: those about noise or pollution, those about noise alone, and those about security. Plus the open grievances under the land, livelihood and compensation heading, counted on the as-of date.',
+  inputs: ['dd_grievances', 'period', 'asof'],
+  fn: (grievances, period, asof) => {
+    const { org, site } = dash.params();
+    const rs = (grievances || []).filter((r) => (!org || r.org === org) && (!site || r.site === site));
+    const empty = { env_complaints: null, noise_complaints: null, security_grievances: null, rap_open: null };
+    // A filter that matches no grievance leaves the register unknown, not
+    // clean: every field stays null rather than counting down to zero.
+    if (!rs.length) return [empty];
+    const cur = (period || []).find((w) => w.window === 'current');
+    // Received inside the window, by date of receipt, as the 'community' calc counts.
+    const got = cur ? rs.filter((r) => (r.received_on || '').slice(0, 7) >= cur.from && (r.received_on || '').slice(0, 7) <= cur.to) : null;
+    const inPeriod = (f) => (got ? got.filter(f).length : null);
+    const ENV = ['Noise and vibration', 'Pollution (air, water, soil)'];
+    return [{
+      env_complaints: inPeriod((r) => ENV.includes(r.nature)),
+      noise_complaints: inPeriod((r) => r.nature === 'Noise and vibration'),
+      security_grievances: inPeriod((r) => r.nature === 'Security issues'),
+      rap_open: rs.filter((r) => r.status === 'open' && r.nature_group === 'Land, livelihood and compensation').length,
+    }];
+  },
+});
+
 /* ------------------------------------------------------------------ KPI cards */
 dash.calc('cards', {
   title: 'KPI cards',
   description: 'Each card’s value for the filters, its change on the comparison window, and its colour: red or amber only when the KPI itself calls for it (a fatality, an open risk or overdue item above zero, readings outside limits, or the 80% closure target in the catalogue).',
-  inputs: ['safety', 'safety_now', 'health', 'environment', 'monitoring', 'workforce', 'hr_moves', 'worker_grievances', 'community', 'community_now', 'targets_factors', 'hr_now', 'hse_now'],
-  fn: (safety, safetyNow, health, environment, monitoring, workforce, hrMoves, workerGrievances, community, communityNow, refs, hrNow, hseNow) => {
+  // inputs and the fn parameters are positional: a name added here needs its
+  // parameter added in the same position, or every card on every tab blanks.
+  inputs: ['safety', 'safety_now', 'health', 'environment', 'monitoring', 'workforce', 'hr_moves', 'worker_grievances', 'community', 'community_now', 'targets_factors', 'hr_now', 'hse_now', 'community_kpis'],
+  fn: (safety, safetyNow, health, environment, monitoring, workforce, hrMoves, workerGrievances, community, communityNow, refs, hrNow, hseNow, communityKpis) => {
     const cur = (rows) => (rows || []).find((r) => r.window === 'current') || {};
     const prev = (rows) => (rows || []).find((r) => r.window === 'previous') || {};
     const one = (rows) => (rows || [])[0] || {};
     const latest = (monitoring || []).find((r) => r.latest === 'yes') || {};
     const before = (monitoring || []).find((r) => r.latest === 'before') || {};
     const target = +((refs.find((r) => r.key === 'grievance_closure_rate') || {}).value ?? NaN);
+    // A death appears in two registers that disagree. Taking the higher of
+    // the two is the only reading that cannot under-report; summing them
+    // would invent a second death out of one event seen twice. Null only
+    // when NEITHER register carries the column, so an unreported month
+    // still reads as unknown rather than as a clean record.
+    const reconcile = (w) => {
+      const a = w(safety).fatalities;
+      const b = w(health).fatalities;
+      if (a == null && b == null) return null;
+      return Math.max(a == null ? 0 : +a, b == null ? 0 : +b);
+    };
     // [card, tab, value, previous, better (lower | higher), colour rule (red | amber | target), change in points]
     const P = (rows, f, better, rule) => [cur(rows)[f], prev(rows)[f], better, rule];
     const N = (rows, f, rule) => [one(rows)[f], undefined, null, rule];
     const CARDS = {
-      manhours: ['safety', ...P(safety, 'manhours', null)], lti: ['safety', ...P(safety, 'lti', 'lower')], tri: ['safety', ...P(safety, 'tri', 'lower')],
-      ltifr: ['safety', ...P(safety, 'ltifr', 'lower')], trir: ['safety', ...P(safety, 'trir', 'lower')], days_since_lti: ['safety', ...N(safetyNow, 'days_since_lti')],
-      fatalities: ['safety', ...P(safety, 'fatalities', 'lower', 'red')], near_misses: ['safety', ...P(safety, 'near_misses', null)], hpi: ['safety', ...P(safety, 'hpi', 'lower')],
-      open_high_risk: ['safety', ...N(safetyNow, 'open_high_risk', 'red')], grade_a: ['safety', ...N(safetyNow, 'grade_a_to_notify', 'red')],
-      ca_open: ['safety', ...N(safetyNow, 'ca_open')], ca_overdue: ['safety', ...N(safetyNow, 'ca_overdue', 'red')],
-      trainings: ['safety', ...P(safety, 'trainings', 'higher')], persons_trained: ['safety', ...P(safety, 'persons_trained', 'higher')], inspections: ['safety', ...P(safety, 'inspections', 'higher')],
+      manhours: ['hse', ...P(safety, 'manhours', null)], lti: ['hse', ...P(safety, 'lti', 'lower')], tri: ['hse', ...P(safety, 'tri', 'lower')],
+      ltifr: ['hse', ...P(safety, 'ltifr', 'lower')], trir: ['hse', ...P(safety, 'trir', 'lower')], days_since_lti: ['hse', ...N(safetyNow, 'days_since_lti')],
+      fatalities: ['hse', reconcile(cur), reconcile(prev), 'lower', 'red'], near_misses: ['hse', ...P(safety, 'near_misses', null)], hpi: ['hse', ...P(safety, 'hpi', 'lower')],
+      open_high_risk: ['hse', ...N(safetyNow, 'open_high_risk', 'red')], grade_a: ['hse', ...N(safetyNow, 'grade_a_to_notify', 'red')],
+      ca_open: ['hse', ...N(safetyNow, 'ca_open')], ca_overdue: ['hse', ...N(safetyNow, 'ca_overdue', 'red')],
+      trainings: ['hse', ...P(safety, 'trainings', 'higher')], persons_trained: ['hse', ...P(safety, 'persons_trained', 'higher')], inspections: ['hse', ...P(safety, 'inspections', 'higher')],
       // The leading indicators: what is being done so that the lagging
       // figures stay at zero. A month of no incidents on one site report in
       // ten says nothing; thirty inspections at least say someone looked.
-      toolbox_talks: ['safety', ...N(hseNow, 'toolbox_talks')], pep_talks: ['safety', ...N(hseNow, 'pep_talks')],
-      emergency_drills: ['safety', ...N(hseNow, 'emergency_drills')],
-      leading_total: ['safety', ...N(hseNow, 'leading_total')],
+      toolbox_talks: ['hse', ...N(hseNow, 'toolbox_talks')], pep_talks: ['hse', ...N(hseNow, 'pep_talks')],
+      emergency_drills: ['hse', ...N(hseNow, 'emergency_drills')],
+      leading_total: ['hse', ...N(hseNow, 'leading_total')],
       // Unsafe acts and conditions seen and written down. These are the one
       // pair here where a LOW number is the worrying one, so no tone rule
       // is attached: amber on 22 observations would read as a failure.
-      unsafe_acts: ['safety', ...N(hseNow, 'unsafe_acts')], unsafe_conditions: ['safety', ...N(hseNow, 'unsafe_conditions')],
-      first_aid_cases: ['safety', ...N(hseNow, 'first_aid_cases')],
-      medical_treatment_cases: ['safety', ...N(hseNow, 'medical_treatment_cases')],
-      hse_reporting: ['safety', ...N(hseNow, 'reporting_pct', 'coverage')],
-      manhours_all_staff: ['safety', ...N(hseNow, 'manhours_all_staff')],
-      manhours_hitech_staff: ['safety', ...N(hseNow, 'manhours_hitech_staff')],
-      consultations: ['health', ...P(health, 'consultations', null)], referrals: ['health', ...P(health, 'referrals', 'lower')],
-      recorded_injuries: ['health', ...P(health, 'recorded_injuries', 'lower')], clinic_fatalities: ['health', ...P(health, 'fatalities', 'lower', 'red')],
-      major_injuries: ['health', ...P(health, 'major_injuries', 'lower')], lost_working_days: ['health', ...P(health, 'lost_working_days', 'lower')],
-      occupational_diseases: ['health', ...P(health, 'occupational_diseases', 'lower', 'amber')], ambulance: ['health', ...P(health, 'ambulance_items_nok', 'lower', 'amber')],
+      unsafe_acts: ['hse', ...N(hseNow, 'unsafe_acts')], unsafe_conditions: ['hse', ...N(hseNow, 'unsafe_conditions')],
+      first_aid_cases: ['hse', ...N(hseNow, 'first_aid_cases')],
+      medical_treatment_cases: ['hse', ...N(hseNow, 'medical_treatment_cases')],
+      hse_reporting: ['hse', ...N(hseNow, 'reporting_pct', 'coverage')],
+      manhours_all_staff: ['hse', ...N(hseNow, 'manhours_all_staff')],
+      manhours_hitech_staff: ['hse', ...N(hseNow, 'manhours_hitech_staff')],
+      consultations: ['hse', ...P(health, 'consultations', null)], referrals: ['hse', ...P(health, 'referrals', 'lower')],
+      recorded_injuries: ['hse', ...P(health, 'recorded_injuries', 'lower')],
+      major_injuries: ['hse', ...P(health, 'major_injuries', 'lower')], lost_working_days: ['hse', ...P(health, 'lost_working_days', 'lower')],
+      occupational_diseases: ['hse', ...P(health, 'occupational_diseases', 'lower', 'amber')], ambulance: ['hse', ...P(health, 'ambulance_items_nok', 'lower', 'amber')],
       scope1: ['environment', ...P(environment, 'scope1', 'lower')], scope2: ['environment', ...P(environment, 'scope2', 'lower')],
       exceedances: ['environment', latest.exceedances, before.exceedances, 'lower', 'red'],
       diesel: ['environment', ...P(environment, 'diesel_l', 'lower')], electricity: ['environment', ...P(environment, 'electricity_kwh', 'lower')],
@@ -721,6 +776,7 @@ dash.calc('cards', {
       nonhaz_waste: ['environment', ...P(environment, 'nonhaz_waste_kg', 'lower')], effluent: ['environment', ...P(environment, 'effluent_m3', 'lower')],
       vegetation: ['environment', ...P(environment, 'vegetation_m2', 'lower')], noise: ['environment', ...P(environment, 'noise_db', 'lower')],
       dust: ['environment', ...P(environment, 'dust_pm', 'lower')],
+      env_complaints: ['environment', ...N(communityKpis, 'env_complaints', 'amber')],
       active: ['workforce', ...N(workforce, 'active')], subcontractors: ['workforce', ...N(workforce, 'subcontractors')],
       expatriates: ['workforce', ...N(hrNow, 'expatriates')], own_staff: ['workforce', ...N(hrNow, 'own_staff')],
       active_sites: ['workforce', ...N(hrNow, 'active_sites')],
@@ -744,6 +800,8 @@ dash.calc('cards', {
       received: ['communities', ...P(community, 'received', null)], closed: ['communities', ...P(community, 'closed', 'higher')],
       closure_rate: ['communities', ...P(community, 'closure_rate', 'higher', 'target'), true],
       open: ['communities', ...N(communityNow, 'open')], overdue: ['communities', ...N(communityNow, 'overdue', 'red')], escalated: ['communities', ...N(communityNow, 'escalated', 'red')],
+      security_grievances: ['communities', ...N(communityKpis, 'security_grievances', 'amber')],
+      rap_grievances_open: ['communities', ...N(communityKpis, 'rap_open', 'amber')],
     };
     return Object.entries(CARDS).map(([key, [tab, value, previous, better, rule, pts]]) => {
       const v = value ?? null, p = previous ?? null;
@@ -769,6 +827,35 @@ dash.calc('cards', {
   },
 });
 
+dash.calc('harm_sources', {
+  title: 'Harm: what each register says',
+  description: 'The two registers that record harm to workers, side by side: the weekly HSE reports and the monthly medical reports. They are kept apart on purpose — the headline fatality card shows the higher of the two, and this is what lets the page say which source it came from and whether the other one agrees.',
+  inputs: ['safety', 'health'],
+  fn: (safety, health) => {
+    const cur = (rows) => (rows || []).find((r) => r.window === 'current') || {};
+    const a = cur(safety).fatalities;
+    const b = cur(health).fatalities;
+    const num = (v) => (v === null || v === undefined ? null : +v);
+    // Injuries are counted on two different ladders. The HSE report classifies
+    // them (recordable, medical treatment, first aid); the clinics count every
+    // person they treated. Neither is wrong and neither is a subset of the
+    // other, so they are never added together.
+    const hseInj = [cur(safety).tri, cur(safety).first_aid_cases, cur(safety).medical_treatment_cases]
+      .filter((v) => v !== null && v !== undefined);
+    return [{
+      hse_fatalities: num(a),
+      clinic_fatalities: num(b),
+      fatalities: a == null && b == null ? null : Math.max(a == null ? 0 : +a, b == null ? 0 : +b),
+      // 'yes' only when both registers reported AND they differ. One silent
+      // register is a gap, not a contradiction, and saying otherwise would send
+      // someone looking for a reconciliation that is really a missing report.
+      conflict: a != null && b != null && +a !== +b ? 'yes' : 'no',
+      hse_injuries: hseInj.length ? d3.sum(hseInj, (v) => +v || 0) : null,
+      clinic_injuries: num(cur(health).recorded_injuries),
+    }];
+  },
+});
+
 dash.calc('tab_flags', {
   title: 'Red and amber cards by tab',
   description: 'How many KPI cards are red or amber in each tab, for the filters.',
@@ -779,12 +866,11 @@ dash.calc('tab_flags', {
     // record rather than an absent one -- so the tab is judged on whether its
     // source has any rows at all, not on the figures that fall out of it.
     const rows = {
-      // Safety is fed by the weekly HSE reports, typed in monthly, so it
-      // stands up without the ERP's per-site file.
-      safety: (erpMonths || []).length + (hse || []).length,
-      // Health is fed by the OHS reports, not by the ERP's monthly file, so it
-      // can be connected while Safety is not.
-      health: (ohs || []).length,
+      // HSE is fed by three registers that arrive separately: the weekly HSE
+      // reports, the monthly medical reports, and the ERP's per-site file.
+      // Any one of them makes the tab readable, so the badge is 'empty' only
+      // when all three are absent.
+      hse: (erpMonths || []).length + (hse || []).length + (ohs || []).length,
       environment: (erpMonths || []).length + (readings || []).length + (hse || []).length,
       // Workforce is fed by the monthly HR snapshot, typed in from the
       // contractor's HR system, so it stands up without the ERP.
@@ -797,7 +883,7 @@ dash.calc('tab_flags', {
     const sc = (scope || [])[0] || {};
     const outOfScope = (tab) => (sc.site || sc.org)
       && (tab === 'communities' ? !sc.covers_community : !sc.covers_operational);
-    return ['safety', 'health', 'environment', 'workforce', 'communities'].map((tab) => {
+    return ['hse', 'environment', 'workforce', 'communities'].map((tab) => {
       const hot = (cards || []).filter((c) => c.tab === tab && (c.tone === 'bad' || c.tone === 'watch'));
       return {
         tab,
@@ -1273,9 +1359,9 @@ dash.calc('hr_now', {
       // subcontractor count is not broken down by site, so it can only be
       // taken off the company headcount.
       own_staff: companyActive == null ? null : companyActive - (subcon || 0),
-      female: female || null, female_pct: hrPct(female, companyActive),
+      female: female || null, female_pct: (gender || []).length ? hrPct(female, companyActive) : null,
       male: male || null, gender_unknown: genderUnknown || null,
-      nigerian: nigerian || null, nigerian_pct: hrPct(nigerian, companyActive),
+      nigerian: nigerian || null, nigerian_pct: (nationality || []).length ? hrPct(nigerian, companyActive) : null,
       non_nigerian: nonNigerian || null, non_nigerian_pct: hrPct(nonNigerian, companyActive),
       sites_reported: reported, sites_expected: expected,
       reporting_pct: reported == null || !expected ? null : Math.round((reported / expected) * 1000) / 10,

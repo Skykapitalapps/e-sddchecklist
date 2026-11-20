@@ -102,9 +102,11 @@ export default function GlobalDashboard({ user }) {
     win.SK_DATA.erp_site_month = [];
     win.SK_DATA.erp_workforce = [];
     win.SK_DATA.erp_worker_grievances = [];
-    // Environmental readings live in this app and can be wired next; until
-    // then the sample campaign is cleared for the same reason.
-    win.SK_DATA.dd_env_monitoring = [];
+    // The real environmental readings, replacing the sample campaign. Every
+    // row carries is_baseline, and the baseline rows have no campaign_date, so
+    // Sokoto's own groundwater chemistry cannot be counted as this period's
+    // construction exceedances.
+    win.SK_DATA.dd_env_monitoring = feed.dd_env_monitoring || [];
     // targets_factors is left alone: the 80% closure target and the emission
     // factors are constants from the KPI catalogue, not invented measurements.
     try { win.dash?.setParams({}); } catch { /* the page will still show its own data */ }

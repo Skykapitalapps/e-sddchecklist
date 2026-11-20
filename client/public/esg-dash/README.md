@@ -8,7 +8,7 @@ Open `index.html` in a browser. Everything is local (d3 is included), so no serv
 
 | Path | What it is |
 |---|---|
-| `index.html` | The page: header, filters, the six tabs (Overview, Safety, Health, Environment, Workforce, Communities) |
+| `index.html` | The page: header, filters, the five tabs (Overview, HSE, Environment, Workforce, Communities) |
 | `css/sk.css` | The look, in the E&S DD Tracker palette |
 | `css/runtime.css` | Base design tokens, the select box and loading placeholders |
 | `js/sk-calcs.js` | Every KPI formula, one `dash.calc` per group. Plain functions over rows; filters come from `dash.params()` |
@@ -58,13 +58,21 @@ Each dataset mirrors the platform tables named in the KPI catalogue.
 - Organisation, site and period (YTD, last 12 months, last full quarter, last full month) apply to every tab.
 - Clicking a site in a site chart or in the heatmap filters everything; clicking it again clears the filter.
 - Chart buttons switch the view; clicking a legend item hides or shows a series.
-- Tabs can be linked directly: `index.html#esg-safety`, `#esg-health`, `#esg-environment`, `#esg-workforce`, `#esg-communities`.
+- Tabs can be linked directly: `index.html#esg-hse`, `#esg-environment`, `#esg-workforce`, `#esg-communities`.
 
 ## Rules applied
 
 - **Comparison window:** YTD vs the same months last year, 12 months vs the 12 before, quarter vs the previous quarter, month vs the previous month. The latest month is the last month in `erp_site_month`.
 - **Rates:** LTIFR = LTI × 1,000,000 ÷ manhours, TRIR = TRI × 200,000 ÷ manhours. The safety trajectory is the rolling 12-month rate.
 - **Clinic KPIs:** count approved medical reports only.
+- **Fatalities:** two registers record deaths — the weekly HSE reports and the monthly medical
+  reports — and they do not agree. The card shows the **higher of the two, never the sum**: one
+  death recorded in both places is still one death, and adding them would invent a second.
+  It is null only when neither register carries the column, so an unreported month reads as
+  unknown rather than as a clean record. The card prints what each register said underneath it.
+- **Injuries:** counted on two ladders that are never added together. The HSE report classifies
+  incidents (recordable, medical-treatment, first-aid); the clinics count every person treated.
+  Neither is a subset of the other, which is why 282 treated can sit beside 0 classified.
 - **Grievances:** overdue = open past the deadline; escalated = open at level 3 or above (L3–L5); closure rate = closed ÷ received in the period.
 - **Carbon:** diesel litres × 0.00268 and grid kWh × 0.000431 tCO₂e (from `targets_factors`).
 - **Colours:** red or amber only when the KPI itself calls for it: a fatality, an open risk or overdue item above zero, readings over limits, or a closure rate below the 80% target.

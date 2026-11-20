@@ -342,7 +342,7 @@
 .sk-pillar-val { font-size: clamp(26px, 2.4vw, 34px); font-weight: 800; letter-spacing: -.02em; line-height: 1; color: var(--sk-navy); font-variant-numeric: tabular-nums; }
 .sk-pillar .sk-move { font-size: 12.5px; }
 .sk-ptarget { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 700; color: var(--color-fg-muted); background: var(--sk-thead); border-radius: 999px; padding: 2px 8px; }
-.sk-pillar-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 2px; padding-top: 10px; border-top: 1px dashed var(--sk-line); }
+.sk-pillar-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 2px; padding-top: 10px; border-top: 1px dashed var(--sk-line); }
 .sk-pstat { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .sk-pstat b { font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--color-fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sk-pstat small { font-size: 10.5px; color: var(--color-fg-muted); line-height: 1.25; }
@@ -723,6 +723,9 @@
   }
 
   html, body { background: #fff !important; min-height: 0 !important; }
+  /* The screen canvas is a warm cream; print-color-adjust: exact above would
+     carry it onto the page. A report sent to a lender prints on white. */
+  .sk, .sk-main, .sk-panel { background: #fff !important; }
   body { font-size: 10.5px; }
   #dash-root { min-height: 0 !important; }
 
@@ -798,7 +801,7 @@
   .sk-kpis { grid-template-columns: repeat(7, minmax(0, 1fr)) !important; gap: 6px !important; }
   /* Five pillars, one row: at the page width they otherwise fall 4 + 1 and
      leave a hole on the first page of the report. */
-  .sk-pillars { gap: 7px !important; grid-template-columns: repeat(5, minmax(0, 1fr)) !important; }
+  .sk-pillars { gap: 7px !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
 
   /* Density. Every one of these is a screen measurement, not a print one. */
   .sk-kpi { padding: 6px 8px 6px !important; gap: 2px !important; }
@@ -840,6 +843,15 @@
      unreadable — so the charts keep two columns and the three composition
      bars, which read fine narrow, take three. */
   #esg-workforce .sk-grid:not(.sk-cols-2) { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+
+  /* HSE absorbed the Safety and Health tabs, so this one section carries five
+     KPI bands and twelve charts. Two charts a row ran to three full pages;
+     three a row holds each one at 341px, wide enough for the month labels and
+     the site names. Four a row would fit the section into two pages, but at
+     254px each -- the exact width the Workforce rule above records as too
+     narrow to read a site name at -- so this is the one section that runs to a
+     third page, and it runs to it legibly. */
+  #esg-hse .sk-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
   #esg-workforce .sk-alert { padding: 4px 8px !important; }
   #esg-workforce .sk-alert .sk-note { font-size: 8px !important; line-height: 1.35 !important; }
   #esg-workforce .sk-alert-text { font-size: 10px !important; }
@@ -875,9 +887,6 @@
      pages later. */
   .sk-toc-flag { margin-left: auto; font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--color-fg-muted); border: 1px solid var(--sk-line); border-radius: 999px; padding: 1px 7px; }
 
-  .sk-cover-notes { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--sk-line); }
-  .sk-cover-note { margin: 0 0 6px; max-width: 185mm; font-size: 10.5px; line-height: 1.55; color: var(--color-fg-muted); }
-  .sk-cover-warn { margin: 10px 0 0; max-width: 185mm; font-size: 10.5px; line-height: 1.55; padding: 8px 11px; border-left: 3px solid var(--sk-amber); background: color-mix(in srgb, var(--sk-amber) 9%, transparent); color: var(--color-fg); }
 
   /* ---- the running header on every section page ------------------------ */
   /* A PDF gets split up and forwarded a page at a time, so each page has to

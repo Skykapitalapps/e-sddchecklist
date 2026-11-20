@@ -63,6 +63,37 @@ const REGISTER_COLS = 'id, name, type, revision, archived, status, project_id, s
 const CHECKLIST_COLS = 'id, register_id, status, deadline, ifc_ps, reference, topic,'
   + ' evidence_sent_date, lender_comment_ref, project_id, sub_section_id';
 
+// The environmental monitoring chain: the parameter template with its limits,
+// the samples taken against it, and the readings themselves.
+const ENV_PARAM_COLS = 'id, domain, name, unit, limit_value, sort_order';
+const ENV_SAMPLE_COLS = 'id, domain, period, project_id, sub_section_id, station,'
+  + ' latitude, longitude, created_at';
+const ENV_VALUE_COLS = 'id, sample_id, parameter_id, value, value_text';
+
+// The one period label that is pre-existing chemistry rather than anything the
+// project did.
+const BASELINE_PERIOD = 'ESIA Baseline';
+// Parameters whose limit is a floor rather than a ceiling.
+const FLOOR_PARAMS = new Set(['DO', 'DISSOLVED OXYGEN']);
+
+// PostgREST caps a select at 1000 rows and says nothing about having done it.
+// env_values is already at 950, so a plain select is one import away from
+// silently dropping readings -- and a dropped reading is a missed exceedance,
+// the one direction this figure must never be wrong in. Ordered by id so the
+// pages cannot overlap or skip.
+const PAGE = 1000;
+async function selectAll(db, table, cols) {
+  const out = [];
+  for (let from = 0; from < 200000; from += PAGE) {
+    const { data, error } = await db.from(table).select(cols)
+      .order('id', { ascending: true }).range(from, from + PAGE - 1);
+    if (error) return { data: null, error };
+    out.push(...(data || []));
+    if ((data || []).length < PAGE) break;
+  }
+  return { data: out, error: null };
+}
+
 // The document types, normalised to the short label the dashboard shows.
 const REGISTER_KIND = {
   'esap': 'ESAP',
@@ -76,7 +107,8 @@ const kindOf = t => REGISTER_KIND[String(t || '').toLowerCase().trim()] || 'Othe
 
 // Pure, so it can be run against the real rows from a script without a server
 // or a login. Returns exactly what the dashboard reads.
-function buildFeed(grievances, projects, asOf, registers = [], items = [], checklistFeed = false) {
+function buildFeed(grievances, projects, asOf, registers = [], items = [], checklistFeed = false, env = {}) {
+    const { parameters: envParameters = [], samples: envSamples = [], values: envValues = [] } = env;
     const projectById = new Map(projects.map(p => [p.id, p]));
     const subById = new Map();
     projects.forEach(p => (p.grv_sub_sections || []).forEach(s => subById.set(s.id, { ...s, project: p })));
@@ -215,6 +247,55 @@ function buildFeed(grievances, projects, asOf, registers = [], items = [], check
       byPs.set(ps, (byPs.get(ps) || 0) + 1);
     });
 
+    // ── Environmental monitoring ────────────────────────────────────────
+    // One row per reading that can actually be scored: it has a value, and its
+    // parameter carries a limit. A reading with no limit is neither inside nor
+    // outside one, and counting it would dilute the exceedance rate.
+    //
+    // env_samples has no sampling date. It has `period`, a text label, and
+    // `created_at`, which is when the spreadsheet was imported -- not when
+    // anyone went to a station. created_at is never passed off as a sampling
+    // date, so the period label is the campaign identity and `campaign_date`
+    // is set only when that label already is a date.
+    const paramById = new Map(envParameters.map(p => [p.id, p]));
+    const sampleById = new Map(envSamples.map(s => [s.id, s]));
+    const envRows = envValues.map(v => {
+      const sample = sampleById.get(v.sample_id);
+      const param = paramById.get(v.parameter_id);
+      if (!sample || !param) return null;
+      if (v.value === null || v.value === undefined) return null;
+      if (param.limit_value === null || param.limit_value === undefined) return null;
+      // Same org/site derivation as the grievances above, so one site filter
+      // covers both registers.
+      const project = projectById.get(sample.project_id);
+      const sub = subById.get(sample.sub_section_id);
+      const org = project?.name || sub?.project?.name || UNASSIGNED;
+      const isBaseline = sample.period === BASELINE_PERIOD;
+      return {
+        org,
+        site: sub?.name || org,
+        campaign: sample.period || null,
+        // Baseline readings are the environment as it was found -- Sokoto's
+        // own groundwater chemistry -- not construction performance. Carried
+        // through so the data is there, but with no campaign_date, which is
+        // what keeps them out of the period window the exceedance KPI counts.
+        is_baseline: isBaseline,
+        campaign_date: isBaseline ? null : asDate(sample.period),
+        domain: sample.domain || null,
+        station: sample.station || null,
+        parameter: param.name,
+        unit: param.unit || null,
+        value: Number(v.value),
+        // env_parameters stores one limit_value per parameter with no sense
+        // column, so which side fails has to be known here. Every parameter is
+        // a ceiling except dissolved oxygen, which is a floor: water below
+        // 5 mg/L is the failure. Scored as a ceiling it would mark healthy
+        // water as an exceedance and starved water as compliant.
+        limit_max: FLOOR_PARAMS.has(param.name.trim().toUpperCase()) ? null : Number(param.limit_value),
+        limit_min: FLOOR_PARAMS.has(param.name.trim().toUpperCase()) ? Number(param.limit_value) : null,
+      };
+    }).filter(Boolean);
+
     return {
       // "Now" on the dashboard -- open, overdue and escalated -- is counted
       // against this date.
@@ -273,6 +354,7 @@ function buildFeed(grievances, projects, asOf, registers = [], items = [], check
       ...HSE.buildHseDatasets(),
       hse_problems: HSE.checkHseMonths(),
       generated_at: new Date().toISOString(),
+      dd_env_monitoring: envRows,
       dd_grievances: rows,
       dd_sites: sites.sort((a, b) => a.org.localeCompare(b.org) || a.site.localeCompare(b.site)),
       dropped_without_date: grievances.length - rows.length,
@@ -284,7 +366,7 @@ function buildFeed(grievances, projects, asOf, registers = [], items = [], check
 
 router.get('/', async (req, res) => {
   try {
-    const [gRes, pRes, rRes, iRes] = await Promise.all([
+    const [gRes, pRes, rRes, iRes, epRes, esRes, evRes] = await Promise.all([
       req.db.from('grievances').select(GRIEVANCE_COLS),
       req.db.from('grv_projects').select('id, name, grv_sub_sections(id, name)'),
       // The obligations register. It fails soft: if the check-list migration
@@ -292,6 +374,11 @@ router.get('/', async (req, res) => {
       // reporting zero obligations, which would read as "nothing outstanding".
       req.db.from('esg_registers').select(REGISTER_COLS),
       req.db.from('esg_checklist_items').select(CHECKLIST_COLS),
+      // Environmental monitoring, failing soft the same way: without these
+      // tables the rest of the dashboard still renders.
+      selectAll(req.db, 'env_parameters', ENV_PARAM_COLS),
+      selectAll(req.db, 'env_samples', ENV_SAMPLE_COLS),
+      selectAll(req.db, 'env_values', ENV_VALUE_COLS),
     ]);
     if (gRes.error) throw gRes.error;
     if (pRes.error) throw pRes.error;
@@ -299,10 +386,15 @@ router.get('/', async (req, res) => {
     const checklistFeed = !rRes.error && !iRes.error;
     if (!checklistFeed) console.warn('esg-dashboard: obligations feed unavailable:', rRes.error?.message || iRes.error?.message);
 
+    const envFeed = !epRes.error && !esRes.error && !evRes.error;
+    if (!envFeed) console.warn('esg-dashboard: environmental monitoring feed unavailable:',
+      epRes.error?.message || esRes.error?.message || evRes.error?.message);
+
     const today = new Date().toISOString().slice(0, 10);
     res.json(buildFeed(
       gRes.data || [], pRes.data || [], today,
       rRes.data || [], iRes.data || [], checklistFeed,
+      { parameters: epRes.data || [], samples: esRes.data || [], values: evRes.data || [] },
     ));
   } catch (err) {
     console.error('esg-dashboard data:', err.message);

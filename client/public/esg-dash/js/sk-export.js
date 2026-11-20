@@ -23,7 +23,7 @@
 (function () {
   const SK = window.SK;
   const root = () => document.getElementById('dash-root');
-  const PANEL_ORDER = ['esg-overview', 'esg-safety', 'esg-health', 'esg-environment', 'esg-workforce', 'esg-communities'];
+  const PANEL_ORDER = ['esg-overview', 'esg-hse', 'esg-environment', 'esg-workforce', 'esg-communities'];
   const CLIENT = 'Hitech Construction';
   const LOGO = 'hitech-logo.png';
 
@@ -79,7 +79,6 @@
       period: [seg ? seg.textContent.trim() : null, cur.label].filter(Boolean).join(' · ') || '—',
       comparedWith: (windows.find((w) => w.window === 'previous') || {}).label || null,
       asOf: (dataOf('scope')[0] || {}).as_of || null,
-      filtered: site !== 'All sites' || org !== 'All organisations',
     };
   };
 
@@ -149,45 +148,6 @@
     cols.append(toc);
     cover.append(cols);
 
-    const notes = el('div', 'sk-cover-notes');
-
-    const scoped = sections.filter((s) => s.outOfScope).map((s) => s.title);
-    if (scoped.length) {
-      const phrase = scoped.length === 1 ? scoped[0]
-        : scoped.slice(0, -1).join(', ') + ' and ' + scoped[scoped.length - 1];
-      notes.append(el('p', 'sk-cover-note',
-        phrase + (scoped.length === 1 ? ' is' : ' are') + ' blank because ' + ctx.site
-        + ' is not a unit those figures are reported against. Safety, health, environment and workforce are '
-        + 'reported against the contractor\u2019s own sites; grievances are recorded against the highway sections '
-        + 'of the financed projects. The two registers do not share a unit.'));
-    }
-
-    const empties = sections.filter((s) => s.empty && !s.outOfScope).map((s) => s.title);
-    if (empties.length) {
-      // "Safety, Environment carry no figures" reads as a glitch; a reader who
-      // trips over the sentence stops trusting the figures around it.
-      const phrase = empties.length === 1 ? empties[0]
-        : empties.slice(0, -1).join(', ') + ' and ' + empties[empties.length - 1];
-      notes.append(el('p', 'sk-cover-note',
-        phrase + (empties.length === 1 ? ' carries' : ' carry')
-        + ' no figures in this export because the source system is not connected to this app. '
-        + 'An empty section here means nothing was measured, not that nothing happened.'));
-    }
-
-    const prov = dataOf('provenance')[0] || {};
-    const lines = [];
-    if (prov.grievances > 0) lines.push(SK.format(prov.grievances, 'int') + ' grievances read live from the E&S Due Diligence Tracker');
-    if (prov.yards > 0) lines.push(SK.format(prov.yards, 'int') + ' sites on the register');
-    lines.push('health and workforce figures transcribed monthly from the contractor’s own reports');
-    notes.append(el('p', 'sk-cover-note', 'Sources: ' + lines.join('; ') + '.'));
-
-    if (ctx.filtered) {
-      notes.append(el('p', 'sk-cover-warn',
-        'Filtered export. Every figure in this document is for ' + ctx.site
-        + (ctx.org !== 'All organisations' ? ' (' + ctx.org + ')' : '')
-        + ' only, except the cards marked company-wide, which the source reports do not break down by site.'));
-    }
-    cover.append(notes);
     return cover;
   };
 
@@ -209,10 +169,17 @@
 
   let busy = false;
 
-  const exportPdf = async () => {
-    if (busy) return;
+  // Lays the document out for print: opens every panel, redraws, injects the
+  // cover and the section heads, then waits for layout and fonts. Returns the
+  // function that undoes all of it, so a caller that prints the page itself
+  // can put the dashboard back.
+  const prepare = async () => {
+    // Whoever set the flag clears it. prepare() is also reachable from
+    // outside as SK.printPrepare, and a second caller landing mid-export
+    // used to snapshot the already-open panels and then "restore" them open.
+    if (busy) return null;
+    const owned = true;
     busy = true;
-
     const r = root();
     const btn = document.getElementById('sk-export');
     const btnLabel = btn ? btn.getAttribute('aria-label') : null;
@@ -231,7 +198,7 @@
       if (btn) { btn.disabled = false; if (btnLabel) btn.setAttribute('aria-label', btnLabel); }
       // Back to the one open tab, drawn at the screen's width again.
       try { dash.setParams({}); } catch (e) { /* the page keeps what it has */ }
-      busy = false;
+      if (owned) busy = false;
     };
 
     try {
@@ -278,7 +245,23 @@
       try {
         await Promise.race([document.fonts.ready, new Promise((res) => setTimeout(res, 1500))]);
       } catch (e) { /* older browsers have no font loading API */ }
+    } catch (e) {
+      // Half-prepared is worse than not prepared: put the page back, then let
+      // the caller see what went wrong.
+      restore();
+      throw e;
+    }
 
+    return restore;
+  };
+
+  const exportPdf = async () => {
+    let restore = null;
+
+    try {
+      restore = await prepare();
+      // Another export is already laying the document out.
+      if (!restore) return;
       window.addEventListener('afterprint', restore);
       window.print();
       // Chrome returns from print() only once the dialog closes and does fire
@@ -286,7 +269,8 @@
       setTimeout(restore, 120000);
     } catch (e) {
       console.error('PDF export failed:', e);
-      restore();
+      // prepare() has already restored when it is the thing that threw.
+      if (restore) restore(); else busy = false;
     }
   };
 
@@ -303,4 +287,5 @@
   });
 
   SK.exportPdf = exportPdf;
+  SK.printPrepare = prepare;
 })();
