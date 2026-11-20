@@ -316,13 +316,28 @@
     // dashboard.
     const erpCodes = new Set(SK.rows('erp_sites').rows.map((r) => r.site));
     sel.replaceChildren(new Option('All sites', ''));
-    d3.groups(sites, (s) => s.org).forEach(([orgName, rs]) => {
-      const group = document.createElement('optgroup');
-      const kind = erpCodes.has(rs[0].site) ? 'sites' : 'highway sections';
-      group.label = (rs[0].org_name || orgName) + ' \u2014 ' + kind;
-      rs.forEach((s) => group.append(new Option(s.site_name, s.site)));
-      sel.append(group);
-    });
+    // Yards the place map has located group under their highway; the rest keep
+    // their own group rather than being filed under a road they may not serve.
+    const groupOf = (s) => {
+      if (!erpCodes.has(s.site)) return (s.org_name || s.org) + ' \u2014 highway sections';
+      if (s.project_name) return s.project_name + ' \u2014 yards';
+      return (s.org_name || s.org) + ' \u2014 yards not on the place map';
+    };
+    const order = (label) => (label.indexOf('highway sections') >= 0 ? 2
+      : label.indexOf('not on the place map') >= 0 ? 1 : 0);
+    d3.groups(sites, groupOf)
+      .sort((a, b) => order(a[0]) - order(b[0]) || d3.ascending(a[0], b[0]))
+      .forEach(([label, rs]) => {
+        const group = document.createElement('optgroup');
+        group.label = label;
+        rs.slice()
+          .sort((a, b) => d3.ascending(a.section || '', b.section || '')
+            || d3.ascending(a.site_name, b.site_name))
+          .forEach((s) => group.append(new Option(
+            s.section ? s.section + ' \u00b7 ' + s.site_name : s.site_name, s.site,
+          )));
+        sel.append(group);
+      });
     const cur = dash.params().site || '';
     sel.value = sites.some((s) => s.site === cur) ? cur : '';
     sel.disabled = status !== 'ok';

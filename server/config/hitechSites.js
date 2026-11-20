@@ -110,13 +110,80 @@ const codeOf = name => name
   .join('-')
   .slice(0, 40);
 
-const SITES = NAMES.map(name => ({
-  org: ORG,
-  org_name: ORG,
-  site: codeOf(name),
-  site_name: name,
-  site_type: siteType(name),
-}));
+// ---------------------------------------------------------------------------
+// Where each yard sits, from LCCH_SBSH_Yards.pdf (the ERP place map,
+// 20 Nov 2026). The map lists 23 yards across two highways; 21 match a code
+// below.
+//
+// Two of the map's entries are deliberately NOT placed:
+//   "Eleko Section 1C" reads as a section rather than a yard, and the only
+//     nearby candidate is ELEKO-YARD, which carries the period's one fatality.
+//   "Affah Atai" (5A - Akwa Ibom) is close to AFAHA-AKET-YARD but spelled
+//     differently, with no second source to settle it.
+// Attributing a death, or a yard's whole safety record, to a highway section
+// on a 75%-confident name match is not a trade this register makes.
+//
+// The remaining 44 yards have no project because nothing in this app knows it:
+// map_features holds road alignments, not yards. The ERP's own register does
+// (public.sites: state, segment) -- read it from there rather than inferring a
+// highway from a town name. Ogun State sits on BOTH corridors, which is where
+// guessing would go wrong first.
+// ---------------------------------------------------------------------------
+const PLACE_MAP = {
+  'BRIDGES-STRUCTURES-1': ['LCCH', '1A - Victoria Island'],
+  'MARUWA-YARD': ['LCCH', '1A - Victoria Island'],
+  // The map says "Eko Akete Crane Yard"; the register's only crane yard in
+  // that locality is the tower crane yard.
+  'EKO-AKETE-TOWER-CRANE-YARD': ['LCCH', '1B - Eko Akete'],
+  'EKO-AKETE-SEASIDE-YARD': ['LCCH', '1B - Eko Akete'],
+  'ELEKO-REFINERY-YARD': ['LCCH', '1C - Eleko'],
+  'BRIDGES-STRUCTURES-2': ['LCCH', '2 - Bridges & Structures'],
+  'BRIDGES-STRUCTURES-3': ['LCCH', '2 - Bridges & Structures'],
+  'BRIDGES-STRUCTURES-2-ELEKO': ['LCCH', '2 - Bridges & Structures'],
+  'SIRIWON-YARD': ['LCCH', '2B - Siriwon'],
+  'IKOT-ASUA-YARD': ['LCCH', '3A - Uyo'],
+  'IKOT-INYANG-ESUK-YARD': ['LCCH', '3A - Uyo'],
+  'AWI-YARD': ['LCCH', '3B - Calabar'],
+  'OKRIKANG-YARD': ['LCCH', '3B - Calabar'],
+  'ODE-OMI-YARD': ['LCCH', '4A - Ogun'],
+  'IGBOKODA-YARD': ['LCCH', '4B - Ondo'],
+  'KATAMI-YARD': ['SBSH', '1A - Sokoto'],
+  'LAGGA-YARD': ['SBSH', '2 - Kebbi'],
+  'AGBARA-YARD': ['SBSH', '3A - Agbara'],
+  'ASPHALT-PLANT-AGBARA': ['SBSH', '3A - Agbara'],
+  'ATAN-YARD': ['SBSH', '3A - Agbara'],
+  'AYETORO-YARD': ['SBSH', '3B - Ayetoro'],
+};
+
+// The full names the two highways are reported under.
+const PROJECTS = {
+  LCCH: 'Lagos-Calabar Coastal Road',
+  SBSH: 'Sokoto-Badagry Super Highway',
+};
+
+// On the map, not yet matched to a yard code.
+const UNPLACED_ON_MAP = ['Eleko Section 1C', 'Affah Atai'];
+
+const SITES = NAMES.map(name => {
+  const site = codeOf(name);
+  const placed = PLACE_MAP[site] || null;
+  return {
+    org: ORG,
+    org_name: ORG,
+    site,
+    site_name: name,
+    site_type: siteType(name),
+    // null, not a guess: a yard with no project is shown as unplaced rather
+    // than quietly filed under whichever highway its town is nearest.
+    project: placed ? placed[0] : null,
+    project_name: placed ? PROJECTS[placed[0]] : null,
+    section: placed ? placed[1] : null,
+  };
+});
+
+// A code in the place map that is not a real yard would silently place nothing.
+const stray = Object.keys(PLACE_MAP).filter(c => !SITES.some(s => s.site === c));
+if (stray.length) throw new Error(`Place map refers to unknown sites: ${stray.join(', ')}`);
 
 const dupes = SITES.map(s => s.site).filter((c, i, a) => a.indexOf(c) !== i);
 if (dupes.length) throw new Error(`Duplicate site codes: ${dupes.join(', ')}`);
@@ -127,4 +194,4 @@ if (dupes.length) throw new Error(`Duplicate site codes: ${dupes.join(', ')}`);
 const COMPLETE = true;
 const ESTIMATED_TOTAL = 65;
 
-module.exports = { ORG, NAMES, SITES, codeOf, siteType, COMPLETE, ESTIMATED_TOTAL };
+module.exports = { PLACE_MAP, PROJECTS, UNPLACED_ON_MAP, ORG, NAMES, SITES, codeOf, siteType, COMPLETE, ESTIMATED_TOTAL };
