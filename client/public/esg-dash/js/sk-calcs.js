@@ -1160,14 +1160,87 @@ dash.calc('obligations', {
     // the sum of the registers that survive the filter.
     const rs = (registers || []).filter((r) => orgOk(r) && siteOk(r));
     const withPct = rs.filter((r) => r.pct !== null);
+
+    // WHAT THESE FIGURES ARE ACTUALLY COUNTED OVER.
+    //
+    // A register is filed against a project or a grievance sub-section, never
+    // against a yard. When a yard is selected, siteKeys() widens it to the
+    // section it sits on, so a register keyed on that section passes the
+    // filter -- and its items belong to every yard on the section, not to the
+    // one that was clicked.
+    //
+    // Measured on the live register: selecting LAGGA-YARD alone returns
+    // items 190, overdue 17 across 2 registers, which are exactly Kebbi
+    // Section 2's totals, while all 64 other yards return 0. Read as a yard
+    // figure that makes Lagga look like the only yard carrying obligations.
+    // `scoped: true` previously said "correctly scoped" precisely when it was
+    // not, so the one case that needed a caveat was the one that denied it.
+    const keys = [...new Set(rs.map((r) => r.site))];
+    const widened = !!site && rs.length > 0 && keys.indexOf(site) < 0;
+
+    // No register survives the filter. Summing an empty list gives 0, and
+    // "0 items, 0 overdue" is the most reassuring thing this card can say --
+    // while the truth is that nothing is filed at this level at all. Every
+    // count goes null so it renders as an em dash, which is the same
+    // discipline the rest of the dashboard keeps.
+    // Company figures that CANNOT be narrowed, because dd_registers carries
+    // per-register counts and nothing item-level: the evidence gap, the unfiled
+    // items and the register totals are all computed across every live item on
+    // the server. Spreading `base` carried them through unchanged, so a yard
+    // filter inherited the company's missing paper trail as if it were its own.
+    // Null under any filter, so they read as "not answerable here".
+    const UNSCOPABLE = {
+      evidence_gap: null,
+      evidence_oldest_ref: null,
+      evidence_oldest_topic: null,
+      evidence_smr_excluded: null,
+      unfiled_items: null,
+      unfiled_overdue: null,
+      registers_total: null,
+    };
+
+    if (!rs.length) {
+      return [{
+        ...base,
+        ...UNSCOPABLE,
+        registers_live: 0,
+        esap_registers: 0,
+        items: null,
+        overdue: null,
+        due_30d: null,
+        pct_complete: null,
+        scoped: true,
+        scope_basis: 'none',
+        scope_keys: [],
+        scope_note: 'No lender register is filed against this selection. Registers are filed against a '
+          + 'road or a section, so this is not a clean record — there is nothing recorded here to be clean.',
+      }];
+    }
+
     return [{
       ...base,
+      ...UNSCOPABLE,
       registers_live: rs.length,
+      // This one CAN be narrowed: dd_registers rows carry their own kind.
+      esap_registers: rs.filter((r) => r.kind === 'ESAP').length,
       items: d3.sum(rs, (r) => +r.items || 0),
       overdue: d3.sum(rs, (r) => +r.overdue || 0),
       due_30d: d3.sum(rs, (r) => +r.due_30d || 0),
       pct_complete: withPct.length ? Math.round(d3.mean(withPct, (r) => r.pct)) : null,
       scoped: true,
+      // 'site' when the registers really are filed against the selection,
+      // 'section' when the selection only reaches them through its section,
+      // 'org' when a road or the contractor is selected with no site,
+      // 'none' when nothing is filed against the selection at all.
+      scope_basis: widened ? 'section' : (site ? 'site' : 'org'),
+      // Whose figures these are, by the register's own key.
+      scope_keys: keys,
+      // Ready to print beside the figures. Null when no caveat is needed, so a
+      // renderer can show it unconditionally and stay quiet when it is honest.
+      scope_note: widened
+        ? ('Filed against ' + keys.join(' and ') + ', not against this yard — these are the whole '
+          + (keys.length === 1 ? 'section’s' : 'sections’') + ' obligations.')
+        : null,
     }];
   },
 });
