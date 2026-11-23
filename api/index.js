@@ -80,8 +80,18 @@ app.use('/api/esg-dashboard', require('../server/routes/esg-dashboard'));
 app.use('/api/map',          require('../server/routes/map'));
 app.use('/api/chat',         require('../server/routes/chat'));
 
-// Serve React build
-const buildDir = path.join(__dirname, '../client/build');
+// Serve React build.
+//
+// client/.env.production sets BUILD_PATH=../public, so `npm run build` writes
+// to <repo>/public -- which is also what Vercel serves. This pointed at
+// client/build, a directory CRA has not written to since BUILD_PATH was set, so
+// running the API locally served whatever stale bundle was left there (two weeks
+// out of date at the time this was found, with none of the current tabs).
+//
+// Invisible in production: on Vercel the static files are served by the CDN from
+// public/ and express.static never sees a request for them, so only local runs
+// were affected.
+const buildDir = path.join(__dirname, '../public');
 app.use(express.static(buildDir));
 app.get('*', (req, res) => {
   res.sendFile(path.join(buildDir, 'index.html'));

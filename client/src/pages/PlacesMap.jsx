@@ -1,0 +1,635 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import api from '../api';
+import { C, TONE } from '../components/ui';
+
+// MapLibre comes from the CDN tag in public/index.html as window.maplibregl.
+// It is deliberately not bundled: CRA's minifier mangles MapLibre's web worker,
+// which silently stops GeoJSON tiling, and the first thing to disappear is the
+// vector layers -- the roads. See the same note in MapPage.jsx.
+const maplibregl = typeof window !== 'undefined' ? window.maplibregl : null;
+
+// Free basemap, no API key: ESRI imagery with a transparent place-name overlay.
+const MAP_STYLE = {
+  version: 8,
+  glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
+  sources: {
+    satellite: {
+      type: 'raster',
+      tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+      tileSize: 256,
+      attribution: 'Tiles © Esri — World Imagery',
+    },
+    places: {
+      type: 'raster',
+      tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}'],
+      tileSize: 256,
+      attribution: 'Labels © Esri',
+    },
+  },
+  layers: [
+    { id: 'satellite', type: 'raster', source: 'satellite' },
+    { id: 'places', type: 'raster', source: 'places', paint: { 'raster-opacity': 0.85 } },
+  ],
+};
+
+// Nigeria, so the first paint is the country rather than the middle of the
+// Atlantic while the geometry loads.
+const NIGERIA = [[2.6, 4.2], [14.7, 13.9]];
+
+const ROAD_COLOR = { LCCH: '#38bdf8', SBSH: '#fbbf24' };
+
+// How each tier is drawn, and what the legend says about it. The visual
+// language carries the provenance: a surveyed position is a crisp pin, a
+// geocoded one is a soft dot inside a disc that says "somewhere in here".
+const TIERS = {
+  surveyed: { label: 'Surveyed', color: '#10b981', note: 'measured position for the yard itself' },
+  geocoded: { label: 'Town located', color: '#38bdf8', note: 'the settlement the yard is named after, not the gate' },
+  corridor: { label: 'Section only', color: '#fbbf24', note: 'no position; we know which section it reports to' },
+  unplaced: { label: 'No location', color: '#94a3b8', note: 'nothing in any system this app can read' },
+};
+
+const ORG_CONTRACTOR = 'Hitech Construction';
+
+const fmt = (v) => (v == null ? '—' : (typeof v === 'number' ? v.toLocaleString('en-GB') : String(v)));
+
+/** A figure with its label. An em dash whenever the value is unknown -- never a
+ *  zero standing in for "not reported". */
+function Fig({ label, value, tone = 'navy', suffix }) {
+  const t = TONE[tone] || TONE.navy;
+  const unknown = value == null;
+  return (
+    <div className="px-3 py-2 rounded-lg border" style={{ background: unknown ? C.sand : t.bg, borderColor: unknown ? C.line : t.border }}>
+      <div className="text-[10px] font-bold uppercase tracking-wide" style={{ color: C.muted }}>{label}</div>
+      <div className="text-[19px] font-bold leading-tight" style={{ color: unknown ? C.faint : t.value }}>
+        {fmt(value)}{!unknown && suffix ? <span className="text-[12px] font-semibold"> {suffix}</span> : null}
+      </div>
+    </div>
+  );
+}
+
+function Block({ title, children, aside }) {
+  return (
+    <div className="mt-4">
+      <div className="flex items-baseline justify-between gap-2 mb-2">
+        <h4 className="text-[12px] font-bold uppercase tracking-wide" style={{ color: C.navy }}>{title}</h4>
+        {aside ? <span className="text-[11px] font-medium text-right" style={{ color: C.muted }}>{aside}</span> : null}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+export default function PlacesMap({ filterOrg, filterSite, snapshot, onSelect, onClear }) {
+  const holder = useRef(null);
+  const map = useRef(null);
+  const fitted = useRef(false);
+  const [ready, setReady] = useState(false);
+  const [data, setData] = useState(null);
+  const [state, setState] = useState('loading');
+  const [showStations, setShowStations] = useState(false);
+  // An alignment the user clicked that cannot be resolved to a single filter --
+  // because it covers several register sections, or none at all. Local, because
+  // there is no filter to put it in: the dashboard's scope is org + site, and
+  // guessing one of three sections to make the click "work" is the kind of
+  // quiet choice this screen exists to avoid.
+  const [pickedAlign, setPickedAlign] = useState(null);
+
+  useEffect(() => {
+    let alive = true;
+    api.get('/esg-dashboard/places')
+      .then(r => { if (alive) { setData(r.data); setState('ok'); } })
+      .catch(() => { if (alive) setState('error'); });
+    return () => { alive = false; };
+  }, []);
+
+  const snap = useMemo(() => {
+    if (!snapshot) return null;
+    try { return JSON.parse(snapshot); } catch { return null; }
+  }, [snapshot]);
+
+  // The selected yard, if the current filter names one.
+  const selected = useMemo(() => {
+    if (!data || !filterSite) return null;
+    return data.places.find(p => p.site === filterSite) || null;
+  }, [data, filterSite]);
+
+  // The highlighted alignment: the one the filter's section belongs to, or the
+  // one clicked directly when it could not be resolved to a filter.
+  const selectedAlignment = useMemo(() => {
+    if (!data) return null;
+    if (filterSite) {
+      const byFilter = data.alignments.features.find(a => (a.properties.sections || [])
+        .some(s => s.site === filterSite && s.org === filterOrg));
+      if (byFilter) return byFilter;
+      // A yard is selected, not a section: light up the alignment it reports to.
+      const yard = data.places.find(p => p.site === filterSite);
+      if (yard && yard.alignment_id != null) {
+        return data.alignments.features.find(a => a.properties.id === yard.alignment_id) || null;
+      }
+      return null;
+    }
+    if (pickedAlign != null) {
+      return data.alignments.features.find(a => a.properties.id === pickedAlign) || null;
+    }
+    return null;
+  }, [data, filterSite, filterOrg, pickedAlign]);
+
+  // --- the map ------------------------------------------------------------
+  useEffect(() => {
+    if (!maplibregl || !holder.current || map.current) return;
+    const m = new maplibregl.Map({
+      container: holder.current,
+      style: MAP_STYLE,
+      bounds: NIGERIA,
+      fitBoundsOptions: { padding: 24 },
+      attributionControl: { compact: true },
+    });
+    m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+    m.on('load', () => {
+      m.addSource('alignments', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+      // A wide transparent casing first, so a 2px line is still clickable.
+      m.addLayer({
+        id: 'align-hit', type: 'line', source: 'alignments',
+        paint: { 'line-width': 16, 'line-opacity': 0, 'line-color': '#000' },
+      });
+      m.addLayer({
+        id: 'align-line', type: 'line', source: 'alignments',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': ['case', ['==', ['get', 'road'], 'SBSH'], ROAD_COLOR.SBSH, ROAD_COLOR.LCCH],
+          'line-width': ['case', ['boolean', ['get', 'selected'], false], 6, 3],
+          'line-opacity': ['case', ['boolean', ['get', 'selected'], false], 1, 0.75],
+        },
+      });
+
+      m.addSource('stations', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+      m.addLayer({
+        id: 'station-dot', type: 'circle', source: 'stations',
+        layout: { visibility: 'none' },
+        paint: { 'circle-radius': 3, 'circle-color': '#a78bfa', 'circle-stroke-width': 1, 'circle-stroke-color': '#1e1b4b' },
+      });
+
+      m.addSource('yards', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+      // The halo under a geocoded dot: it says the yard is somewhere in this
+      // locality, which is the whole truth about a town-centre coordinate.
+      m.addLayer({
+        id: 'yard-halo', type: 'circle', source: 'yards',
+        filter: ['==', ['get', 'tier'], 'geocoded'],
+        paint: {
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, 7, 10, 22, 14, 60],
+          'circle-color': TIERS.geocoded.color,
+          'circle-opacity': 0.16,
+          'circle-stroke-width': 1,
+          'circle-stroke-color': TIERS.geocoded.color,
+          'circle-stroke-opacity': 0.45,
+        },
+      });
+      m.addLayer({
+        id: 'yard-dot', type: 'circle', source: 'yards',
+        paint: {
+          'circle-radius': ['case', ['boolean', ['get', 'selected'], false], 9,
+            ['==', ['get', 'tier'], 'surveyed'], 7, 5],
+          'circle-color': ['case', ['==', ['get', 'tier'], 'surveyed'], TIERS.surveyed.color, TIERS.geocoded.color],
+          'circle-stroke-width': ['case', ['boolean', ['get', 'selected'], false], 3, 2],
+          'circle-stroke-color': ['case', ['boolean', ['get', 'selected'], false], '#fff', '#0f172a'],
+        },
+      });
+      m.addLayer({
+        id: 'yard-label', type: 'symbol', source: 'yards',
+        minzoom: 7,
+        layout: {
+          'text-field': ['get', 'name'],
+          'text-size': 11,
+          'text-offset': [0, 1.3],
+          'text-anchor': 'top',
+          'text-allow-overlap': false,
+        },
+        paint: { 'text-color': '#fff', 'text-halo-color': '#0f172a', 'text-halo-width': 1.6 },
+      });
+
+      ['yard-dot', 'yard-halo', 'align-hit'].forEach(id => {
+        m.on('mouseenter', id, () => { m.getCanvas().style.cursor = 'pointer'; });
+        m.on('mouseleave', id, () => { m.getCanvas().style.cursor = ''; });
+      });
+      setReady(true);
+    });
+    map.current = m;
+    return () => { try { m.remove(); } catch { /* already gone */ } map.current = null; };
+  }, []);
+
+  // Click handlers are re-bound when onSelect changes, so they never close over
+  // a stale callback.
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !ready) return;
+    const onYard = (e) => {
+      const f = e.features && e.features[0];
+      if (!f) return;
+      setPickedAlign(null);
+      onSelect(ORG_CONTRACTOR, f.properties.site);
+    };
+    const onAlign = (e) => {
+      const f = e.features && e.features[0];
+      if (!f) return;
+      let secs = f.properties.sections;
+      if (typeof secs === 'string') { try { secs = JSON.parse(secs); } catch { secs = []; } }
+      setPickedAlign(f.properties.id);
+      // One section: filter to it. Several or none: picking one would be
+      // arbitrary, so the filter is cleared and the panel offers the choice.
+      if (Array.isArray(secs) && secs.length === 1) onSelect(secs[0].org, secs[0].site);
+      else onSelect(null, null);
+    };
+    m.on('click', 'yard-dot', onYard);
+    m.on('click', 'yard-halo', onYard);
+    m.on('click', 'align-hit', onAlign);
+    return () => {
+      m.off('click', 'yard-dot', onYard);
+      m.off('click', 'yard-halo', onYard);
+      m.off('click', 'align-hit', onAlign);
+    };
+  }, [ready, onSelect]);
+
+  // Feed the sources.
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !ready || !data) return;
+
+    const alignFeatures = data.alignments.features.map(f => ({
+      ...f,
+      properties: {
+        ...f.properties,
+        sections: JSON.stringify(f.properties.sections || []),
+        selected: selectedAlignment ? selectedAlignment.properties.id === f.properties.id : false,
+      },
+    }));
+    m.getSource('alignments').setData({ type: 'FeatureCollection', features: alignFeatures });
+
+    const pins = data.places.filter(p => p.lng != null && p.lat != null).map(p => ({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [p.lng, p.lat] },
+      properties: { site: p.site, name: p.site_name, tier: p.tier, selected: p.site === filterSite },
+    }));
+    m.getSource('yards').setData({ type: 'FeatureCollection', features: pins });
+
+    m.getSource('stations').setData({
+      type: 'FeatureCollection',
+      features: (data.stations || []).map(s => ({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [s.lng, s.lat] },
+        properties: { station: s.station, domain: s.domain },
+      })),
+    });
+
+    if (!fitted.current && pins.length) {
+      fitted.current = true;
+      const b = new maplibregl.LngLatBounds();
+      pins.forEach(p => b.extend(p.geometry.coordinates));
+      alignFeatures.forEach(f => {
+        const cs = f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.coordinates;
+        cs.forEach(line => line.forEach(c => b.extend(c)));
+      });
+      if (!b.isEmpty()) m.fitBounds(b, { padding: 40, duration: 0, maxZoom: 9 });
+    }
+  }, [ready, data, filterSite, selectedAlignment]);
+
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !ready) return;
+    if (m.getLayer('station-dot')) {
+      m.setLayoutProperty('station-dot', 'visibility', showStations ? 'visible' : 'none');
+    }
+  }, [ready, showStations]);
+
+  // Fly to a newly selected pin.
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !ready || !selected || selected.lng == null) return;
+    m.flyTo({ center: [selected.lng, selected.lat], zoom: Math.max(m.getZoom(), 10), duration: 900 });
+  }, [ready, selected]);
+
+  const pick = useCallback((p) => { setPickedAlign(null); onSelect(ORG_CONTRACTOR, p.site); }, [onSelect]);
+  const clear = useCallback(() => { setPickedAlign(null); onClear(); }, [onClear]);
+
+  // --- the off-map list ---------------------------------------------------
+  const offMap = useMemo(() => {
+    if (!data) return { corridor: [], unplaced: [] };
+    return {
+      corridor: data.places.filter(p => p.tier === 'corridor'),
+      unplaced: data.places.filter(p => p.tier === 'unplaced'),
+    };
+  }, [data]);
+
+  if (!maplibregl) {
+    return <div className="text-[13px] p-4 rounded-lg border" style={{ background: C.sand, borderColor: C.line, color: C.muted }}>
+      The map library did not load, so the map cannot be drawn. Everything else on this dashboard is unaffected.
+    </div>;
+  }
+
+  return (
+    <div className="grid gap-4" style={{ gridTemplateColumns: 'minmax(0,1fr)' }}>
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
+        {/* ── the canvas ── */}
+        <div className="rounded-xl overflow-hidden border relative" style={{ borderColor: C.line, background: '#0f172a' }}>
+          <div ref={holder} style={{ height: 620 }} />
+
+          {state === 'loading' && (
+            <div className="absolute inset-0 grid place-items-center text-[13px] font-medium" style={{ color: '#cbd5e1', background: 'rgba(15,23,42,.6)' }}>
+              Loading the geography…
+            </div>
+          )}
+          {state === 'error' && (
+            <div className="absolute inset-0 grid place-items-center text-[13px] font-medium px-6 text-center" style={{ color: '#fecaca', background: 'rgba(15,23,42,.8)' }}>
+              The places data could not be read. No positions are shown rather than guessed ones.
+            </div>
+          )}
+
+          {/* ── legend ── */}
+          <div className="absolute left-3 bottom-3 rounded-lg px-3 py-2.5 text-[11px]"
+            style={{ background: 'rgba(15,23,42,.86)', color: '#e2e8f0', backdropFilter: 'blur(4px)', maxWidth: 300 }}>
+            <div className="font-bold uppercase tracking-wide mb-1.5" style={{ fontSize: 10, color: '#94a3b8' }}>How well each position is known</div>
+            {['surveyed', 'geocoded'].map(k => (
+              <div key={k} className="flex items-start gap-2 mb-1">
+                <span className="inline-block flex-shrink-0 rounded-full mt-1"
+                  style={{ width: 9, height: 9, background: TIERS[k].color, border: '1.5px solid #0f172a', boxShadow: '0 0 0 1px ' + TIERS[k].color }} />
+                <span><b>{TIERS[k].label}</b> — {TIERS[k].note}</span>
+              </div>
+            ))}
+            <div className="flex items-start gap-2 mt-1.5 pt-1.5" style={{ borderTop: '1px solid rgba(148,163,184,.3)' }}>
+              <span className="inline-block flex-shrink-0 mt-1.5" style={{ width: 14, height: 3, background: ROAD_COLOR.LCCH }} />
+              <span>Lagos–Calabar alignment</span>
+            </div>
+            <div className="flex items-start gap-2">
+              <span className="inline-block flex-shrink-0 mt-1.5" style={{ width: 14, height: 3, background: ROAD_COLOR.SBSH }} />
+              <span>Sokoto–Badagry alignment</span>
+            </div>
+            <label className="flex items-center gap-2 mt-2 pt-1.5 cursor-pointer" style={{ borderTop: '1px solid rgba(148,163,184,.3)' }}>
+              <input type="checkbox" checked={showStations} onChange={e => setShowStations(e.target.checked)} />
+              <span>Environmental monitoring stations{data ? ' (' + data.stations.length + ')' : ''}</span>
+            </label>
+          </div>
+
+          {(filterSite || pickedAlign != null) && (
+            <button onClick={clear}
+              className="absolute right-3 top-3 px-2.5 py-1.5 rounded-lg text-[11px] font-bold"
+              style={{ background: 'rgba(15,23,42,.86)', color: '#e2e8f0' }}>
+              Clear selection
+            </button>
+          )}
+        </div>
+
+        {/* ── the panel ── */}
+        <div className="rounded-xl border p-4 overflow-auto" style={{ borderColor: C.line, background: C.white, maxHeight: 620 }}>
+          <YardPanel data={data} selected={selected} selectedAlignment={selectedAlignment}
+            snap={snap} filterSite={filterSite} onSelect={onSelect} />
+        </div>
+      </div>
+
+      {/* ── what the map cannot show ── */}
+      {data && (offMap.corridor.length > 0 || offMap.unplaced.length > 0) && (
+        <div className="rounded-xl border p-4" style={{ borderColor: C.line, background: C.white }}>
+          <h3 className="text-[13px] font-bold mb-1" style={{ color: C.navy }}>
+            Not on the map — {offMap.corridor.length + offMap.unplaced.length} of {data.places.length} yards
+          </h3>
+          <p className="text-[12px] mb-3" style={{ color: C.muted }}>
+            These have no position anywhere in this system. They are still selectable: clicking one filters the
+            whole dashboard to it, exactly as clicking a pin does.
+          </p>
+          {offMap.corridor.length > 0 && (
+            <div className="mb-3">
+              <div className="text-[11px] font-bold uppercase tracking-wide mb-1.5" style={{ color: TIERS.corridor.color }}>
+                Section known, position not ({offMap.corridor.length})
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {offMap.corridor.map(p => (
+                  <button key={p.site} onClick={() => pick(p)}
+                    className="px-2.5 py-1 rounded-md text-[12px] font-semibold border transition-colors"
+                    style={{
+                      background: p.site === filterSite ? C.navy : C.sand,
+                      color: p.site === filterSite ? '#fff' : C.ink,
+                      borderColor: p.site === filterSite ? C.navy : C.ctrl,
+                    }}
+                    title={p.evidence || ''}>
+                    {p.site_name}
+                    <span className="font-medium" style={{ opacity: .7 }}> · {p.alignment_label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {offMap.unplaced.length > 0 && (
+            <div>
+              <div className="text-[11px] font-bold uppercase tracking-wide mb-1.5" style={{ color: C.muted }}>
+                No location at all ({offMap.unplaced.length})
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {offMap.unplaced.map(p => (
+                  <button key={p.site} onClick={() => pick(p)}
+                    className="px-2.5 py-1 rounded-md text-[12px] font-semibold border transition-colors"
+                    style={{
+                      background: p.site === filterSite ? C.navy : C.white,
+                      color: p.site === filterSite ? '#fff' : C.muted,
+                      borderColor: p.site === filterSite ? C.navy : C.line,
+                    }}
+                    title={p.evidence || ''}>
+                    {p.site_name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The click-through panel. Every block is either real figures or an explicit
+ *  statement that there are none -- a yard with no medical report gets a
+ *  sentence, not a row of zeros. */
+function YardPanel({ data, selected, selectedAlignment, snap, filterSite, onSelect }) {
+  if (!data) {
+    return <p className="text-[13px]" style={{ color: C.muted }}>Loading…</p>;
+  }
+
+  // An alignment was clicked that covers more than one grievance section, so
+  // the choice is offered rather than guessed.
+  if (!filterSite && selectedAlignment) {
+    const secs = selectedAlignment.properties.sections || [];
+    return (
+      <div>
+        <h3 className="text-[15px] font-bold" style={{ color: C.navy }}>{selectedAlignment.properties.label}</h3>
+        <p className="text-[12px] mt-1" style={{ color: C.muted }}>
+          {selectedAlignment.properties.road === 'SBSH' ? 'Sokoto–Badagry Super Highway' : 'Lagos–Calabar Coastal Road'}
+          {' · surveyed alignment, imported as “'}{selectedAlignment.properties.source_name}{'”'}
+        </p>
+        {secs.length > 1 && (
+          <Block title="Which section" aside={secs.length + ' on this stretch'}>
+            <div className="flex flex-wrap gap-1.5">
+              {secs.map(s => (
+                <button key={s.site} onClick={() => onSelect(s.org, s.site)}
+                  className="px-2.5 py-1 rounded-md text-[12px] font-semibold border"
+                  style={{ background: C.sand, color: C.ink, borderColor: C.ctrl }}>
+                  {s.site}
+                </button>
+              ))}
+            </div>
+          </Block>
+        )}
+        {secs.length === 0 && (
+          <Block title="Grievances">
+            <p className="text-[12px] px-3 py-2 rounded-lg" style={{ background: C.sand, color: C.muted }}>
+              No grievance section is registered against this stretch, so there are no community figures to show.
+              The road is surveyed; the register simply has no entry for it.
+            </p>
+          </Block>
+        )}
+      </div>
+    );
+  }
+
+  if (!selected) {
+    const tiers = data.tiers || {};
+    return (
+      <div>
+        <h3 className="text-[15px] font-bold" style={{ color: C.navy }}>Pick a yard or a road</h3>
+        <p className="text-[12px] mt-1.5 mb-3" style={{ color: C.muted }}>
+          Clicking a pin filters this whole dashboard to that yard — HSE, Environment, Workforce and the
+          Grievance Tracker all follow. Clicking an alignment filters to that road section.
+        </p>
+        <div className="grid grid-cols-2 gap-2">
+          {Object.keys(TIERS).filter(k => tiers[k]).map(k => (
+            <div key={k} className="px-3 py-2 rounded-lg border" style={{ background: C.sand, borderColor: C.line }}>
+              <div className="flex items-center gap-1.5">
+                <span className="inline-block rounded-full" style={{ width: 8, height: 8, background: TIERS[k].color }} />
+                <span className="text-[10px] font-bold uppercase tracking-wide" style={{ color: C.muted }}>{TIERS[k].label}</span>
+              </div>
+              <div className="text-[19px] font-bold leading-tight" style={{ color: C.navy }}>{tiers[k]}</div>
+              <div className="text-[11px] leading-snug mt-0.5" style={{ color: C.faint }}>{TIERS[k].note}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  const p = selected;
+  const tier = TIERS[p.tier] || TIERS.unplaced;
+  const clinic = snap && snap.clinic ? snap.clinic : null;
+  const gr = snap && snap.grievances ? snap.grievances : null;
+  const co = snap && snap.community ? snap.community : null;
+  const sharesSection = p.section_yards && p.section_yards > 1;
+
+  return (
+    <div>
+      <div className="flex items-start gap-2">
+        <span className="inline-block rounded-full flex-shrink-0 mt-1.5" style={{ width: 10, height: 10, background: tier.color }} />
+        <div className="min-w-0">
+          <h3 className="text-[15px] font-bold leading-tight" style={{ color: C.navy }}>{p.site_name}</h3>
+          <p className="text-[11px] font-semibold mt-0.5" style={{ color: C.muted }}>
+            {p.site_type || 'Yard'}
+            {p.project_name ? ' · ' + p.project_name : ''}
+            {p.section ? ' · ' + p.section : ''}
+          </p>
+        </div>
+      </div>
+
+      {/* Where this pin came from. The whole point of the panel. */}
+      <div className="mt-3 px-3 py-2 rounded-lg text-[11.5px] leading-snug"
+        style={{ background: C.sand, border: `1px solid ${C.line}`, color: C.ink }}>
+        <b style={{ color: tier.color === '#94a3b8' ? C.muted : tier.color }}>{tier.label}.</b>{' '}
+        {p.located ? <>Located: {p.located}.{' '}</> : null}
+        {p.tier === 'geocoded' && <>This is the place the yard is named after, not the yard gate — expect to be some kilometres out.{' '}</>}
+        {p.tier === 'surveyed' && p.accuracy_m ? <>Within about {p.accuracy_m} m.{' '}</> : null}
+        {p.confidence ? <>Source confidence: {p.confidence}.{' '}</> : null}
+        {p.lng != null && <span style={{ color: C.faint }}>{p.lat.toFixed(4)}, {p.lng.toFixed(4)}</span>}
+      </div>
+      {p.evidence && (
+        <p className="mt-1.5 text-[11px] leading-snug" style={{ color: C.faint }}>{p.evidence}</p>
+      )}
+      {p.sources && p.sources.length > 0 && (
+        <p className="mt-1 text-[11px]" style={{ color: C.faint }}>
+          {p.sources.map((s, i) => (
+            <span key={s}>{i > 0 ? ' · ' : ''}
+              <a href={s} target="_blank" rel="noreferrer noopener" style={{ color: TONE.blue.value, textDecoration: 'underline' }}>
+                source {i + 1}
+              </a>
+            </span>
+          ))}
+        </p>
+      )}
+
+      <Block title="On the register" aside={snap && snap.headcount_month ? snap.headcount_month : null}>
+        <div className="grid grid-cols-2 gap-2">
+          <Fig label="People on site" value={snap ? snap.headcount : null} />
+          <Fig label="Yards on this section" value={p.section_yards} />
+        </div>
+      </Block>
+
+      <Block title="Clinic" aside={snap && snap.clinic_month ? snap.clinic_month : null}>
+        {clinic ? (
+          <div className="grid grid-cols-2 gap-2">
+            <Fig label="Consultations" value={clinic.consultations} />
+            <Fig label="Referrals" value={clinic.referrals} />
+            <Fig label="Injuries treated" value={clinic.recorded_injuries} tone={clinic.recorded_injuries ? 'amber' : 'navy'} />
+            <Fig label="Fatalities" value={clinic.fatalities} tone={clinic.fatalities ? 'red' : 'navy'} />
+            <Fig label="Major injuries" value={clinic.major_injuries} tone={clinic.major_injuries ? 'amber' : 'navy'} />
+            <Fig label="Ambulance items not OK"
+              value={clinic.ambulance_inspected ? clinic.ambulance_items_nok : null}
+              tone={clinic.ambulance_items_nok ? 'amber' : 'navy'} />
+          </div>
+        ) : (
+          <p className="text-[12px] px-3 py-2 rounded-lg" style={{ background: C.sand, color: C.muted }}>
+            No medical report was filed for this yard. That is not a clean record — it is no record.
+          </p>
+        )}
+      </Block>
+
+      <Block title="Community"
+        aside={gr && snap.grievance_sections.length ? snap.grievance_sections.join(', ') : null}>
+        {gr ? (
+          <>
+            <p className="text-[11.5px] mb-2 px-3 py-2 rounded-lg leading-snug"
+              style={{ background: TONE.blue.bg, border: `1px solid ${TONE.blue.border}`, color: C.ink }}>
+              These are <b>{snap.grievance_sections.join(', ')}</b>&rsquo;s figures, for the whole section — not this
+              yard alone.{sharesSection ? ' ' + p.section_yards + ' yards report to it, so they all show these same numbers.' : ''}
+              {' '}The register records grievances against sections; it has no yard column.
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <Fig label="Open" value={gr.open} tone={gr.open ? 'amber' : 'green'} />
+              <Fig label="Overdue" value={gr.overdue} tone={gr.overdue ? 'red' : 'green'} />
+              <Fig label="Escalated L3+" value={gr.escalated} tone={gr.escalated ? 'red' : 'navy'} />
+              <Fig label="High risk" value={gr.high_risk} tone={gr.high_risk ? 'red' : 'navy'} />
+              <Fig label="Received this period" value={gr.received} />
+              <Fig label="Closed" value={gr.closed} />
+              <Fig label="Closure rate" value={gr.closure_rate} suffix="%"
+                tone={gr.closure_rate == null ? 'navy' : (gr.closure_rate >= (gr.closure_target || 80) ? 'green' : 'amber')} />
+              <Fig label="Oldest open" value={gr.oldest_open_days} suffix="days"
+                tone={gr.oldest_open_days > 90 ? 'amber' : 'navy'} />
+            </div>
+            {co && (
+              <div className="grid grid-cols-3 gap-2 mt-2">
+                <Fig label="Environmental" value={co.env_complaints} />
+                <Fig label="Security" value={co.security_grievances} />
+                <Fig label="RAP open" value={co.rap_open} tone={co.rap_open ? 'amber' : 'navy'} />
+              </div>
+            )}
+          </>
+        ) : (
+          <p className="text-[12px] px-3 py-2 rounded-lg" style={{ background: C.sand, color: C.muted }}>
+            No grievance section is mapped to this yard, so there are no community figures to attribute to it.
+            Showing zeros here would read as a clean record.
+          </p>
+        )}
+      </Block>
+
+      <Block title="Not measured per yard">
+        <p className="text-[11.5px] leading-snug px-3 py-2 rounded-lg" style={{ background: C.sand, color: C.muted }}>
+          Safety (manhours, LTIFR, TRIR, trainings, inspections, toolbox talks), carbon, diesel, water, waste,
+          noise, dust, environmental monitoring, lost working days and the lender obligations are not held per
+          yard — only as company totals or whole-section figures. They are on the other tabs rather than
+          repeated here under one pin.
+        </p>
+      </Block>
+    </div>
+  );
+}

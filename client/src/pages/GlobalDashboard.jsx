@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../api';
 import { Btn, C, ICON } from '../components/ui';
 import ExternalGrievances from './grv/ExternalGrievances';
+import PlacesMap from './PlacesMap';
 
 // The dashboard itself is a self-contained static page (d3 + its own small
 // runtime) served from client/public/esg-dash. It is shown in a frame so
@@ -30,6 +31,14 @@ const FALLBACK_HEIGHT = 900;
 // The dashboard's own Communities panel. Its tab stays where it is; what the
 // tab opens is the Grievance Tracker itself.
 const COMMUNITIES = 'esg-communities';
+// The Places panel: an almost-empty section in the frame, whose real content is
+// the map rendered here. Same arrangement as Communities.
+const PLACES = 'esg-places';
+// Tabs whose content this component renders rather than the frame. For these
+// the frame is cut just under its tab strip and the React component takes the
+// space below, so the tab's content IS the component rather than a second thing
+// underneath the dashboard.
+const HOSTED = new Set([COMMUNITIES, PLACES]);
 
 export default function GlobalDashboard({ user }) {
   const frame = useRef(null);
@@ -40,6 +49,12 @@ export default function GlobalDashboard({ user }) {
   // string the frame published. A string so that re-reading it twice a second
   // cannot churn an object identity through the tracker below.
   const [grvScope, setGrvScope] = useState('');
+  // The frame's own org/site filter, and what one selected place can report --
+  // both as the JSON strings the frame published, for the same reason as
+  // grvScope: re-reading them twice a second must not churn a new object
+  // identity through the map below.
+  const [frameFilter, setFrameFilter] = useState('');
+  const [yardSnap, setYardSnap] = useState('');
 
   // 'loading' -> 'live' (real grievances) or 'sample' (the fetch failed, the
   // page is showing what it shipped with).
@@ -151,10 +166,26 @@ export default function GlobalDashboard({ user }) {
         }
       } catch { /* the frame may not have finished loading */ }
 
-      // On Communities the frame is cut just under its tab strip and the
-      // Grievance Tracker is rendered in its place, so the tracker IS that
+      // The same for the map: it is rendered here, so it has to be told what
+      // the frame is filtered to. The snapshot runs several calcs, so it is
+      // only read while the Places tab is actually open.
+      try {
+        const win = frame.current?.contentWindow;
+        const p = win?.dash?.params?.();
+        if (p) {
+          const next = JSON.stringify({ org: p.org || '', site: p.site || '' });
+          setFrameFilter(prev => (prev === next ? prev : next));
+        }
+        if (panel === PLACES && win?.SK?.yardSnapshot) {
+          const next = JSON.stringify(win.SK.yardSnapshot());
+          setYardSnap(prev => (prev === next ? prev : next));
+        }
+      } catch { /* the frame may not have finished loading */ }
+
+      // On Communities and Places the frame is cut just under its tab strip and
+      // the React component is rendered in its place, so the component IS that
       // tab's content rather than a second thing below the dashboard.
-      if (panel === COMMUNITIES) {
+      if (HOSTED.has(panel)) {
         const bar = doc.querySelector('.sk-tabs');
         if (bar) {
           const h = Math.ceil(bar.getBoundingClientRect().bottom - top) + 2;
@@ -193,6 +224,19 @@ export default function GlobalDashboard({ user }) {
   // only reload the frame, which re-applied the figures already in hand -- so
   // a grievance recorded while the page was open stayed invisible until a full
   // page reload.
+  // Clicking the map drives the dashboard's own global filter, so every tab
+  // follows -- HSE, Environment, Workforce and the Grievance Tracker alike.
+  // dash.setParams clears the calc cache synchronously, so the snapshot read on
+  // the next poll is already the new selection's.
+  const selectPlace = useCallback((org, site) => {
+    try { frame.current?.contentWindow?.dash?.setParams({ org: org || null, site: site || null }); }
+    catch { /* the frame may not have finished loading */ }
+  }, []);
+  const clearPlace = useCallback(() => {
+    try { frame.current?.contentWindow?.dash?.setParams({ org: null, site: null }); }
+    catch { /* the frame may not have finished loading */ }
+  }, []);
+
   function reload() {
     setLoaded(false);
     setHeight(FALLBACK_HEIGHT);
@@ -292,6 +336,24 @@ export default function GlobalDashboard({ user }) {
               scopeReaches={!!sc && sc.reaches}
               scopeProject={sc ? sc.project : null}
               scopeSections={sc ? sc.sections.join('|') : ''}
+            />
+          </div>
+        );
+      })()}
+
+      {/* The Places tab's content: where the yards are, how well each position
+          is known, and what one of them can honestly report. Clicking a pin
+          sets the same global filter the dropdown above does. */}
+      {tab === PLACES && (() => {
+        const f = frameFilter ? JSON.parse(frameFilter) : { org: '', site: '' };
+        return (
+          <div className={`${GUTTER} pt-4 pb-8`}>
+            <PlacesMap
+              filterOrg={f.org}
+              filterSite={f.site}
+              snapshot={yardSnap}
+              onSelect={selectPlace}
+              onClear={clearPlace}
             />
           </div>
         );

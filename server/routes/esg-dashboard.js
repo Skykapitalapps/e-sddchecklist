@@ -19,6 +19,7 @@ const HITECH = require('../config/hitechSites');
 const OHS = require('../config/ohsOctober2026');
 const HR = require('../config/hrMonthly');
 const HSE = require('../config/hseMonthly');
+const YARD = require('../config/yardPlaces');
 
 const router = express.Router();
 
@@ -363,6 +364,85 @@ function buildFeed(grievances, projects, asOf, registers = [], items = [], check
       sites_estimated_total: HITECH.ESTIMATED_TOTAL,
     };
 }
+
+// ---------------------------------------------------------------------------
+// Geography for the Places tab: where the yards are, and how well we know.
+//
+// Separate from the feed above because the alignment geometry is heavy -- the
+// twelve road features carry about 5,400 vertices between them -- and the main
+// dashboard does not need a byte of it. Fetched only when the tab is opened.
+//
+// Everything about provenance lives in config/yardPlaces.js, including why a
+// section centroid is never returned as a yard position.
+// ---------------------------------------------------------------------------
+router.get('/places', async (req, res) => {
+  try {
+    const [aRes, sRes] = await Promise.all([
+      req.db.from('map_features').select('id, name, coordinates').in('id', YARD.ALIGNMENT_IDS),
+      // The monitoring stations are the only other surveyed geography in the
+      // system. Failing soft: without them the roads and yards still draw.
+      req.db.from('env_samples').select('id, domain, period, station, latitude, longitude'),
+    ]);
+    if (aRes.error) throw aRes.error;
+
+    const rows = (aRes.data || []).filter(r => !YARD.FOREIGN_IDS.has(r.id));
+    const alignments = rows.map(r => {
+      const meta = YARD.ALIGNMENTS.find(a => a.id === r.id);
+      const c = r.coordinates;
+      const multi = Array.isArray(c) && Array.isArray(c[0]) && Array.isArray(c[0][0]);
+      return {
+        type: 'Feature',
+        id: r.id,
+        geometry: multi
+          ? { type: 'MultiLineString', coordinates: c }
+          : { type: 'LineString', coordinates: c },
+        properties: {
+          id: r.id,
+          road: meta ? meta.road : null,
+          label: meta ? meta.label : r.name,
+          // The imported name, kept visible so the misspelling in id 38
+          // ("SECTTION 1 LCCH") is auditable rather than quietly corrected.
+          source_name: r.name,
+          // The {org, site} pairs the global filter takes for this stretch.
+          // Empty means the road is surveyed but carries no register entry, so
+          // clicking it must say that rather than filter to nothing.
+          sections: YARD.ALIGNMENT_SECTIONS[r.id] || [],
+        },
+      };
+    });
+
+    // One row per distinct station: env_samples repeats a station per campaign.
+    const seen = new Set();
+    const stations = [];
+    (sRes.data || []).forEach(r => {
+      if (r.latitude == null || r.longitude == null) return;
+      const k = r.station + '|' + r.latitude + '|' + r.longitude;
+      if (seen.has(k)) return;
+      seen.add(k);
+      stations.push({ station: r.station, domain: r.domain, lng: +r.longitude, lat: +r.latitude });
+    });
+
+    const places = YARD.resolvePlaces(rows).map(p => ({
+      ...p,
+      section_yards: YARD.yardsOnSection(p.project, p.section),
+    }));
+
+    const tiers = {};
+    places.forEach(p => { tiers[p.tier] = (tiers[p.tier] || 0) + 1; });
+
+    res.json({
+      alignments: { type: 'FeatureCollection', features: alignments },
+      places,
+      stations,
+      tiers,
+      stations_available: !sRes.error,
+      generated_at: new Date().toISOString(),
+    });
+  } catch (err) {
+    console.error('esg-dashboard places:', err.message);
+    res.status(500).json({ error: 'Could not load the places data.' });
+  }
+});
 
 router.get('/', async (req, res) => {
   try {

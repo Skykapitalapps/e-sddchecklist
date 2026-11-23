@@ -124,6 +124,70 @@ if (typeof window !== 'undefined') {
       sections: rows.map((r) => r.site_name),
     };
   };
+
+  // What one selected place can honestly report, for the Places map's panel.
+  //
+  // Read AFTER the caller has set the filter: dash.setParams() clears the calc
+  // cache synchronously and dash.data() recomputes on demand, so a snapshot
+  // taken in the same tick is already the new selection's.
+  //
+  // Every block is either real figures or an explicit null, and the null cases
+  // are the point. Under a yard that filed no medical report the clinic block
+  // is null rather than a row of zeros, and under a yard the place map has not
+  // placed the community block is null rather than "0 open, 0 overdue" -- which
+  // would read as a clean record for 48 of the 65.
+  //
+  // Nothing company-wide is included. Safety, carbon, diesel, water, waste,
+  // noise, dust, lost working days and the lender obligations exist only as
+  // company totals or whole-section figures, so under a single pin they would
+  // each be a figure with nothing behind it.
+  window.SK.yardSnapshot = () => {
+    const { org, site, period } = dash.params();
+    const get = (id) => { const r = dash.data(id); return r && r.status === 'ok' ? r.data : null; };
+    const one = (id) => { const d = get(id); return Array.isArray(d) ? (d[0] || null) : (d || null); };
+
+    const scope = one('filter_scope') || {};
+    const d = window.SK_DATA || {};
+
+    // Did this selection actually file a medical report? Asked of the register
+    // rather than inferred from the figures, because "reported nothing" and
+    // "reported nothing happened" are different answers and only the register
+    // can tell them apart.
+    const ohs = Array.isArray(d.ohs_month) ? d.ohs_month : [];
+    const keys = siteKeys();
+    const ohsRows = ohs.filter((r) => (keys ? keys.has(r.site) : true)
+      && r.ohs_status === 'approved');
+
+    // The current window is the first of the period calc's windows.
+    const windows = get('health') || [];
+    const clinic = ohsRows.length ? (windows[0] || null) : null;
+
+    const covers = !!scope.covers_community;
+    const grievances = covers ? one('grievance_now') : null;
+    const community = covers ? one('community_kpis') : null;
+
+    return {
+      filter: { org: org || null, site: site || null, period: period || null },
+      site_name: scope.site_name || null,
+      covers_operational: !!scope.covers_operational,
+      covers_community: covers,
+      // Summed over the yards the filter reaches, which is 1 for a yard.
+      headcount: scope.site_headcount == null ? null : scope.site_headcount,
+      headcount_month: (() => {
+        const m = Array.isArray(d.hr_month) ? d.hr_month : [];
+        const last = m.length ? m[m.length - 1] : null;
+        return last ? (last.month || null) : null;
+      })(),
+      clinic,
+      clinic_reported: ohsRows.length > 0,
+      clinic_month: ohsRows.length ? ohsRows.map((r) => r.month).sort().pop() : null,
+      grievances,
+      community,
+      // The sections those grievance figures are actually drawn from, so the
+      // panel can say whose numbers they are instead of implying the yard's.
+      grievance_sections: covers ? window.SK.grievanceScope().sections : [],
+    };
+  };
 }
 
 // The predicate every calc uses. Null keys means nothing is filtered.
