@@ -173,6 +173,9 @@
 .sk-goto:hover { color: var(--color-fg); border-color: var(--color-fg-muted); }
 .sk-goto .sk-ic { width: 15px; height: 15px; }
 .sk-allclear { --acc: var(--sk-green); grid-template-columns: auto 1fr; }
+/* Not green, and not red: nothing was measured. Grey is this page's colour for
+   an absence, the same as the "No data" chips on the pillars. */
+.sk-unanswered { --acc: var(--color-fg-muted); grid-template-columns: auto 1fr; }
 
 /* Insight callouts */
 .sk-callout { --acc: var(--sk-blue); margin-top: 14px; display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border-radius: var(--sk-radius); border: 1px solid color-mix(in srgb, var(--acc) 35%, transparent); background: color-mix(in srgb, var(--acc) 7%, var(--sk-card)); font-size: 13.5px; }

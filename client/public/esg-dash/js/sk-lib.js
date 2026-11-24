@@ -453,7 +453,12 @@
   });
   // Clicking a site in a chart filters the whole dashboard to it; clicking it again clears the filter.
   SK.siteClick = (r) => { const q = dash.params(); dash.setParams({ site: q.site === r.site ? null : r.site }); };
-  SK.siteActive = (r) => { const q = dash.params(); return !q.site || q.site === r.site; };
+  // The same keys vocabulary siteOk uses, so a section selection highlights its
+  // yards and a yard selection highlights its section, instead of dimming every
+  // bar on the chart to 0.28 and reading as "nothing here is in scope".
+  SK.siteActive = (r) => (SK.siteCovers
+    ? SK.siteCovers(r.site)
+    : (() => { const q = dash.params(); return !q.site || q.site === r.site; })());
   SK.aria = (el) => {
     const box = el.closest('.sk-chart');
     const h = box ? box.querySelector('.sk-h3') : null;
@@ -755,14 +760,21 @@
     const rows = res.status === 'ok' && Array.isArray(res.data) ? res.data : [];
     let shown = 0;
     list.querySelectorAll(':scope > li[data-alert]').forEach((li) => {
-      if (li.dataset.alert === 'none') return;
+      if (li.dataset.alert === 'none' || li.dataset.alert === 'unanswered') return;
       const row = rows.find((r) => r.key === li.dataset.alert);
       const on = !!row && row.flagged === 'yes';
       li.hidden = !on;
       if (on) shown += 1;
     });
+    // Three states, not two. Counting flagged rows cannot tell a clean record
+    // from a selection no register answers -- in both cases nothing is flagged.
+    // So ask whether anything was measured at all, and when nothing was, say
+    // that instead of the all-clear.
+    const answered = rows.filter((r) => r.value !== null).length;
     const none = list.querySelector(':scope > li[data-alert="none"]');
-    if (none) none.hidden = res.status !== 'ok' || shown > 0;
+    if (none) none.hidden = res.status !== 'ok' || shown > 0 || !answered;
+    const silent = list.querySelector(':scope > li[data-alert="unanswered"]');
+    if (silent) silent.hidden = res.status !== 'ok' || shown > 0 || !!answered;
   });
 
   // Hotspot chip: the site where an issue is most concentrated.

@@ -141,6 +141,11 @@ if (typeof window !== 'undefined') {
   // noise, dust, lost working days and the lender obligations exist only as
   // company totals or whole-section figures, so under a single pin they would
   // each be a figure with nothing behind it.
+  // Does this site code fall inside the current selection, once the place map
+  // has widened it? Raw code equality dimmed every bar on the by-site charts
+  // whenever a yard was selected, because those rows are keyed on sections.
+  window.SK.siteCovers = (code) => { const k = siteKeys(); return !k || k.has(code); };
+
   window.SK.yardSnapshot = () => {
     const { org, site, period } = dash.params();
     const get = (id) => { const r = dash.data(id); return r && r.status === 'ok' ? r.data : null; };
@@ -775,6 +780,12 @@ dash.calc('community', {
   fn: (grievances, period) => {
     const { org, site } = dash.params();
     const rs = grievances.filter((r) => orgOk(r) && siteOk(r));
+    // Nothing filed against this selection: received, closed and the closure
+    // rate are all unknown. "Total grievances 0 / Closed 0" is a measurement,
+    // and this is the absence of one.
+    if (!rs.length) {
+      return (period || []).map((w) => ({ window: w.window, label: w.label, received: null, closed: null, closure_rate: null }));
+    }
     return (period || []).map((w) => {
       const got = rs.filter((r) => r.received_on.slice(0, 7) >= w.from && r.received_on.slice(0, 7) <= w.to);
       const closed = got.filter((r) => r.status === 'closed').length;
@@ -790,8 +801,18 @@ dash.calc('community_now', {
   fn: (grievances, sites) => {
     const { org, site } = dash.params();
     const asOf = (sites || [])[0] ? sites[0].as_of : '';
-    const open = grievances.filter((r) => orgOk(r) && siteOk(r) && r.status === 'open');
-    return [{ open: open.length, overdue: open.filter((r) => r.deadline < asOf).length, escalated: open.filter((r) => +r.escalation_level >= 3).length }];
+    const rs = (grievances || []).filter((r) => orgOk(r) && siteOk(r));
+    // An empty filtered register is unknown, not clean. "0 open, 0 overdue,
+    // 0 escalated" in green reads as a settled record, where the truth is that
+    // no grievance was ever filed against this selection -- and 44 of the 65
+    // yards are in exactly that position.
+    //
+    // Guarded on rs.length and deliberately NOT on the open count: a register
+    // that holds rows but none of them open has genuinely measured zero, and
+    // that zero belongs on the page in green.
+    if (!rs.length) return [{ open: null, overdue: null, escalated: null }];
+    const open = rs.filter((r) => r.status === 'open');
+    return [{ open: open.length, overdue: open.filter((r) => r.deadline && r.deadline < asOf).length, escalated: open.filter((r) => +r.escalation_level >= 3).length }];
   },
 });
 
@@ -805,8 +826,16 @@ dash.calc('community_months', {
     const { org, site } = dash.params();
     const rs = grievances.filter((r) => orgOk(r) && siteOk(r));
     const [y, m] = cur.to.split('-').map(Number);
-    return d3.range(11, -1, -1).map((k) => {
-      const mo = new Date(Date.UTC(y, m - 1 - k, 1)).toISOString().slice(0, 7);
+    const months = d3.range(11, -1, -1)
+      .map((k) => new Date(Date.UTC(y, m - 1 - k, 1)).toISOString().slice(0, 7));
+    // Twelve null months, not an empty array. An empty array flips the card to
+    // "No data for this selection", which on this dashboard means the source is
+    // not connected -- a different statement from "this selection has no
+    // grievances", and one that would have a lender asking the wrong question.
+    // All three fields null: leaving still_open at received - closed would put
+    // a measured 0 back one field over.
+    if (!rs.length) return months.map((mo) => ({ month: mo, received: null, closed: null, still_open: null }));
+    return months.map((mo) => {
       const got = rs.filter((r) => r.received_on.slice(0, 7) === mo);
       const closed = got.filter((r) => r.status === 'closed').length;
       // The cohort split: of the grievances RECEIVED in this month, how many
@@ -839,13 +868,18 @@ dash.calc('community_sites', {
   fn: (grievances, sites, period) => {
     const cur = (period || []).find((w) => w.window === 'current');
     if (!cur) return [];
-    const { org } = dash.params();
     const asOf = (sites || [])[0] ? sites[0].as_of : '';
     // Grouped by the sites that actually have grievances, rather than walked
     // down the ERP's site register: the grievances come from the E&S DD
     // Tracker, which is organised by project section, so a register built
     // elsewhere would list sites that can never match and hide the ones that do.
-    const rows = grievances.filter((r) => !org || r.org === org);
+    //
+    // orgOk, not a raw r.org match. The two entry paths disagreed otherwise: a
+    // yard clicked on the map sets org AND site, and a raw match on the ERP's
+    // org emptied this panel entirely while the cards above it went on showing
+    // the section's figures. siteOk is deliberately left out -- this is the
+    // by-site panel, and the dropdown path already lists every section.
+    const rows = grievances.filter((r) => orgOk(r));
     const rows2 = d3.groups(rows, (r) => r.site).map(([code, rs]) => {
       const meta = sites.find((s) => s.site === code) || {};
       const open = rs.filter((r) => r.status === 'open');
@@ -1187,7 +1221,19 @@ dash.calc('attention_summary', {
   title: 'Board attention: count',
   description: 'How many KPIs need board attention for the filters.',
   inputs: ['attention'],
-  fn: (attention) => [{ flagged: (attention || []).filter((a) => a.flagged === 'yes').length }],
+  fn: (attention) => {
+    const rows = attention || [];
+    // How many of the twelve issues any register could speak to at all. When
+    // that is none, there is no count to report: an em dash, not a 0. A 0 in
+    // this badge is the most reassuring figure on the page, and it is what
+    // sk-export.js prints onto the cover of the lender's PDF.
+    const answered = rows.filter((a) => a.value !== null).length;
+    return [{
+      flagged: answered ? rows.filter((a) => a.flagged === 'yes').length : null,
+      answered,
+      issues: rows.length,
+    }];
+  },
 });
 
 /* ===========================================================================
