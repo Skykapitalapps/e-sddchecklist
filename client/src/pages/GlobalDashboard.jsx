@@ -56,6 +56,12 @@ export default function GlobalDashboard({ user }) {
   // identity through the map below.
   const [frameFilter, setFrameFilter] = useState('');
   const [yardSnap, setYardSnap] = useState('');
+  // The geography, fetched once here rather than inside the map. Two consumers
+  // need it: the map on screen, and the print-only map injected into the frame
+  // for the PDF -- and the second has to exist whichever tab is open, because
+  // the export opens all of them.
+  const [places, setPlaces] = useState(null);
+  const [placesState, setPlacesState] = useState('loading');
 
   // 'loading' -> 'live' (real grievances) or 'sample' (the fetch failed, the
   // page is showing what it shipped with).
@@ -222,8 +228,10 @@ export default function GlobalDashboard({ user }) {
       }
     } catch { /* a malformed query string just means no preselection */ }
 
+    // The frame is new, so whatever was injected into the old one is gone.
+    injectPrintMap(places);
     measure();
-  }, [applyFeed, measure]);
+  }, [applyFeed, measure, injectPrintMap, places]);
 
   // A plain poll rather than a ResizeObserver: an observer created in the
   // frame's realm never fired here (not even its first callback) while the
@@ -234,6 +242,21 @@ export default function GlobalDashboard({ user }) {
     const t = setInterval(measure, 500);
     return () => clearInterval(t);
   }, [measure]);
+
+  // The geography. Read once, used by the map and by the print-only map.
+  useEffect(() => {
+    let alive = true;
+    api.get('/esg-dashboard/places')
+      .then(r => { if (alive) { setPlaces(r.data); setPlacesState('ok'); } })
+      .catch(() => { if (alive) setPlacesState('error'); });
+    return () => { alive = false; };
+  }, []);
+
+  // Inject whenever either side becomes ready -- the fetch and the frame load
+  // race, and whichever lands second is the one that has to do the work.
+  useEffect(() => {
+    if (places && loaded) injectPrintMap(places);
+  }, [places, loaded, injectPrintMap]);
 
   // Refresh re-reads the register as well as redrawing the frame. It used to
   // only reload the frame, which re-applied the figures already in hand -- so
@@ -249,12 +272,12 @@ export default function GlobalDashboard({ user }) {
   // cross-origin so reading the pixels back would taint the canvas and throw.
   // printMap.js redraws the same geometry as vector SVG with a real link over
   // each pin, which is what Chrome turns into a PDF link annotation.
-  const injectPrintMap = useCallback((places) => {
+  const injectPrintMap = useCallback((payload) => {
     try {
       const doc = frame.current?.contentDocument;
       const panel = doc?.getElementById('esg-overview');
-      if (!panel) return;
-      const html = buildPrintMap(places, window.location.origin);
+      if (!panel || !payload) return;
+      const html = buildPrintMap(payload, window.location.origin);
       if (!html) return;
       const old = panel.querySelector('.sk-printmap');
       if (old) old.remove();
@@ -355,6 +378,39 @@ export default function GlobalDashboard({ user }) {
         </div>
       </div>
 
+      {/* Where the work is, ABOVE the dashboard rather than under it.
+          It cannot go inside the Overview panel between the scope note and the
+          pillar cards, which is where it belongs: that panel is inside the
+          frame, and the frame is a static page with neither API access nor
+          MapLibre. Rendering it here puts it above the figure cards, which is
+          what it is for -- you pick a place, then read the figures for it. The
+          frame's own filter strip stays with the figures it filters.
+          Only on the Overview: on the other tabs the figures are the subject
+          and a map above them would just push them off the screen. */}
+      {tab === OVERVIEW && (() => {
+        const f = frameFilter ? JSON.parse(frameFilter) : { org: '', site: '' };
+        return (
+          <div className={`${GUTTER} pt-1 pb-5`}>
+            <div className="mb-3">
+              <h2 className="text-[15px] font-bold" style={{ color: C.navy }}>Where the work is</h2>
+              <p className="text-[12px] mt-0.5" style={{ color: C.muted }}>
+                The two alignments as surveyed, and the yards that report against them. Click a yard or a
+                road to filter every figure below.
+              </p>
+            </div>
+            <PlacesMap
+              filterOrg={f.org}
+              filterSite={f.site}
+              snapshot={yardSnap}
+              onSelect={selectPlace}
+              onClear={clearPlace}
+              data={places}
+              state={placesState}
+            />
+          </div>
+        );
+      })()}
+
       {/* Edge to edge, with a hairline above and below instead of a card. */}
       <div className="relative" style={{ background: C.white, borderTop: `1px solid ${C.line}`, borderBottom: `1px solid ${C.line}` }}>
         {!loaded && (
@@ -398,32 +454,6 @@ export default function GlobalDashboard({ user }) {
         );
       })()}
 
-      {/* The last section of the Overview: where the yards are, how well each
-          position is known, and what one of them can honestly report. Clicking
-          a pin sets the same global filter the dropdown above does, so the rest
-          of the dashboard follows. */}
-      {tab === OVERVIEW && (() => {
-        const f = frameFilter ? JSON.parse(frameFilter) : { org: '', site: '' };
-        return (
-          <div className={`${GUTTER} pt-5 pb-8`}>
-            <div className="mb-3">
-              <h2 className="text-[15px] font-bold" style={{ color: C.navy }}>Where the work is</h2>
-              <p className="text-[12px] mt-0.5" style={{ color: C.muted }}>
-                The two alignments as surveyed, and the yards that report against them. Click a yard or a
-                road to filter every figure above.
-              </p>
-            </div>
-            <PlacesMap
-              filterOrg={f.org}
-              filterSite={f.site}
-              snapshot={yardSnap}
-              onSelect={selectPlace}
-              onClear={clearPlace}
-              onData={injectPrintMap}
-            />
-          </div>
-        );
-      })()}
     </div>
   );
 }

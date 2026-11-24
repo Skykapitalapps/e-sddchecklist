@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import api from '../api';
 import { C, TONE } from '../components/ui';
 
 // MapLibre comes from the CDN tag in public/index.html as window.maplibregl.
@@ -79,13 +78,11 @@ function Block({ title, children, aside }) {
   );
 }
 
-export default function PlacesMap({ filterOrg, filterSite, snapshot, onSelect, onClear, onData }) {
+export default function PlacesMap({ filterOrg, filterSite, snapshot, onSelect, onClear, data, state }) {
   const holder = useRef(null);
   const map = useRef(null);
   const fitted = useRef(false);
   const [ready, setReady] = useState(false);
-  const [data, setData] = useState(null);
-  const [state, setState] = useState('loading');
   const [showStations, setShowStations] = useState(false);
   // An alignment the user clicked that cannot be resolved to a single filter --
   // because it covers several register sections, or none at all. Local, because
@@ -94,20 +91,11 @@ export default function PlacesMap({ filterOrg, filterSite, snapshot, onSelect, o
   // quiet choice this screen exists to avoid.
   const [pickedAlign, setPickedAlign] = useState(null);
 
-  useEffect(() => {
-    let alive = true;
-    api.get('/esg-dashboard/places')
-      .then(r => {
-        if (!alive) return;
-        setData(r.data);
-        setState('ok');
-        // The host needs the same payload to build the print-only map it puts
-        // inside the frame, and one fetch is enough for both.
-        if (onData) onData(r.data);
-      })
-      .catch(() => { if (alive) setState('error'); });
-    return () => { alive = false; };
-  }, [onData]);
+  // The payload is fetched by the host, not here. It needs the same data to
+  // build the print-only map it injects into the frame, and that has to happen
+  // whichever tab is open -- the export opens all of them, so a map that only
+  // loaded when this component mounted would be missing from a PDF exported
+  // from any other tab.
 
   const snap = useMemo(() => {
     if (!snapshot) return null;
