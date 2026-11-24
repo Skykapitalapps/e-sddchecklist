@@ -563,7 +563,7 @@ export default function GlobalDashboard({ user }) {
           )}
           <Pill tone="navy">
             {(scope.periodName || PERIOD_LABEL[scope.period] || scope.period || 'YTD')
-              + (scope.window ? ' \u00b7 ' + scope.window : '')}
+              + (scope.window && scope.window !== scope.periodName ? ' \u00b7 ' + scope.window : '')}
           </Pill>
           <div className="ml-auto flex items-center gap-2 flex-shrink-0">
             <Btn onClick={focusFilters}>Change</Btn>

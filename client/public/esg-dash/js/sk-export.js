@@ -73,7 +73,8 @@
     return {
       org: s.site ? (s.site_org || 'Not in either register') : (s.org || 'All organisations'),
       site: s.site ? (s.site_name || s.site) : 'All sites',
-      period: [cur.name, cur.label].filter(Boolean).join(' \u00b7 ') || '\u2014',
+      // A single month names itself, so the window adds nothing beside it.
+      period: [cur.name, cur.label === cur.name ? null : cur.label].filter(Boolean).join(' \u00b7 ') || '\u2014',
       comparedWith: (windows.find((w) => w.window === 'previous') || {}).label || null,
       asOf: (dataOf('scope')[0] || {}).as_of || null,
     };
