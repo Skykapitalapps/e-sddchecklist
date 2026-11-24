@@ -209,6 +209,37 @@ export default function GlobalDashboard({ user }) {
     } catch { /* keep the fallback height */ }
   }, []);
 
+  // The map section that only exists on paper. Injected into the frame's own
+  // Overview panel, because the PDF export prints the frame's panels in place --
+  // so a print-only block inside one of them needs no export code at all. It is
+  // left in place whichever tab is open, since the export opens all of them.
+  //
+  // The live MapLibre map cannot go into the PDF: the export prints the frame,
+  // the canvas is in the app outside it, and the satellite tiles are
+  // cross-origin so reading the pixels back would taint the canvas and throw.
+  // printMap.js redraws the same geometry as vector SVG with a real link over
+  // each pin, which is what Chrome turns into a PDF link annotation.
+  //
+  // DECLARED BEFORE onLoad ON PURPOSE. onLoad lists it as a dependency, and a
+  // const referenced from above its own declaration is a temporal dead zone
+  // error -- which does not fail the build, it throws on the first render and
+  // takes the whole page down. That is exactly what shipped in e4eec5e.
+  const injectPrintMap = useCallback((payload) => {
+    try {
+      const doc = frame.current?.contentDocument;
+      const panel = doc?.getElementById('esg-overview');
+      if (!panel || !payload) return;
+      const html = buildPrintMap(payload, window.location.origin);
+      if (!html) return;
+      const old = panel.querySelector('.sk-printmap');
+      if (old) old.remove();
+      const holder = doc.createElement('div');
+      holder.innerHTML = html;
+      const node = holder.firstElementChild;
+      if (node) panel.appendChild(node);
+    } catch { /* the frame may not have finished loading */ }
+  }, []);
+
   const onLoad = useCallback(() => {
     // Tells the dashboard it is running inside the app, so it drops its own
     // title bar -- the page above already carries one -- and stops boxing
@@ -262,32 +293,6 @@ export default function GlobalDashboard({ user }) {
   // only reload the frame, which re-applied the figures already in hand -- so
   // a grievance recorded while the page was open stayed invisible until a full
   // page reload.
-  // The map section that only exists on paper. Injected into the frame's own
-  // Overview panel, because the PDF export prints the frame's panels in place --
-  // so a print-only block inside one of them needs no export code at all. It is
-  // left in place whichever tab is open, since the export opens all of them.
-  //
-  // The live MapLibre map cannot go into the PDF: the export prints the frame,
-  // the canvas is in the app outside it, and the satellite tiles are
-  // cross-origin so reading the pixels back would taint the canvas and throw.
-  // printMap.js redraws the same geometry as vector SVG with a real link over
-  // each pin, which is what Chrome turns into a PDF link annotation.
-  const injectPrintMap = useCallback((payload) => {
-    try {
-      const doc = frame.current?.contentDocument;
-      const panel = doc?.getElementById('esg-overview');
-      if (!panel || !payload) return;
-      const html = buildPrintMap(payload, window.location.origin);
-      if (!html) return;
-      const old = panel.querySelector('.sk-printmap');
-      if (old) old.remove();
-      const holder = doc.createElement('div');
-      holder.innerHTML = html;
-      const node = holder.firstElementChild;
-      if (node) panel.appendChild(node);
-    } catch { /* the frame may not have finished loading */ }
-  }, []);
-
   // Clicking the map drives the dashboard's own global filter, so every tab
   // follows -- HSE, Environment, Workforce and the Grievance Tracker alike.
   // dash.setParams clears the calc cache synchronously, so the snapshot read on
