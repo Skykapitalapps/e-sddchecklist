@@ -102,12 +102,27 @@ export function buildPrintMap(data, origin) {
     return out;
   };
 
-  const paths = lines.map((l) => {
-    const d = thin(l.pts)
+  // ONE path element per road, not one per fragment.
+  //
+  // The CAD import leaves the twelve alignments shattered into about 1,230
+  // separate line parts. Drawing each as its own <path> is valid SVG and prints
+  // as nothing useful: Chrome turns every single element into its own PDF Form
+  // XObject, so the page carried 1,231 `Do` calls and the roads did not survive
+  // the trip into a reader -- the map arrived as pins on blank paper. A single
+  // path per road with the fragments as subpaths of one `d` draws identically
+  // and collapses to two XObjects.
+  const byRoad = new Map();
+  lines.forEach((l) => {
+    const key = l.road || 'other';
+    if (!byRoad.has(key)) byRoad.set(key, []);
+    byRoad.get(key).push(thin(l.pts));
+  });
+  const paths = [...byRoad.entries()].map(([road, parts]) => {
+    const d = parts.map((pts) => pts
       .map((c, i) => (i ? 'L' : 'M') + x(c[0]).toFixed(1) + ' ' + y(c[1]).toFixed(1))
-      .join(' ');
-    return '<path d="' + d + '" fill="none" stroke="' + (ROAD_COLOR[l.road] || '#475569')
-      + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"/>';
+      .join(' ')).join(' ');
+    return '<path d="' + d + '" fill="none" stroke="' + (ROAD_COLOR[road] || '#475569')
+      + '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>';
   }).join('');
 
   // Numbered, west to east, so the key below reads in the order the eye travels
