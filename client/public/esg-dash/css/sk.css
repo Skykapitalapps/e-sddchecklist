@@ -134,6 +134,7 @@
 .sk-card-head .sk-note { margin-top: 2px; }
 .sk-count-badge { display: inline-flex; align-items: center; margin-left: 8px; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 800; color: #fff; background: var(--sk-red); vertical-align: 2px; white-space: nowrap; }
 .sk-count-badge.sk-amber { background: var(--sk-amber); }
+.sk-count-badge.sk-muted { background: var(--color-fg-muted); }
 .sk-plot { position: relative; min-height: 220px; margin-top: 12px; touch-action: pan-y; }
 .sk-plot.sk-plot-auto { min-height: 140px; }
 .sk-plot svg { display: block; width: 100%; height: auto; overflow: visible; }

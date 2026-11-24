@@ -301,7 +301,14 @@
     const { status, rows } = filterSites();
     const orgs = d3.groups(rows, (r) => r.org).map(([org, rs]) => ({ org, name: rs[0].org_name }));
     sel.replaceChildren(new Option('All organisations', ''), ...orgs.map((o) => new Option(o.name, o.org)));
-    sel.value = dash.params().org || '';
+    // Same reason as f_site below: assigning a value that matches no option
+    // leaves selectedIndex at -1 and the box renders blank, which the cover
+    // printed as "All organisations".
+    const curOrg = dash.params().org || '';
+    if (curOrg && !orgs.some((o) => o.org === curOrg)) {
+      sel.append(new Option(curOrg + ' \u2014 not in this register', curOrg));
+    }
+    sel.value = curOrg;
     sel.disabled = status !== 'ok';
     sel.onchange = () => dash.setParams({ org: sel.value || null, site: null });
   });
@@ -339,7 +346,25 @@
         sel.append(group);
       });
     const cur = dash.params().site || '';
-    sel.value = sites.some((s) => s.site === cur) ? cur : '';
+    // If the filter in force names a code this list does not carry, SAY SO
+    // rather than quietly displaying "All sites" over filtered figures. Setting
+    // the value to '' left the control claiming the whole project while every
+    // calc went on filtering, and both PDF covers printed that claim.
+    //
+    // Two cases, and they are different statements: the code may be a real site
+    // that merely sits outside the chosen organisation, or it may be in no
+    // register at all. Appending an option, not calling setParams -- a drawing
+    // must not re-enter refresh().
+    if (cur && !sites.some((s) => s.site === cur)) {
+      const anywhere = rows.find((s) => s.site === cur);
+      const group = document.createElement('optgroup');
+      group.label = anywhere
+        ? (anywhere.org_name || anywhere.org) + ' \u2014 selected, outside the chosen organisation'
+        : 'Selected, and in neither register';
+      group.append(new Option(anywhere ? anywhere.site_name : cur, cur));
+      sel.append(group);
+    }
+    sel.value = cur;
     sel.disabled = status !== 'ok';
     sel.onchange = () => dash.setParams({ site: sel.value || null });
   });
@@ -775,6 +800,11 @@
     if (none) none.hidden = res.status !== 'ok' || shown > 0 || !answered;
     const silent = list.querySelector(':scope > li[data-alert="unanswered"]');
     if (silent) silent.hidden = res.status !== 'ok' || shown > 0 || !!answered;
+    // The count badge is red by default, which beside an em dash reads as alarm
+    // where in fact nothing was measured. Grey it instead of hiding it: absence
+    // on this page is an em dash, not a disappearance.
+    const badge = (el.closest('.sk-card') || document).querySelector('.sk-count-badge');
+    if (badge) badge.classList.toggle('sk-muted', !answered);
   });
 
   // Hotspot chip: the site where an issue is most concentrated.

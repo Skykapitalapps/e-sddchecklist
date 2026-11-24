@@ -49,16 +49,6 @@
     return img;
   };
 
-  // The label a filter actually shows, not the code behind it: "All sites" has
-  // to read as "All sites" on the cover, not as an empty string.
-  const selLabel = (id, fallback) => {
-    const sel = document.querySelector('#' + id + ' select');
-    if (!sel || sel.selectedIndex < 0) return fallback;
-    const opt = sel.options[sel.selectedIndex];
-    const text = opt ? opt.textContent.trim() : '';
-    return text || fallback;
-  };
-
   const tabTitle = (panelId) => {
     const btn = document.getElementById('tab-' + panelId);
     if (!btn) return panelId;
@@ -71,11 +61,15 @@
     const windows = dataOf('period');
     const cur = windows.find((w) => w.window === 'current') || {};
     const seg = document.querySelector('#sk-f-period .sk-seg-btn.is-on, #sk-f-period .sk-seg-btn[aria-pressed="true"]');
-    const org = selLabel('sk-f-org', 'All organisations');
-    const site = selLabel('sk-f-site', 'All sites');
+    // Read the scope off the calc every figure on the page already obeys, never
+    // off the <select>. The control is not a faithful mirror of dash.params():
+    // when the chosen site is absent from the option list the box falls back to
+    // "All sites" while every calc goes on filtering to it, and this cover then
+    // told a lender the report covered the whole project.
+    const s = dataOf('filter_scope')[0] || {};
     return {
-      org,
-      site,
+      org: s.site ? (s.site_org || 'Not in either register') : (s.org || 'All organisations'),
+      site: s.site ? (s.site_name || s.site) : 'All sites',
       period: [seg ? seg.textContent.trim() : null, cur.label].filter(Boolean).join(' · ') || '—',
       comparedWith: (windows.find((w) => w.window === 'previous') || {}).label || null,
       asOf: (dataOf('scope')[0] || {}).as_of || null,

@@ -1879,9 +1879,10 @@ dash.calc('filter_scope', {
 
     const inErp = erp.length > 0;
     const inDd = dd.length > 0;
-    const named = site
-      ? (erpAll.find((s) => s.site === site) || ddAll.find((s) => s.site === site) || {}).site_name || site
+    const namedRow = site
+      ? (erpAll.find((s) => s.site === site) || ddAll.find((s) => s.site === site) || null)
       : null;
+    const named = site ? ((namedRow || {}).site_name || site) : null;
 
     // The headcount of every yard the filter reaches. Summing one yard was
     // right while a filter could only ever name one; a section covers several,
@@ -1901,6 +1902,12 @@ dash.calc('filter_scope', {
       org: org || null,
       site: site || null,
       site_name: named,
+      // Which register's organisation the selection actually belongs to.
+      // orgOk returns true for every row once a site is set, so the chosen org
+      // is inert under a site filter -- printing it on a cover would assert a
+      // narrowing that was never applied. null when the code is in neither
+      // register, which the cover then says plainly rather than guessing.
+      site_org: site ? ((namedRow || {}).org_name || (namedRow || {}).org || null) : null,
       covers_operational: inErp,
       covers_community: inDd,
       // 'none' when nothing is filtered; otherwise which register answers.

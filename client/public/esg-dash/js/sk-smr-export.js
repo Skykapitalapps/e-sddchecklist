@@ -34,13 +34,14 @@
     return img;
   };
 
-  // The label a filter actually shows, not the code behind it.
-  const selLabel = (id, fallback) => {
-    const sel = document.querySelector('#' + id + ' select');
-    if (!sel || sel.selectedIndex < 0) return fallback;
-    const opt = sel.options[sel.selectedIndex];
-    const text = opt ? opt.textContent.trim() : '';
-    return text || fallback;
+  // The scope as the calcs applied it, not as the <select> displays it -- the
+  // control falls back to "All sites" for a code it does not list, and this
+  // sheet's figures are computed from dash.params() regardless.
+  const scopeNow = () => {
+    try {
+      const res = dash.data('filter_scope');
+      return (res.status === 'ok' && Array.isArray(res.data) ? res.data[0] : null) || {};
+    } catch (e) { return {}; }
   };
 
   const stamp = () => new Date().toLocaleString('en-GB', {
@@ -54,9 +55,10 @@
     titles.append(el('h1', 'sk-cover-title sk-smr-title', TITLE));
     // A printed sheet outlives the screen it came from, so it has to say what
     // it covers: organisation, site, period, and when it was taken.
+    const s = scopeNow();
     titles.append(el('p', 'sk-cover-sub', [
-      selLabel('sk-f-org', 'All organisations'),
-      selLabel('sk-f-site', 'All sites'),
+      s.site ? (s.site_org || 'Not in either register') : (s.org || 'All organisations'),
+      s.site ? (s.site_name || s.site) : 'All sites',
       model.periodLabel,
       'Exported ' + stamp(),
     ].filter(Boolean).join(' · ')));
