@@ -19,6 +19,10 @@
 // is listed underneath, the same as on screen.
 // ---------------------------------------------------------------------------
 
+// The .js is explicit so this file can also be imported directly by node, which
+// the print-map tests do; webpack resolves it either way.
+import { COUNTRIES } from './countryOutlines.js';
+
 // Web Mercator, so the alignments keep their shape at Nigerian latitudes.
 //
 // Both axes have to come out in the SAME unit or the drawing is sheared: the
@@ -72,6 +76,10 @@ export function buildPrintMap(data, origin) {
     if (py < minY) minY = py;
     if (py > maxY) maxY = py;
   };
+  // Nigeria first, so the frame is the country rather than whatever the pins
+  // happen to span. Fitting to the data alone cropped to the pins and left a
+  // reader with no idea what they were looking at.
+  (COUNTRIES.Nigeria || []).forEach((ring) => ring.forEach((c) => see(c[0], c[1])));
   pins.forEach((p) => see(p.lng, p.lat));
   lines.forEach((l) => l.pts.forEach((c) => see(c[0], c[1])));
   if (!Number.isFinite(minX) || maxX <= minX || maxY <= minY) return '';
@@ -117,6 +125,21 @@ export function buildPrintMap(data, origin) {
     if (!byRoad.has(key)) byRoad.set(key, []);
     byRoad.get(key).push(thin(l.pts));
   });
+  // The basemap. Neighbours as hairlines so Nigeria is not an island; Nigeria
+  // filled and outlined so the coast and the borders give the pins somewhere to
+  // be. Drawn first, under everything.
+  const ringPath = (ring) => ring
+    .map((c, i) => (i ? 'L' : 'M') + x(c[0]).toFixed(1) + ' ' + y(c[1]).toFixed(1))
+    .join(' ') + ' Z';
+  const neighbours = Object.entries(COUNTRIES)
+    .filter(([name]) => name !== 'Nigeria')
+    .map(([, rings]) => rings.map(ringPath).join(' '))
+    .join(' ');
+  const basemap =
+    '<path d="' + neighbours + '" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="0.8"/>'
+    + '<path d="' + (COUNTRIES.Nigeria || []).map(ringPath).join(' ')
+    + '" fill="#ffffff" stroke="#94a3b8" stroke-width="1.4"/>';
+
   const paths = [...byRoad.entries()].map(([road, parts]) => {
     const d = parts.map((pts) => pts
       .map((c, i) => (i ? 'L' : 'M') + x(c[0]).toFixed(1) + ' ' + y(c[1]).toFixed(1))
@@ -151,8 +174,8 @@ export function buildPrintMap(data, origin) {
   const svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg" '
     + 'role="img" aria-label="The LCCH and SBSH alignments with the yards that report against them" '
     + 'style="width:100%;height:auto;display:block">'
-    + '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="#f8fafc"/>'
-    + paths + marks
+    + '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="#eaf1f7"/>'
+    + basemap + paths + marks
     + '</svg>';
 
   const hrefOf = (p) => origin + '/esg-dashboard?org='
