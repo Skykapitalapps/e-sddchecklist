@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../api';
-import { Btn, C, ICON } from '../components/ui';
+import { Btn, C, ICON, Pill } from '../components/ui';
 import ExternalGrievances from './grv/ExternalGrievances';
 import PlacesMap from './PlacesMap';
 import { buildPrintMap } from './printMap';
@@ -41,6 +41,14 @@ const COMMUNITIES = 'esg-communities';
 // would sit above the dashboard's own header and tab strip, which are inside it.
 const OVERVIEW = 'esg-overview';
 
+// The four the period control can produce. The address bar now carries the
+// period, which makes it user-editable, and dash.setParams stores any string
+// verbatim while the period calc treats everything it does not recognise as
+// YTD -- so an unchecked ?period=Q3 would render a full-year page with no
+// button lit and attribute every figure to a window nobody chose.
+const PERIODS = ['ytd', 'r12', 'quarter', 'month'];
+const PERIOD_LABEL = { ytd: 'YTD', r12: '12 months', quarter: 'Quarter', month: 'Month' };
+
 export default function GlobalDashboard({ user }) {
   // ESG Global accounts get this dashboard and nothing else, read-only. The
   // Communities tab normally cuts the frame off under its tab strip and renders
@@ -51,6 +59,12 @@ export default function GlobalDashboard({ user }) {
   const readerOnly = user?.role === 'esg_global';
 
   const frame = useRef(null);
+  // Whether the query string has been applied to the frame yet. The frame's
+  // dash object exists at its DEFAULTS as soon as its scripts parse, which is
+  // BEFORE the load event that restores ?site= -- so a poll tick landing in
+  // that gap would read an empty filter and mirror it over the query, erasing
+  // the very deep link every pin in the exported PDF points at.
+  const urlReady = useRef(false);
   const [loaded, setLoaded] = useState(false);
   const [height, setHeight] = useState(FALLBACK_HEIGHT);
   const [tab, setTab] = useState('');
@@ -63,6 +77,14 @@ export default function GlobalDashboard({ user }) {
   // grvScope: re-reading them twice a second must not churn a new object
   // identity through the map below.
   const [frameFilter, setFrameFilter] = useState('');
+  // What the filter currently covers, in the SAME words the PDF cover prints,
+  // so the bar and the exported report can never disagree. A JSON string for
+  // the same reason as grvScope: re-reading it twice a second must not churn an
+  // object identity through the render.
+  const [scopeSnap, setScopeSnap] = useState('');
+  // The app's nav bar is itself sticky, so this one has to stick below it.
+  // Measured rather than hard-coded, so it stays right if the nav bar changes.
+  const [navH, setNavH] = useState(68);
   const [yardSnap, setYardSnap] = useState('');
   // The geography, fetched once here rather than inside the map. Two consumers
   // need it: the map on screen, and the print-only map injected into the frame
@@ -195,6 +217,47 @@ export default function GlobalDashboard({ user }) {
           const next = JSON.stringify(win.SK.yardSnapshot());
           setYardSnap(prev => (prev === next ? prev : next));
         }
+
+        // What the filter covers, read from filter_scope -- the same calc the
+        // PDF cover reads, so the bar states exactly what the export will.
+        if (p && win.dash.data) {
+          const fsRes = win.dash.data('filter_scope');
+          const pdRes = win.dash.data('period');
+          const s = (fsRes.status === 'ok' && (fsRes.data || [])[0]) || {};
+          const cur = (pdRes.status === 'ok' && (pdRes.data || []).find(w => w.window === 'current')) || {};
+          const next = JSON.stringify({
+            org: s.site ? (s.site_org || 'Not in either register') : (s.org || ''),
+            site: s.site ? (s.site_name || s.site) : '',
+            period: p.period || 'ytd',
+            window: cur.label || '',
+          });
+          setScopeSnap(prev => (prev === next ? prev : next));
+        }
+
+        // The address bar mirrors the filter, whichever control set it. Before
+        // this only the map wrote it, so changing the filter in the dashboard's
+        // own strip left a stale query behind -- which the next frame load then
+        // applied back over the user's own selection. Period included, because
+        // the PDF cover prints it and a link that cannot carry it is not a link
+        // to what is on screen.
+        if (p && urlReady.current) {
+          try {
+            const u = new URL(window.location.href);
+            const want = {
+              org: p.org || '',
+              site: p.site || '',
+              // YTD is the default; leaving it out keeps a shared link short.
+              period: !p.period || p.period === 'ytd' ? '' : p.period,
+            };
+            let changed = false;
+            Object.keys(want).forEach((k) => {
+              if (want[k] === (u.searchParams.get(k) || '')) return;
+              if (want[k]) u.searchParams.set(k, want[k]); else u.searchParams.delete(k);
+              changed = true;
+            });
+            if (changed) window.history.replaceState(null, '', u.pathname + (u.search || '') + u.hash);
+          } catch { /* a URL the browser will not rewrite is not worth failing over */ }
+        }
       } catch { /* the frame may not have finished loading */ }
 
       // On Communities the frame is cut just under its tab strip and the
@@ -255,6 +318,10 @@ export default function GlobalDashboard({ user }) {
     // title bar -- the page above already carries one -- and stops boxing
     // itself inside a narrower column than the window.
     try { frame.current?.contentDocument?.documentElement?.classList.add('in-app'); } catch { /* cosmetic only */ }
+    // Nothing may mirror the filter out to the URL until the URL has been read
+    // into the frame. setLoaded is not that gate -- it is true before the
+    // restore below runs.
+    urlReady.current = false;
     setLoaded(true); applyFeed();
 
     // A link into one place: ?site=KATAMI-YARD&org=Hitech%20Construction. This
@@ -264,10 +331,18 @@ export default function GlobalDashboard({ user }) {
     try {
       const q = new URLSearchParams(window.location.search);
       const site = q.get('site');
-      if (site) {
-        frame.current?.contentWindow?.dash?.setParams({ org: q.get('org') || null, site });
-      }
+      const org = q.get('org');
+      const period = q.get('period');
+      const next = {};
+      // An organisation on its own is a real narrowing -- orgOk filters every
+      // figure by it -- so it has to be honoured without a site, which the old
+      // "if (site)" guard refused.
+      if (site || org) { next.org = org || null; next.site = site || null; }
+      if (PERIODS.indexOf(period) >= 0) next.period = period;
+      if (Object.keys(next).length) frame.current?.contentWindow?.dash?.setParams(next);
     } catch { /* a malformed query string just means no preselection */ }
+    // Read, so the mirror may now write.
+    urlReady.current = true;
 
     // The frame is new, so whatever was injected into the old one is gone.
     injectPrintMap(places);
@@ -283,6 +358,18 @@ export default function GlobalDashboard({ user }) {
     const t = setInterval(measure, 500);
     return () => clearInterval(t);
   }, [measure]);
+
+  // How far down the app's own sticky nav bar reaches.
+  useEffect(() => {
+    const read = () => {
+      const nav = document.querySelector('nav');
+      const h = nav ? Math.round(nav.getBoundingClientRect().height) : 0;
+      if (h > 20) setNavH(prev => (Math.abs(prev - h) > 1 ? h : prev));
+    };
+    read();
+    window.addEventListener('resize', read);
+    return () => window.removeEventListener('resize', read);
+  }, []);
 
   // The geography. Read once, used by the map and by the print-only map.
   useEffect(() => {
@@ -332,7 +419,46 @@ export default function GlobalDashboard({ user }) {
     } catch { /* as above */ }
   }, []);
 
+  // The dashboard's own export, driven from out here. The button that runs it
+  // lives in the frame's header, which scrolls away and cannot be made to stay:
+  // the frame carries scrolling="no" and is sized to its content, so its own
+  // viewport never scrolls and position:sticky inside it can never fire.
+  // Without a reachable button a reader falls back on Ctrl+P, which prints the
+  // panels with no cover, no contents and no statement of what was filtered.
+  const exportPdf = useCallback(() => {
+    try { frame.current?.contentWindow?.SK?.exportPdf?.(); }
+    catch { /* the frame may not have finished loading */ }
+  }, []);
+
+  // Scroll to the frame's own filter strip. The bar out here states the scope
+  // and does not duplicate the controls -- two sets of dropdowns over one piece
+  // of state is two things to keep in step and one more place to disagree.
+  const focusFilters = useCallback(() => {
+    try {
+      const f = frame.current;
+      const bar = f?.contentDocument?.getElementById('sk-filters');
+      if (!f || !bar) return;
+      const y = window.scrollY + f.getBoundingClientRect().top
+        + bar.getBoundingClientRect().top - (navH + 16);
+      window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
+    } catch { /* nothing to scroll to */ }
+  }, [navH]);
+
+  const resetAll = useCallback(() => {
+    try { frame.current?.contentWindow?.dash?.resetParams?.(); }
+    catch { /* the frame may not have finished loading */ }
+    try {
+      const u = new URL(window.location.href);
+      ['site', 'org', 'period'].forEach(k => u.searchParams.delete(k));
+      window.history.replaceState(null, '', u.pathname + (u.search || '') + u.hash);
+    } catch { /* a URL the browser will not rewrite is not worth failing over */ }
+  }, []);
+
   function reload() {
+    // The new document gets a fresh dash at its DEFAULTS while the poll keeps
+    // running, so the mirror has to be disarmed before the src is touched or it
+    // would write that empty filter over a deep-linked selection.
+    urlReady.current = false;
     setLoaded(false);
     setHeight(FALLBACK_HEIGHT);
     load().then(() => { if (frame.current) frame.current.src = DASH_URL; });
@@ -345,6 +471,12 @@ export default function GlobalDashboard({ user }) {
   // window with one set of gutters instead of a card inside a centred column
   // inside a page -- three frames around the same content.
   const GUTTER = 'px-4 sm:px-6 lg:px-8';
+
+  // What the bar states. Parsed from the frame's own filter_scope, so it is the
+  // same wording the PDF cover carries.
+  let scope = { org: '', site: '', period: 'ytd', window: '' };
+  try { if (scopeSnap) scope = { ...scope, ...JSON.parse(scopeSnap) }; } catch { /* keep the default */ }
+  const filtered = !!(scope.org || scope.site || (scope.period && scope.period !== 'ytd'));
 
   return (
     <div className="min-h-screen" style={{ background: C.page }}>
@@ -390,6 +522,44 @@ export default function GlobalDashboard({ user }) {
           <Btn tone="primary" icon={ICON.map} onClick={() => window.open(DASH_URL, '_blank', 'noopener')}>
             Open full screen
           </Btn>
+        </div>
+      </div>
+
+      {/* The scope, always visible.
+          The dashboard's own filter strip -- the two dropdowns, the period
+          buttons and both export buttons -- is inside the frame, at the top of
+          it. The frame carries scrolling="no" and is sized to its content, so
+          its own viewport never scrolls and position:sticky inside it can never
+          fire: the strip leaves the screen and does not come back. On a panel
+          several thousand pixels tall that means you cannot see what the figures
+          are filtered to, and cannot reach Export without scrolling all the way
+          back -- so a reader falls back on Ctrl+P and gets a PDF with no cover,
+          no contents and no statement of what it covers.
+          The scope and the export therefore live out here, where the page
+          scrolls. The controls stay in the frame: two sets of dropdowns over one
+          piece of state is one more place for them to disagree. */}
+      <div className="sticky z-30 border-b" style={{ top: navH, background: C.white, borderColor: C.line }}>
+        <div className={`${GUTTER} py-2 flex flex-wrap items-center gap-x-3 gap-y-2`}>
+          <span className="text-[11px] font-bold uppercase tracking-wider flex-shrink-0" style={{ color: C.faint }}>
+            Showing
+          </span>
+          {scope.org || scope.site ? (
+            <span className="flex items-center gap-1.5 flex-wrap min-w-0">
+              {scope.org && <Pill tone="navy">{scope.org}</Pill>}
+              {scope.site && <Pill tone="blue">{scope.site}</Pill>}
+            </span>
+          ) : (
+            <span className="text-[12.5px]" style={{ color: C.muted }}>every organisation, every site</span>
+          )}
+          <Pill tone="navy">
+            {(PERIOD_LABEL[scope.period] || scope.period || 'YTD')
+              + (scope.window ? ' \u00b7 ' + scope.window : '')}
+          </Pill>
+          <div className="ml-auto flex items-center gap-2 flex-shrink-0">
+            <Btn onClick={focusFilters}>Change</Btn>
+            <Btn onClick={resetAll} disabled={!filtered}>Clear</Btn>
+            <Btn tone="primary" icon={ICON.download} onClick={exportPdf}>Export PDF</Btn>
+          </div>
         </div>
       </div>
 

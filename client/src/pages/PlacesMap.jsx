@@ -113,8 +113,15 @@ export default function PlacesMap({ filterOrg, filterSite, snapshot, onSelect, o
   const selectedAlignment = useMemo(() => {
     if (!data) return null;
     if (filterSite) {
+      // An empty org with a site set is not drift: it is the legitimate 'all
+      // organisations, this one site' state the site dropdown is built to produce
+      // (it narrows its own option list by org, so the pair can never conflict).
+      // Requiring both to match meant a section picked from the dropdown lit
+      // nothing, and the panel read 'Pick a yard or a road' while every figure
+      // below it was already scoped to that section. Section codes are unique
+      // across the two roads, so an empty org can safely mean 'any'.
       const byFilter = data.alignments.features.find(a => (a.properties.sections || [])
-        .some(s => s.site === filterSite && s.org === filterOrg));
+        .some(s => s.site === filterSite && (!filterOrg || s.org === filterOrg)));
       if (byFilter) return byFilter;
       // A yard is selected, not a section: light up the alignment it reports to.
       const yard = data.places.find(p => p.site === filterSite);
