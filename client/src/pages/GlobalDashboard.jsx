@@ -31,14 +31,14 @@ const FALLBACK_HEIGHT = 900;
 // The dashboard's own Communities panel. Its tab stays where it is; what the
 // tab opens is the Grievance Tracker itself.
 const COMMUNITIES = 'esg-communities';
-// The Places panel: an almost-empty section in the frame, whose real content is
-// the map rendered here. Same arrangement as Communities.
-const PLACES = 'esg-places';
-// Tabs whose content this component renders rather than the frame. For these
-// the frame is cut just under its tab strip and the React component takes the
-// space below, so the tab's content IS the component rather than a second thing
-// underneath the dashboard.
-const HOSTED = new Set([COMMUNITIES, PLACES]);
+// The Overview panel. The map of places is rendered here, below the frame, so
+// it appears as the last section of the Overview rather than as a tab of its
+// own. It cannot go inside the frame: the frame is a static page with no API
+// access, and the map needs both the register and MapLibre.
+//
+// Below rather than above, because anything this component puts above the frame
+// would sit above the dashboard's own header and tab strip, which are inside it.
+const OVERVIEW = 'esg-overview';
 
 export default function GlobalDashboard({ user }) {
   const frame = useRef(null);
@@ -176,16 +176,16 @@ export default function GlobalDashboard({ user }) {
           const next = JSON.stringify({ org: p.org || '', site: p.site || '' });
           setFrameFilter(prev => (prev === next ? prev : next));
         }
-        if (panel === PLACES && win?.SK?.yardSnapshot) {
+        if (panel === OVERVIEW && win?.SK?.yardSnapshot) {
           const next = JSON.stringify(win.SK.yardSnapshot());
           setYardSnap(prev => (prev === next ? prev : next));
         }
       } catch { /* the frame may not have finished loading */ }
 
-      // On Communities and Places the frame is cut just under its tab strip and
-      // the React component is rendered in its place, so the component IS that
+      // On Communities the frame is cut just under its tab strip and the
+      // Grievance Tracker is rendered in its place, so the tracker IS that
       // tab's content rather than a second thing below the dashboard.
-      if (HOSTED.has(panel)) {
+      if (panel === COMMUNITIES) {
         const bar = doc.querySelector('.sk-tabs');
         if (bar) {
           const h = Math.ceil(bar.getBoundingClientRect().bottom - top) + 2;
@@ -341,13 +341,21 @@ export default function GlobalDashboard({ user }) {
         );
       })()}
 
-      {/* The Places tab's content: where the yards are, how well each position
-          is known, and what one of them can honestly report. Clicking a pin
-          sets the same global filter the dropdown above does. */}
-      {tab === PLACES && (() => {
+      {/* The last section of the Overview: where the yards are, how well each
+          position is known, and what one of them can honestly report. Clicking
+          a pin sets the same global filter the dropdown above does, so the rest
+          of the dashboard follows. */}
+      {tab === OVERVIEW && (() => {
         const f = frameFilter ? JSON.parse(frameFilter) : { org: '', site: '' };
         return (
-          <div className={`${GUTTER} pt-4 pb-8`}>
+          <div className={`${GUTTER} pt-5 pb-8`}>
+            <div className="mb-3">
+              <h2 className="text-[15px] font-bold" style={{ color: C.navy }}>Where the work is</h2>
+              <p className="text-[12px] mt-0.5" style={{ color: C.muted }}>
+                The two alignments as surveyed, and the yards that report against them. Click a yard or a
+                road to filter every figure above.
+              </p>
+            </div>
             <PlacesMap
               filterOrg={f.org}
               filterSite={f.site}

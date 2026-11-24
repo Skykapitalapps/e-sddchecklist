@@ -11,10 +11,26 @@ const app = express();
 
 // Restrict CORS to own origin in production
 const allowedOrigin = process.env.FRONTEND_URL || 'https://e-sddchecklist.vercel.app';
+
+// Running the app locally -- `npm run dev`, or the API serving the built client
+// on its own -- the browser sends Origin: http://localhost:3000, which was not
+// on the list, so every authenticated request failed. The login returned 500
+// ("Not allowed by CORS") rather than anything about the credentials, which
+// made it look like the password was wrong.
+//
+// Only outside a Vercel deployment. A localhost origin is allowed in principle
+// to carry credentials, so letting one through in production would let a page
+// served from the user's own machine make authenticated calls against the live
+// API; VERCEL is set on every Vercel runtime, so this never applies there.
+const IS_DEPLOYED = !!process.env.VERCEL;
+const LOCAL_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
+const originAllowed = (origin) => origin === allowedOrigin
+  || (!IS_DEPLOYED && LOCAL_ORIGIN.test(origin));
+
 app.use(cors({
   origin: (origin, cb) => {
     // Allow requests with no origin (server-to-server, curl) and the known frontend
-    if (!origin || origin === allowedOrigin) return cb(null, true);
+    if (!origin || originAllowed(origin)) return cb(null, true);
     cb(new Error('Not allowed by CORS'));
   },
   credentials: true,
