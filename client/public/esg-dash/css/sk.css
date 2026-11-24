@@ -721,13 +721,17 @@
    go. Each pin is a real anchor so the PDF carries a link annotation to the
    live dashboard filtered to that yard. */
 .sk-printmap { display: none; }
-/* Shown by the EXPORT, not by the print media query.
-   Relying on `@media print` meant the block's visibility could only ever be
-   observed by printing, which made it impossible to check on screen and easy to
-   get wrong -- and it was wrong. `sk-printing` is the class the export puts on
-   <html> for exactly the span between preparing the page and the print
-   finishing, so keying off it is both deterministic and testable: add the class
-   by hand and the map appears. */
+/* Shown two ways, and it needs both.
+   `sk-printing` is the class the export puts on <html> for the span between
+   preparing the page and the print finishing. Keying off it is deterministic and
+   testable -- add the class by hand and the map appears on screen -- which is why
+   it is here. But it was once the ONLY rule, and that silently cost the feature:
+   a reader who makes a PDF any other way (Ctrl+P, File > Print, Save as PDF,
+   right-click Print) never gets that class, so the map was display:none on paper
+   and the export button was the one route that worked. The @media print rule
+   below is the one that makes it appear however the PDF is made; this one only
+   makes it checkable without printing. Every other print-only element on this
+   page follows the same pair -- see .sk-printonly. */
 html.sk-printing .sk-printmap { display: block; }
 .sk-printmap-box { position: relative; }
 /* Transparent on paper: the mark under it is drawn by the SVG. The anchor only
@@ -750,9 +754,12 @@ html.sk-printing .sk-printmap { display: block; }
 
   /* The map gets its own page: it is a different kind of statement from the
      figure cards above it, and splitting an alignment across a page break makes
-     the road look severed. Visibility is handled by html.sk-printing above, not
-     here -- this block only sizes it for paper. */
-  .sk-printmap { break-before: page; page-break-before: always; }
+     the road look severed.
+     display:block here is what actually puts the map on paper, for every way of
+     making a PDF and not just the Export button -- the same pairing as
+     .sk-printonly. Do not remove it in favour of the html.sk-printing rule
+     alone; that is the bug this replaced. */
+  .sk-printmap { display: block; break-before: page; page-break-before: always; }
   .sk-printmap h3 { font-size: 13px; margin: 0 0 2px; color: #152238; }
   .sk-printmap-note { font-size: 9px; color: #475569; margin: 0 0 6px; max-width: 170mm; }
   .sk-printmap-box { border: 1px solid #cbd5e1; border-radius: 4px; overflow: hidden; }
