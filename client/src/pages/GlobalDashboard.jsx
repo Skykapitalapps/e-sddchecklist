@@ -42,6 +42,14 @@ const COMMUNITIES = 'esg-communities';
 const OVERVIEW = 'esg-overview';
 
 export default function GlobalDashboard({ user }) {
+  // ESG Global accounts get this dashboard and nothing else, read-only. The
+  // Communities tab normally cuts the frame off under its tab strip and renders
+  // the Grievance Tracker in its place -- a whole grievance management screen,
+  // which is more than this role is for. For them the frame keeps its own
+  // Communities panel instead: the same figures as cards and charts, with
+  // nothing to click into and no register to edit.
+  const readerOnly = user?.role === 'esg_global';
+
   const frame = useRef(null);
   const [loaded, setLoaded] = useState(false);
   const [height, setHeight] = useState(FALLBACK_HEIGHT);
@@ -191,8 +199,10 @@ export default function GlobalDashboard({ user }) {
 
       // On Communities the frame is cut just under its tab strip and the
       // Grievance Tracker is rendered in its place, so the tracker IS that
-      // tab's content rather than a second thing below the dashboard.
-      if (panel === COMMUNITIES) {
+      // tab's content rather than a second thing below the dashboard. Not for a
+      // reader account: there is no tracker to put there, so the frame must keep
+      // its full height and show its own Communities panel.
+      if (panel === COMMUNITIES && !readerOnly) {
         const bar = doc.querySelector('.sk-tabs');
         if (bar) {
           const h = Math.ceil(bar.getBoundingClientRect().bottom - top) + 2;
@@ -207,7 +217,7 @@ export default function GlobalDashboard({ user }) {
       // Only on a real change, so a one-pixel wobble cannot loop
       if (h > 200) setHeight(prev => (Math.abs(prev - (h + 8)) > 2 ? h + 8 : prev));
     } catch { /* keep the fallback height */ }
-  }, []);
+  }, [readerOnly]);
 
   // The map section that only exists on paper. Injected into the frame's own
   // Overview panel, because the PDF export prints the frame's panels in place --
@@ -441,7 +451,7 @@ export default function GlobalDashboard({ user }) {
           the same header, KPI cards and Dashboard / All / Open / Closed tabs,
           because it is literally the same component as the Grievances page
           rather than a copy of it. */}
-      {tab === COMMUNITIES && (() => {
+      {tab === COMMUNITIES && !readerOnly && (() => {
         // Primitives, not an object: the tracker reloads on its filter
         // changing, and a new object every poll would reload it twice a second.
         const sc = grvScope ? JSON.parse(grvScope) : null;

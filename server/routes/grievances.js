@@ -50,7 +50,12 @@ async function formsByGrievance(req, ids) {
 }
 
 router.use(requireAuth);
-router.use(denyRoles('esg_officer'));
+// ESG Global is confined to the Global ESG Dashboard, and that dashboard does
+// not read this route: its community figures come from /esg-dashboard, which
+// reads the register server-side. The Grievance Tracker is not rendered for
+// that role, so nothing it can see needs this -- and leaving it open would have
+// handed a reading account the whole register through a hand-typed URL.
+router.use(denyRoles('esg_officer', 'esg_global'));
 
 // The next reference number. Each client counts from GRV-001 -- a borrower's
 // own register should not start at 303 because another client got there first.

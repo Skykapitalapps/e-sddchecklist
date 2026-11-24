@@ -8,11 +8,15 @@
 // ---------------------------------------------------------------------------
 const express = require('express');
 const supabase = require('../db');
-const { requireAuth, requireAdmin } = require('../auth');
+const { requireAuth, requireAdmin, denyRoles } = require('../auth');
 const { auditorScope } = require('../scope');
 const router = express.Router();
 
 router.use(requireAuth);
+// The project and sub-section list exists for the grievance register. ESG Global
+// is confined to the Global ESG Dashboard, which does not read it -- the
+// dashboard's own feed carries the section names it needs.
+router.use(denyRoles('esg_global'));
 
 const clean = v => (typeof v === 'string' ? v.trim() : v) || null;
 
