@@ -3,6 +3,7 @@ import api from '../api';
 import { Btn, C, ICON } from '../components/ui';
 import ExternalGrievances from './grv/ExternalGrievances';
 import PlacesMap from './PlacesMap';
+import { buildPrintMap } from './printMap';
 
 // The dashboard itself is a self-contained static page (d3 + its own small
 // runtime) served from client/public/esg-dash. It is shown in a frame so
@@ -207,7 +208,21 @@ export default function GlobalDashboard({ user }) {
     // title bar -- the page above already carries one -- and stops boxing
     // itself inside a narrower column than the window.
     try { frame.current?.contentDocument?.documentElement?.classList.add('in-app'); } catch { /* cosmetic only */ }
-    setLoaded(true); applyFeed(); measure();
+    setLoaded(true); applyFeed();
+
+    // A link into one place: ?site=KATAMI-YARD&org=Hitech%20Construction. This
+    // is what every pin in the exported PDF points at, so arriving here has to
+    // land on that selection rather than the company view. Applied after
+    // applyFeed, because setParams recomputes against whatever data is loaded.
+    try {
+      const q = new URLSearchParams(window.location.search);
+      const site = q.get('site');
+      if (site) {
+        frame.current?.contentWindow?.dash?.setParams({ org: q.get('org') || null, site });
+      }
+    } catch { /* a malformed query string just means no preselection */ }
+
+    measure();
   }, [applyFeed, measure]);
 
   // A plain poll rather than a ResizeObserver: an observer created in the
@@ -224,17 +239,59 @@ export default function GlobalDashboard({ user }) {
   // only reload the frame, which re-applied the figures already in hand -- so
   // a grievance recorded while the page was open stayed invisible until a full
   // page reload.
+  // The map section that only exists on paper. Injected into the frame's own
+  // Overview panel, because the PDF export prints the frame's panels in place --
+  // so a print-only block inside one of them needs no export code at all. It is
+  // left in place whichever tab is open, since the export opens all of them.
+  //
+  // The live MapLibre map cannot go into the PDF: the export prints the frame,
+  // the canvas is in the app outside it, and the satellite tiles are
+  // cross-origin so reading the pixels back would taint the canvas and throw.
+  // printMap.js redraws the same geometry as vector SVG with a real link over
+  // each pin, which is what Chrome turns into a PDF link annotation.
+  const injectPrintMap = useCallback((places) => {
+    try {
+      const doc = frame.current?.contentDocument;
+      const panel = doc?.getElementById('esg-overview');
+      if (!panel) return;
+      const html = buildPrintMap(places, window.location.origin);
+      if (!html) return;
+      const old = panel.querySelector('.sk-printmap');
+      if (old) old.remove();
+      const holder = doc.createElement('div');
+      holder.innerHTML = html;
+      const node = holder.firstElementChild;
+      if (node) panel.appendChild(node);
+    } catch { /* the frame may not have finished loading */ }
+  }, []);
+
   // Clicking the map drives the dashboard's own global filter, so every tab
   // follows -- HSE, Environment, Workforce and the Grievance Tracker alike.
   // dash.setParams clears the calc cache synchronously, so the snapshot read on
   // the next poll is already the new selection's.
+  //
+  // The selection is written to this page's URL too, so the address bar always
+  // links to what is on screen. That is what the PDF's pin links point at, and
+  // what someone can paste to a colleague.
   const selectPlace = useCallback((org, site) => {
     try { frame.current?.contentWindow?.dash?.setParams({ org: org || null, site: site || null }); }
     catch { /* the frame may not have finished loading */ }
+    try {
+      const u = new URL(window.location.href);
+      if (site) { u.searchParams.set('site', site); u.searchParams.set('org', org || ''); }
+      else { u.searchParams.delete('site'); u.searchParams.delete('org'); }
+      window.history.replaceState(null, '', u.pathname + (u.search || '') + u.hash);
+    } catch { /* a URL the browser will not rewrite is not worth failing over */ }
   }, []);
   const clearPlace = useCallback(() => {
     try { frame.current?.contentWindow?.dash?.setParams({ org: null, site: null }); }
     catch { /* the frame may not have finished loading */ }
+    try {
+      const u = new URL(window.location.href);
+      u.searchParams.delete('site');
+      u.searchParams.delete('org');
+      window.history.replaceState(null, '', u.pathname + (u.search || '') + u.hash);
+    } catch { /* as above */ }
   }, []);
 
   function reload() {
@@ -362,6 +419,7 @@ export default function GlobalDashboard({ user }) {
               snapshot={yardSnap}
               onSelect={selectPlace}
               onClear={clearPlace}
+              onData={injectPrintMap}
             />
           </div>
         );

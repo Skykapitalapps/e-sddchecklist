@@ -714,11 +714,64 @@
 .sk-statgrid .sk-pstat b { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .sk-statgrid .sk-pstat small { color: var(--color-fg-muted); font-size: 11px; line-height: 1.3; }
 
+/* ---------------------------------------------------------------- print map
+   The map section the app injects into the Overview panel for the PDF. Hidden
+   on screen, where the live MapLibre map is rendered by the app instead; this
+   exists only on paper, where a canvas on cross-origin satellite tiles cannot
+   go. Each pin is a real anchor so the PDF carries a link annotation to the
+   live dashboard filtered to that yard. */
+.sk-printmap { display: none; }
+.sk-printmap-box { position: relative; }
+/* Transparent on paper: the mark under it is drawn by the SVG. The anchor only
+   has to exist, be positioned and have a size for Chrome to emit the link. */
+.sk-printmap-pin {
+  position: absolute;
+  width: 16px; height: 16px;
+  margin: -8px 0 0 -8px;
+  border-radius: 50%;
+  text-decoration: none;
+  color: transparent;
+}
+.sk-printmap-pin span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
 @media print {
   /* Tighter than a letter, because this is a dashboard: every millimetre
      of margin is a row of a chart. 9mm still clears every printer's
      unprintable edge. */
   @page { size: A4 landscape; margin: 8mm 9mm 9mm; }
+
+  /* The map gets its own page: it is a different kind of statement from the
+     figure cards above it, and splitting an alignment across a page break makes
+     the road look severed. */
+  .sk-printmap { display: block; break-before: page; page-break-before: always; }
+  .sk-printmap h3 { font-size: 13px; margin: 0 0 2px; color: #152238; }
+  .sk-printmap-note { font-size: 9px; color: #475569; margin: 0 0 6px; max-width: 170mm; }
+  .sk-printmap-box { border: 1px solid #cbd5e1; border-radius: 4px; overflow: hidden; }
+  .sk-printmap-key {
+    list-style: none; margin: 6px 0 0; padding: 0;
+    display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 9px; color: #334155;
+  }
+  .sk-printmap-key i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+  .sk-printmap-key .sk-pm-surveyed { background: #047857; }
+  .sk-printmap-key .sk-pm-geocoded { background: #fff; border: 2px solid #1d4ed8; }
+  .sk-printmap-key .sk-pm-corridor { background: #b45309; }
+  .sk-printmap-key .sk-pm-unplaced { background: #94a3b8; }
+  .sk-printmap-off { font-size: 9px; color: #475569; margin: 5px 0 0; max-width: 250mm; }
+
+  /* The numbered key. Columns rather than one long list, so fifty-one names fit
+     under the map instead of pushing it onto a second page. */
+  .sk-printmap-index {
+    list-style: none; margin: 6px 0 0; padding: 0;
+    columns: 5; column-gap: 10mm;
+    font-size: 8.5px; line-height: 1.5; color: #1e293b;
+  }
+  .sk-printmap-index li { break-inside: avoid; }
+  .sk-printmap-index a { color: #1e293b; text-decoration: none; }
+  .sk-printmap-index b { color: #1d4ed8; font-weight: 700; }
+  .sk-printmap-index i {
+    display: inline-block; width: 6px; height: 6px; border-radius: 50%;
+    background: #047857; margin-left: 3px; vertical-align: middle;
+  }
 
   /* Browsers drop background colour by default. Here the bar fills, the
      red/amber tones and the division bar are the figures, not decoration. */

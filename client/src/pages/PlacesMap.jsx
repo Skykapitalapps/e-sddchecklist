@@ -79,7 +79,7 @@ function Block({ title, children, aside }) {
   );
 }
 
-export default function PlacesMap({ filterOrg, filterSite, snapshot, onSelect, onClear }) {
+export default function PlacesMap({ filterOrg, filterSite, snapshot, onSelect, onClear, onData }) {
   const holder = useRef(null);
   const map = useRef(null);
   const fitted = useRef(false);
@@ -97,10 +97,17 @@ export default function PlacesMap({ filterOrg, filterSite, snapshot, onSelect, o
   useEffect(() => {
     let alive = true;
     api.get('/esg-dashboard/places')
-      .then(r => { if (alive) { setData(r.data); setState('ok'); } })
+      .then(r => {
+        if (!alive) return;
+        setData(r.data);
+        setState('ok');
+        // The host needs the same payload to build the print-only map it puts
+        // inside the frame, and one fetch is enough for both.
+        if (onData) onData(r.data);
+      })
       .catch(() => { if (alive) setState('error'); });
     return () => { alive = false; };
-  }, []);
+  }, [onData]);
 
   const snap = useMemo(() => {
     if (!snapshot) return null;
