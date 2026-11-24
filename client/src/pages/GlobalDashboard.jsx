@@ -364,7 +364,9 @@ export default function GlobalDashboard({ user }) {
     const read = () => {
       const nav = document.querySelector('nav');
       const h = nav ? Math.round(nav.getBoundingClientRect().height) : 0;
-      if (h > 20) setNavH(prev => (Math.abs(prev - h) > 1 ? h : prev));
+      // Exact, not within a pixel: the nav bar measures 69 and the default is
+      // 68, and a one-pixel slack left a sliver of the page showing through.
+      if (h > 20) setNavH(prev => (prev === h ? prev : h));
     };
     read();
     window.addEventListener('resize', read);
