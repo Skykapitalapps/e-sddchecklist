@@ -283,6 +283,13 @@
 .sk-fld { display: flex; align-items: center; gap: 6px; padding-left: 9px; border-radius: 8px; background: #fff; color: var(--color-fg-muted); }
 .sk-fld .sk-ic { width: 15px; height: 15px; }
 .sk-fld .dash-select { min-width: 150px; max-width: 230px; border: 0; background-color: #fff; color: #1a2236; }
+/* The period picker carries what each period holds after the name, so it gets
+   a little more room -- the name stays readable even when the hint clips. */
+#sk-f-when .dash-select { min-width: 196px; max-width: 290px; }
+/* A period no register reaches is listed and choosable, but not presented as
+   an equal: a reader asking about it should get the answer that nothing was
+   reported, rather than find the month missing from the list. */
+.sk-opt-empty { color: #8a8f98; }
 .sk-seg { display: flex; gap: 2px; padding: 3px; border-radius: 9px; background: rgba(255, 255, 255, .1); }
 .sk-seg-btn { appearance: none; border: 0; background: none; font: inherit; font-size: 12.5px; font-weight: 650; color: rgba(255, 255, 255, .78); padding: 6px 11px; border-radius: 7px; cursor: pointer; }
 .sk-seg-btn:hover { color: #fff; }

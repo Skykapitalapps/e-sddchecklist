@@ -47,6 +47,13 @@ const OVERVIEW = 'esg-overview';
 // YTD -- so an unchecked ?period=Q3 would render a full-year page with no
 // button lit and attribute every figure to a window nobody chose.
 const PERIODS = ['ytd', 'r12', 'quarter', 'month'];
+// An explicitly picked period: m:2026-09, q:2026-3, y:2026. Matched by shape
+// rather than against the list of periods that exist, because the frame has not
+// loaded its data yet when the query is applied -- the period calc falls back to
+// year-to-date for a month no register reaches, which is the right answer for a
+// link to a month that was later removed.
+const EXPLICIT_PERIOD = /^(m:\d{4}-(0[1-9]|1[0-2])|q:\d{4}-[1-4]|y:\d{4})$/;
+const okPeriod = (v) => PERIODS.indexOf(v) >= 0 || EXPLICIT_PERIOD.test(v || '');
 const PERIOD_LABEL = { ytd: 'YTD', r12: '12 months', quarter: 'Quarter', month: 'Month' };
 
 export default function GlobalDashboard({ user }) {
@@ -229,6 +236,7 @@ export default function GlobalDashboard({ user }) {
             org: s.site ? (s.site_org || 'Not in either register') : (s.org || ''),
             site: s.site ? (s.site_name || s.site) : '',
             period: p.period || 'ytd',
+            periodName: cur.name || '',
             window: cur.label || '',
           });
           setScopeSnap(prev => (prev === next ? prev : next));
@@ -338,7 +346,7 @@ export default function GlobalDashboard({ user }) {
       // figure by it -- so it has to be honoured without a site, which the old
       // "if (site)" guard refused.
       if (site || org) { next.org = org || null; next.site = site || null; }
-      if (PERIODS.indexOf(period) >= 0) next.period = period;
+      if (okPeriod(period)) next.period = period;
       if (Object.keys(next).length) frame.current?.contentWindow?.dash?.setParams(next);
     } catch { /* a malformed query string just means no preselection */ }
     // Read, so the mirror may now write.
@@ -476,7 +484,7 @@ export default function GlobalDashboard({ user }) {
 
   // What the bar states. Parsed from the frame's own filter_scope, so it is the
   // same wording the PDF cover carries.
-  let scope = { org: '', site: '', period: 'ytd', window: '' };
+  let scope = { org: '', site: '', period: 'ytd', periodName: '', window: '' };
   try { if (scopeSnap) scope = { ...scope, ...JSON.parse(scopeSnap) }; } catch { /* keep the default */ }
   const filtered = !!(scope.org || scope.site || (scope.period && scope.period !== 'ytd'));
 
@@ -554,7 +562,7 @@ export default function GlobalDashboard({ user }) {
             <span className="text-[12.5px]" style={{ color: C.muted }}>every organisation, every site</span>
           )}
           <Pill tone="navy">
-            {(PERIOD_LABEL[scope.period] || scope.period || 'YTD')
+            {(scope.periodName || PERIOD_LABEL[scope.period] || scope.period || 'YTD')
               + (scope.window ? ' \u00b7 ' + scope.window : '')}
           </Pill>
           <div className="ml-auto flex items-center gap-2 flex-shrink-0">

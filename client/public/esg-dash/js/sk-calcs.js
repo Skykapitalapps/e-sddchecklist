@@ -226,14 +226,46 @@ dash.calc('period', {
     const mon = (s) => d3.utcFormat('%b')(new Date(s + '-01T00:00:00Z'));
     const label = (a, b) => (a === b ? `${mon(a)} ${a.slice(0, 4)}`
       : a.slice(0, 4) === b.slice(0, 4) ? `${mon(a)}–${mon(b)} ${b.slice(0, 4)}` : `${mon(a)} ${a.slice(0, 4)}–${mon(b)} ${b.slice(0, 4)}`);
-    let cur, prev;
-    if (period === 'month') { cur = [latest, latest]; prev = [ym(y, m - 1), ym(y, m - 1)]; }
-    else if (period === 'quarter') { const e = m - (m % 3); cur = [ym(y, e - 2), ym(y, e)]; prev = [ym(y, e - 5), ym(y, e - 3)]; }
-    else if (period === 'r12') { cur = [ym(y, m - 11), latest]; prev = [ym(y, m - 23), ym(y, m - 12)]; }
-    else { cur = [ym(y, 1), latest]; prev = [ym(y - 1, 1), ym(y - 1, m)]; }
+    let cur, prev, name;
+    // An EXPLICIT period -- a month, quarter or year the reader named -- as
+    // opposed to one measured back from the latest month. Relative periods are
+    // fine for a glance and useless for a question: "Quarter" cannot say which
+    // quarter, and because it takes the last COMPLETED one it can never contain
+    // the latest month reported.
+    const pick = /^([mqy]):(.+)$/.exec(period);
+    const kind = pick ? pick[1] : '';
+    const arg = pick ? pick[2] : '';
+    if (kind === 'm' && /^\d{4}-(0[1-9]|1[0-2])$/.test(arg)) {
+      const [py, pm] = arg.split('-').map(Number);
+      cur = [arg, arg];
+      prev = [ym(py, pm - 1), ym(py, pm - 1)];
+      name = label(arg, arg);
+    } else if (kind === 'q' && /^\d{4}-[1-4]$/.test(arg)) {
+      const [py, pq] = arg.split('-').map(Number);
+      const e = pq * 3;
+      cur = [ym(py, e - 2), ym(py, e)];
+      prev = [ym(py, e - 5), ym(py, e - 3)];
+      name = 'Q' + pq + ' ' + py;
+    } else if (kind === 'y' && /^\d{4}$/.test(arg)) {
+      const py = Number(arg);
+      cur = [ym(py, 1), ym(py, 12)];
+      prev = [ym(py - 1, 1), ym(py - 1, 12)];
+      name = String(py);
+    } else if (period === 'month') {
+      cur = [latest, latest]; prev = [ym(y, m - 1), ym(y, m - 1)]; name = 'Latest month';
+    } else if (period === 'quarter') {
+      const e = m - (m % 3); cur = [ym(y, e - 2), ym(y, e)]; prev = [ym(y, e - 5), ym(y, e - 3)];
+      name = 'Latest full quarter';
+    } else if (period === 'r12') {
+      cur = [ym(y, m - 11), latest]; prev = [ym(y, m - 23), ym(y, m - 12)]; name = 'Last 12 months';
+    } else {
+      cur = [ym(y, 1), latest]; prev = [ym(y - 1, 1), ym(y - 1, m)]; name = 'This year to date';
+    }
     return [
-      { window: 'current', from: cur[0], to: cur[1], label: label(cur[0], cur[1]) },
-      { window: 'previous', from: prev[0], to: prev[1], label: label(prev[0], prev[1]) },
+      // `name` is what the control, the scope bar and the PDF cover all print, so
+      // the period is described in one place rather than read off a button.
+      { window: 'current', from: cur[0], to: cur[1], label: label(cur[0], cur[1]), name },
+      { window: 'previous', from: prev[0], to: prev[1], label: label(prev[0], prev[1]), name: null },
     ];
   },
 });
@@ -246,6 +278,111 @@ dash.calc('scope', {
 });
 
 /* ------------------------------------------------------------------ safety (ERP HSE) */
+
+// ---------------------------------------------------------------------------
+// Which periods the registers can actually answer, and what each one holds.
+//
+// A reader should be able to see what is in a period BEFORE choosing it, rather
+// than pick one and discover four blank tabs. The registers are very unevenly
+// covered -- the grievance register carries nearly two years of dated rows
+// while safety, workforce and health each hold a single month, and not the same
+// month -- so a period that looks ordinary can be answerable by one register
+// only. That is exactly the kind of silence this dashboard exists not to keep.
+//
+// There is no week here, and there cannot be. Nothing in the system stores a
+// week: the HSE weekly reports are transcribed into hseMonthly.js as one block
+// per month, and only grievances carry a date at all.
+// ---------------------------------------------------------------------------
+dash.calc('period_options', {
+  title: 'Choosable periods',
+  description: 'Every month, quarter and year any register reaches, newest first, each with the registers that cover it and the number of grievances received in it. Used to build the period picker; nothing on the page is computed from it.',
+  inputs: ['erp_site_month', 'dd_grievances', 'ohs_month', 'hr_month', 'hse_month'],
+  fn: (erpMonths, grievances, ohs, hr, hse) => {
+    const cover = new Map();
+    const add = (mo, who) => {
+      if (!mo) return;
+      if (!cover.has(mo)) cover.set(mo, new Set());
+      cover.get(mo).add(who);
+    };
+    (erpMonths || []).forEach((r) => add(r.month, 'ERP'));
+    (hse || []).forEach((r) => add(r.month, 'safety & environment'));
+    (hr || []).forEach((r) => add(r.month, 'workforce'));
+    (ohs || []).forEach((r) => add(r.month, 'health'));
+    const griev = new Map();
+    (grievances || []).forEach((r) => {
+      const mo = (r.received_on || '').slice(0, 7);
+      if (!mo) return;
+      griev.set(mo, (griev.get(mo) || 0) + 1);
+      add(mo, 'grievances');
+    });
+
+    const months = [...cover.keys()].sort();
+    if (!months.length) return [];
+
+    const mon = (s) => d3.utcFormat('%b')(new Date(s + '-01T00:00:00Z'));
+    // What a period holds, in the page's own words. Registers first, then the
+    // grievance count, because a count of zero grievances in a month the
+    // register does cover is a measurement and belongs on the label.
+    const holds = (ms) => {
+      const regs = new Set();
+      let g = 0;
+      let gMonths = 0;
+      ms.forEach((mo) => {
+        (cover.get(mo) || new Set()).forEach((w) => { if (w !== 'grievances') regs.add(w); });
+        if (griev.has(mo)) { g += griev.get(mo); gMonths += 1; }
+      });
+      const parts = [...regs];
+      if (gMonths) parts.push(g + (g === 1 ? ' grievance' : ' grievances'));
+      return parts.join(' \u00b7 ');
+    };
+
+    const rows = [];
+    // Newest first: the question is nearly always about the recent past.
+    months.slice().reverse().forEach((mo) => {
+      rows.push({
+        key: 'm:' + mo, kind: 'month',
+        name: mon(mo) + ' ' + mo.slice(0, 4),
+        group: 'A month',
+        holds: holds([mo]),
+        covered: (cover.get(mo) || new Set()).size,
+      });
+    });
+    const quarters = new Map();
+    months.forEach((mo) => {
+      const [yy, mm] = mo.split('-').map(Number);
+      const q = yy + '-' + Math.ceil(mm / 3);
+      if (!quarters.has(q)) quarters.set(q, []);
+      quarters.get(q).push(mo);
+    });
+    [...quarters.keys()].sort().reverse().forEach((q) => {
+      const ms = quarters.get(q);
+      rows.push({
+        key: 'q:' + q, kind: 'quarter',
+        name: 'Q' + q.split('-')[1] + ' ' + q.split('-')[0],
+        group: 'A quarter',
+        holds: holds(ms),
+        covered: ms.length,
+      });
+    });
+    const years = new Map();
+    months.forEach((mo) => {
+      const yy = mo.slice(0, 4);
+      if (!years.has(yy)) years.set(yy, []);
+      years.get(yy).push(mo);
+    });
+    [...years.keys()].sort().reverse().forEach((yy) => {
+      rows.push({
+        key: 'y:' + yy, kind: 'year',
+        name: yy,
+        group: 'A year',
+        holds: holds(years.get(yy)),
+        covered: years.get(yy).length,
+      });
+    });
+    return rows;
+  },
+});
+
 dash.calc('safety', {
   title: 'Safety: period KPIs',
   description: 'KPIs 1–5, 11–13, 25, 26 and 31 for the period and the comparison window. LTIFR = LTI × 1,000,000 ÷ manhours; TRIR = TRI × 200,000 ÷ manhours.',

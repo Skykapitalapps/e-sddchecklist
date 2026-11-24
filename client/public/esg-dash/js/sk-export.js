@@ -60,7 +60,10 @@
   const context = () => {
     const windows = dataOf('period');
     const cur = windows.find((w) => w.window === 'current') || {};
-    const seg = document.querySelector('#sk-f-period .sk-seg-btn.is-on, #sk-f-period .sk-seg-btn[aria-pressed="true"]');
+    // The period's own name, from the calc rather than from whichever button
+    // happens to be lit: once a month or a quarter can be picked explicitly, no
+    // button is lit at all and the cover would have printed the window with no
+    // name in front of it.
     // Read the scope off the calc every figure on the page already obeys, never
     // off the <select>. The control is not a faithful mirror of dash.params():
     // when the chosen site is absent from the option list the box falls back to
@@ -70,7 +73,7 @@
     return {
       org: s.site ? (s.site_org || 'Not in either register') : (s.org || 'All organisations'),
       site: s.site ? (s.site_name || s.site) : 'All sites',
-      period: [seg ? seg.textContent.trim() : null, cur.label].filter(Boolean).join(' · ') || '—',
+      period: [cur.name, cur.label].filter(Boolean).join(' \u00b7 ') || '\u2014',
       comparedWith: (windows.find((w) => w.window === 'previous') || {}).label || null,
       asOf: (dataOf('scope')[0] || {}).as_of || null,
     };

@@ -368,6 +368,38 @@
     sel.disabled = status !== 'ok';
     sel.onchange = () => dash.setParams({ site: sel.value || null });
   });
+  // Pick a real period -- a named month, quarter or year -- and see what is in
+  // it before picking. The four buttons beside this stay: they answer "how are
+  // we doing lately", which is a different question from "what happened in
+  // September", and they are one click rather than two.
+  //
+  // Every option says which registers cover it, because the registers are very
+  // unevenly covered: the grievance register carries nearly two years of dated
+  // rows while safety, workforce and health hold a single month each, and not
+  // the same month. Picking September silently blanks four tabs otherwise.
+  dash.draw('f_when', (sel) => {
+    const res = dash.data('period_options');
+    const rows = res.status === 'ok' && Array.isArray(res.data) ? res.data : [];
+    const cur = dash.params().period || 'ytd';
+    sel.replaceChildren(new Option('Pick a month, quarter or year\u2026', ''));
+    d3.groups(rows, (r) => r.group).forEach(([label, rs]) => {
+      const group = document.createElement('optgroup');
+      group.label = label;
+      rs.forEach((r) => {
+        const o = new Option(r.holds ? r.name + ' \u2014 ' + r.holds : r.name + ' \u2014 no register reaches it', r.key);
+        // A period no register covers stays listed and stays choosable: a reader
+        // asking about it deserves an answer, and the answer is that nothing was
+        // reported. Hiding it would make the gap invisible.
+        if (!r.holds) o.className = 'sk-opt-empty';
+        group.append(o);
+      });
+      sel.append(group);
+    });
+    sel.value = rows.some((r) => r.key === cur) ? cur : '';
+    sel.disabled = res.status !== 'ok' || !rows.length;
+    sel.onchange = () => dash.setParams({ period: sel.value || 'ytd' });
+  });
+
   const periodBtns = [...document.querySelectorAll('#dash-root .sk-seg-btn[data-period]')];
   periodBtns.forEach((b) => b.addEventListener('click', () => dash.setParams({ period: b.dataset.period })));
   const resetBtn = document.querySelector('#dash-root #sk-reset');
