@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import api from '../api';
-import { OWNER } from '../owner';
+import { OWNER, canSeeDashboard } from '../owner';
 
 // Chat nav tab with an unread badge (full chat lives on the /chat page)
 function ChatNavLink({ user }) {
@@ -269,8 +269,8 @@ export default function NavBar({ user, onLogout }) {
               ) : (
                 <>
                   <ChatNavLink user={user} />
-                  {/* Owner only while the global dashboard is being built */}
-                  {user?.username === OWNER && navLink('/esg-dashboard', 'ESG Dashboard')}
+                  {/* The owner, plus the accounts granted it in owner.js */}
+                  {canSeeDashboard(user) && navLink('/esg-dashboard', 'ESG Dashboard')}
                   {user?.role === 'admin' && navLink('/construction', 'Construction Progress')}
                   {navLink('/monitoring', 'Monitoring')}
                   <DropdownMenu

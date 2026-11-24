@@ -12,7 +12,7 @@
 // ---------------------------------------------------------------------------
 const express = require('express');
 const { requireAuth } = require('../auth');
-const { isOwner } = require('../workspace');
+const { canSeeDashboard } = require('../workspace');
 const { LEVEL_VALUES, toCanonicalLevel } = require('../config/escalationLevels');
 const { toCanonical, NATURE_GROUPS } = require('../config/grievanceNatures');
 const HITECH = require('../config/hitechSites');
@@ -24,11 +24,12 @@ const YARD = require('../config/yardPlaces');
 const router = express.Router();
 
 router.use(requireAuth);
-// The owner, plus the ESG Global accounts this dashboard exists for. 404 rather
-// than 403 for everyone else, as before: a role that is not meant to know this
-// screen exists should not be told that it does.
+// The owner, the ESG Global accounts this dashboard exists for, and any account
+// named in DASHBOARD_GUESTS. 404 rather than 403 for everyone else, as before: a
+// role that is not meant to know this screen exists should not be told that it
+// does.
 router.use((req, res, next) => {
-  if (!isOwner(req) && req.user?.role !== 'esg_global') {
+  if (!canSeeDashboard(req)) {
     return res.status(404).json({ error: 'Not found' });
   }
   next();

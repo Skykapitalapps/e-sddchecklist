@@ -20,6 +20,24 @@ const supabase = require('./db');
 const OWNER = process.env.OWNER_USERNAME || 'rudy.choufani@skykapital.com';
 const isOwner = req => req.user?.username === OWNER;
 
+// Who may open the Global ESG Dashboard.
+//
+// Deliberately NOT isOwner. That predicate also gates platform administration
+// and cross-workspace access, so widening it to share one reporting screen
+// would hand out the admin panel with it. This is a separate, narrower list:
+// the fund's own reporting view, nothing else.
+//
+// Admin is not enough on its own -- the role is held by client-side staff too.
+// Add an account here to grant it; the client mirrors this in
+// client/src/owner.js, and that copy only hides the menu item. This one decides.
+const DASHBOARD_GUESTS = new Set(
+  (process.env.DASHBOARD_GUESTS || 'placide.dougah@skykapital.com')
+    .split(',').map(s => s.trim().toLowerCase()).filter(Boolean),
+);
+const canSeeDashboard = req => isOwner(req)
+  || req.user?.role === 'esg_global'
+  || DASHBOARD_GUESTS.has(String(req.user?.username || '').toLowerCase());
+
 // Cache of username -> workspace_id, so a token minted before workspaces
 // existed does not cost a lookup on every request.
 const cache = new Map();
@@ -145,7 +163,7 @@ function scopedDb(req) {
 }
 
 module.exports = {
-  OWNER, isOwner, withWorkspace, resolveWorkspace,
+  OWNER, isOwner, canSeeDashboard, DASHBOARD_GUESTS, withWorkspace, resolveWorkspace,
   applyWorkspace, stamp, inWorkspace, firstWorkspaceId,
   scopedDb, TENANT_TABLES,
 };
