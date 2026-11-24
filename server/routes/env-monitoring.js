@@ -4,7 +4,7 @@ const router = express.Router();
 
 router.use(requireAuth);
 // Confined roles never reach the monitoring module
-router.use(denyRoles('auditor', 'esg_officer'));
+router.use(denyRoles('auditor', 'esg_officer', 'esg_global'));
 
 const DOMAINS = ['air_quality', 'noise', 'groundwater', 'top_soil', 'bottom_soil'];
 

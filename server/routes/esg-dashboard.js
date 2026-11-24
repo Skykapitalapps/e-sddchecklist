@@ -24,8 +24,13 @@ const YARD = require('../config/yardPlaces');
 const router = express.Router();
 
 router.use(requireAuth);
+// The owner, plus the ESG Global accounts this dashboard exists for. 404 rather
+// than 403 for everyone else, as before: a role that is not meant to know this
+// screen exists should not be told that it does.
 router.use((req, res, next) => {
-  if (!isOwner(req)) return res.status(404).json({ error: 'Not found' });
+  if (!isOwner(req) && req.user?.role !== 'esg_global') {
+    return res.status(404).json({ error: 'Not found' });
+  }
   next();
 });
 

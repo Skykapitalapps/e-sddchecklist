@@ -205,6 +205,7 @@ export default function NavBar({ user, onLogout }) {
     : user?.role === 'auditor' ? 'Auditor (Lender)'
     : user?.role === 'construction' ? 'Construction Progress'
     : user?.role === 'esg_officer' ? 'ESG Officer'
+    : user?.role === 'esg_global' ? 'ESG Global'
     : user?.role === 'consultant' ? 'Consultant'
     : CONSULTANT_LABEL[user?.role] || 'Viewer';
 
@@ -252,6 +253,12 @@ export default function NavBar({ user, onLogout }) {
                 <>
                   {navLink('/', 'ESG Check-list')}
                   <ChatNavLink user={user} />
+                </>
+              ) : user?.role === 'esg_global' ? (
+                /* One destination, and no chat link: the API refuses this role
+                   everywhere else, so a menu item would only lead to a 403. */
+                <>
+                  {navLink('/esg-dashboard', 'ESG Dashboard')}
                 </>
               ) : user?.role === 'submitter' ? (
                 <>

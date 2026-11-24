@@ -38,7 +38,14 @@ function requireAdmin(req, res, next) {
 const CONFINED = {
   auditor:     'Forbidden: auditor accounts are limited to their assigned project grievances.',
   esg_officer: 'Forbidden: ESG officer accounts are limited to the ESG check-list.',
+  esg_global:  'Forbidden: ESG Global accounts are limited to the Global ESG Dashboard.',
 };
+
+// Roles that may read but never write. Checked where a route's own gate is an
+// exclusion rather than an allow-list: those let any new role through by
+// default, which is the wrong direction for a reporting account.
+const READ_ONLY = new Set(['auditor', 'esg_global']);
+const isReadOnly = req => READ_ONLY.has(req.user?.role);
 
 function denyRoles(...roles) {
   return function (req, res, next) {
@@ -54,4 +61,4 @@ function denyRoles(...roles) {
 // status, map geometry, documents, internal chat — is off limits.
 const denyAuditor = denyRoles('auditor');
 
-module.exports = { requireAuth, requireAdmin, denyAuditor, denyRoles };
+module.exports = { requireAuth, requireAdmin, denyAuditor, denyRoles, isReadOnly, READ_ONLY };

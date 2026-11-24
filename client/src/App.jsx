@@ -83,6 +83,15 @@ export default function App() {
                 <Route path="/settings" element={<Settings user={user} />} />
                 <Route path="*"         element={<Navigate to="/" />} />
               </>
+            ) : user.role === 'esg_global' ? (
+              /* The Global ESG Dashboard and nothing else. No chat either: this
+                 is a reading account, and the API refuses it everywhere else,
+                 so offering a menu item that 403s would only mislead. */
+              <>
+                <Route path="/esg-dashboard" element={<GlobalDashboard user={user} />} />
+                <Route path="/settings"      element={<Settings user={user} />} />
+                <Route path="*"              element={<Navigate to="/esg-dashboard" />} />
+              </>
             ) : user.role === 'submitter' ? (
               <>
                 <Route path="/grv/submit"     element={<SubmitGrievance />} />

@@ -7,7 +7,7 @@ const router = express.Router();
 const { BUCKET, ALLOWED_EXT } = require('../storage');
 
 router.use(requireAuth);
-router.use(denyRoles('auditor', 'esg_officer'));
+router.use(denyRoles('auditor', 'esg_officer', 'esg_global'));
 
 // Files hang off the ESG check-list: a project, and optionally one item in it.
 router.get('/', async (req, res) => {

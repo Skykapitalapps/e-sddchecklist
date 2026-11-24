@@ -92,8 +92,8 @@ router.get('/assignable', denyAuditor, async (req, res) => {
 // ===== Owner-only user management below =====
 router.use(requireOwner);
 
-const ROLES = ['admin', 'viewer', 'submitter', 'auditor', 'construction', 'esg_officer', 'consultant',
-  'consultant_env', 'consultant_social', 'consultant_heritage', 'consultant_hs'];
+const ROLES = ['admin', 'viewer', 'submitter', 'auditor', 'construction', 'esg_officer', 'esg_global',
+  'consultant', 'consultant_env', 'consultant_social', 'consultant_heritage', 'consultant_hs'];
 
 // GET all users (no password hashes)
 router.get('/', async (req, res) => {

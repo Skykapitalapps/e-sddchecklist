@@ -25,7 +25,7 @@ export default function Settings({ user }) {
     setSaving(false);
   }
 
-  const ROLE_LABELS = { admin: 'Administrator', submitter: 'Grievance Submitter', auditor: 'Auditor (Lender)', construction: 'Construction Progress', esg_officer: 'ESG Officer', consultant: 'Consultant' };
+  const ROLE_LABELS = { admin: 'Administrator', submitter: 'Grievance Submitter', auditor: 'Auditor (Lender)', construction: 'Construction Progress', esg_officer: 'ESG Officer', esg_global: 'ESG Global', consultant: 'Consultant' };
   const roleLabel = ROLE_LABELS[user?.role] || 'Viewer';
 
   return (

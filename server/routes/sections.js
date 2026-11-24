@@ -4,7 +4,7 @@ const { requireAuth, requireAdmin, denyRoles } = require('../auth');
 const router = express.Router();
 
 router.use(requireAuth);
-router.use(denyRoles('auditor', 'esg_officer'));
+router.use(denyRoles('auditor', 'esg_officer', 'esg_global'));
 
 router.get('/', async (req, res) => {
   try {

@@ -1,7 +1,7 @@
 const express = require('express');
 const supabase = require('../db');
 const path = require('path');
-const { requireAuth, requireAdmin, denyRoles } = require('../auth');
+const { requireAuth, requireAdmin, denyRoles, isReadOnly } = require('../auth');
 const { auditorScope, applyScope, isInScope } = require('../scope');
 const { BUCKET, ALLOWED_EXT } = require('../storage');
 // One definition of the categories and the escalation ladder, shared with the
@@ -236,7 +236,10 @@ router.get('/:id', async (req, res) => {
 // POST create grievance — only whitelisted fields accepted (auditors are read-only)
 router.post('/', async (req, res) => {
   try {
-    if (req.user.role === 'auditor') return res.status(403).json({ error: 'Auditor accounts are read-only.' });
+    // An exclusion list here would let every new reporting role through by
+    // default; isReadOnly is the shared set, so adding one role in auth.js
+    // covers this and the attachment gate below together.
+    if (isReadOnly(req)) return res.status(403).json({ error: 'This account is read-only.' });
     const refNo = await nextRefNo(req);
     const {
       date_of_receipt, date_of_registration, project_id, sub_section_id,
@@ -407,7 +410,7 @@ async function grievanceInScope(req, res) {
 // together, and a field consultant who records a complaint has the signed form
 // in hand. Auditors are read-only. Removing a form is narrower: it destroys
 // evidence, so it stays with the people who can close a grievance.
-const canAttach = req => req.user.role !== 'auditor';
+const canAttach = req => !isReadOnly(req);
 const canRemove = req => ['admin', 'submitter'].includes(req.user.role);
 
 router.get('/:id/forms', async (req, res) => {

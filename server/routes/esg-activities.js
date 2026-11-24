@@ -5,7 +5,7 @@ const { auditorScope, applyScope } = require('../scope');
 const router = express.Router();
 
 router.use(requireAuth);
-router.use(denyRoles('esg_officer'));
+router.use(denyRoles('esg_officer', 'esg_global'));
 
 // GET all activities with filters
 router.get('/', async (req, res) => {
