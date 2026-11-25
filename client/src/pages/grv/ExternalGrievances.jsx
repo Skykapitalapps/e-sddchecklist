@@ -566,8 +566,22 @@ export default function ExternalGrievances({
   }
 
   async function handleDelete(id) {
-    if (!window.confirm('Delete this grievance?')) return;
-    await api.delete(`/grievances/${id}`).catch(() => {});
+    // Say what happens to it, because from now on something does: the row is
+    // copied into the deleted-grievance archive before it goes, and the attached
+    // files are left in storage rather than removed with it.
+    if (!window.confirm('Delete this grievance?\n\nA copy is kept in the deleted-grievance archive, with its attachments.')) return;
+    try {
+      await api.delete(`/grievances/${id}`);
+    } catch (e) {
+      // This used to be .catch(() => {}). The server now REFUSES the delete when
+      // it cannot archive the grievance first, and a refusal that reaches nobody
+      // is indistinguishable from a delete that silently did not happen -- the
+      // person would have gone on believing the record was gone, or that the
+      // button was broken.
+      window.alert(e.response?.data?.error || 'Could not delete that grievance.');
+      loadAll();
+      return;
+    }
     setSelected(null);
     loadAll();
   }

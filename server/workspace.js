@@ -128,7 +128,7 @@ function inWorkspace(row, req) {
 // across the platform (workspaces, sector templates, the seed marker) and is
 // left alone.
 const TENANT_TABLES = new Set([
-  'grv_projects', 'grv_sub_sections', 'grievances', 'construction_progress',
+  'grv_projects', 'grv_sub_sections', 'grievances', 'grievances_deleted', 'construction_progress',
   'esg_registers', 'esg_checklist_items', 'esg_categories', 'esg_parties',
   'esg_calendar', 'files', 'map_features', 'feature_comments',
   'sections', 'deliverables', 'campaigns', 'messages',

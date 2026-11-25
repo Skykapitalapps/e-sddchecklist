@@ -527,20 +527,106 @@ router.delete('/:id/forms/:fileId', async (req, res) => {
   }
 });
 
-// DELETE grievance — admin only
+// ---------------------------------------------------------------------------
+// DELETE grievance — admin only, and archived first.
+//
+// This used to be permanent: it removed the stored objects from the bucket,
+// deleted the row, and let the child rows go by foreign-key cascade. There is no
+// audit log in this database, so a deleted grievance left no trace except a hole
+// in the reference numbering. For a lender-facing evidence base that is the
+// wrong default -- a grievance is the record of something a community reported,
+// and the fact that it existed is part of the record whatever the reason for
+// removing it.
+//
+// Two deliberate choices:
+//   * The archive write happens BEFORE the delete, and a failed write refuses
+//     the delete. A delete that quietly skips the archive while the screen says
+//     the evidence is kept is worse than one that fails loudly.
+//   * The stored objects are left in the bucket. They are the evidence; their
+//     metadata rows do not survive the cascade, so the paths are copied into the
+//     archive and the objects stay where those paths point.
+// ---------------------------------------------------------------------------
+const ARCHIVE = 'grievances_deleted';
+
 router.delete('/:id', requireAdmin, async (req, res) => {
   try {
-    // Take the stored objects with it; the rows go by foreign-key cascade.
+    const { data: row, error: readErr } = await req.db.from('grievances')
+      .select('*').eq('id', req.params.id).single();
+    if (readErr || !row) return res.status(404).json({ error: 'Grievance not found.' });
+
     const { data: files } = await req.db.from('files')
-      .select('stored_path').eq('grievance_id', req.params.id);
-    if (files?.length) {
-      await supabase.storage.from(BUCKET).remove(files.map(f => f.stored_path));
+      .select('id, filename, stored_path, uploaded_at, uploaded_by, doc_type')
+      .eq('grievance_id', req.params.id);
+
+    const { error: archErr } = await req.db.from(ARCHIVE).insert({
+      grievance_id: row.id,
+      reference_no: row.reference_no || null,
+      community_name: row.community_name || null,
+      status: row.status || null,
+      // Text in the archive, so a malformed date in the original cannot make the
+      // write fail -- and a failed write blocks the delete.
+      date_of_receipt: row.date_of_receipt ? String(row.date_of_receipt) : null,
+      project_id: row.project_id || null,
+      sub_section_id: row.sub_section_id || null,
+      snapshot: row,
+      files: files || [],
+      deleted_by: req.user?.username || null,
+    });
+    if (archErr) {
+      console.error('DELETE /grievances/:id refused, could not archive:', archErr);
+      return res.status(503).json({
+        error: 'Nothing was deleted. This grievance could not be archived first, '
+          + 'so it has been left where it is. Run scripts/sql/grievances_archive.sql '
+          + 'in the Supabase SQL editor, then try again.',
+      });
     }
+
     const { error } = await req.db.from('grievances').delete().eq('id', req.params.id);
     if (error) throw error;
-    res.json({ success: true });
+    res.json({ success: true, archived: true });
   } catch (err) {
     console.error('DELETE /grievances/:id error:', err);
+    res.status(500).json({ error: 'An internal error occurred' });
+  }
+});
+
+// What has been deleted. Admin only, read-only, newest first. An archive nobody
+// can open is a backup nobody has tested.
+router.get('/deleted/list', requireAdmin, async (req, res) => {
+  try {
+    const { data, error } = await req.db.from(ARCHIVE)
+      .select('archive_id, grievance_id, reference_no, community_name, status, date_of_receipt, files, deleted_at, deleted_by')
+      .order('deleted_at', { ascending: false })
+      .limit(Math.min(parseInt(req.query.limit, 10) || 200, 1000));
+    if (error) {
+      // Say which of the two it is. "Not set up yet" and "broken" need different
+      // actions from whoever is reading.
+      return res.status(503).json({
+        error: 'The deleted-grievance archive is not available. If it has not been '
+          + 'created yet, run scripts/sql/grievances_archive.sql in the Supabase SQL editor.',
+        detail: error.message,
+      });
+    }
+    res.json((data || []).map(r => ({
+      ...r,
+      attachments: Array.isArray(r.files) ? r.files.length : 0,
+      files: undefined,
+    })));
+  } catch (err) {
+    console.error('GET /grievances/deleted/list error:', err);
+    res.status(500).json({ error: 'An internal error occurred' });
+  }
+});
+
+// One archived grievance in full, including every column it had. Admin only.
+router.get('/deleted/:archiveId', requireAdmin, async (req, res) => {
+  try {
+    const { data, error } = await req.db.from(ARCHIVE)
+      .select('*').eq('archive_id', req.params.archiveId).single();
+    if (error || !data) return res.status(404).json({ error: 'Not in the archive.' });
+    res.json(data);
+  } catch (err) {
+    console.error('GET /grievances/deleted/:archiveId error:', err);
     res.status(500).json({ error: 'An internal error occurred' });
   }
 });
