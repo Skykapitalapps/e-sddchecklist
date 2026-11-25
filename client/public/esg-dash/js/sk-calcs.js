@@ -1716,6 +1716,33 @@ dash.calc('clinic_conditions', {
       figure that is small for want of data reads exactly like a figure that is
       small because nothing happened. */
 
+// Every field hr_now returns, all null. Shared by the "nothing typed in"
+// branch and the out-of-scope guard, so "no HR register at all" and "the
+// register says nothing about this selection" render identically. They should:
+// in both cases nothing has been measured.
+const EMPTY_HR = {
+  month: null, snapshot_on: null, active: null, active_sites: null, subcontractors: null, expatriates: null,
+  own_staff: null, female: null, female_pct: null, male: null, gender_unknown: null,
+  nigerian: null, nigerian_pct: null, non_nigerian: null, non_nigerian_pct: null,
+  company_active: null, site_scoped: false, scope_label: null,
+  sites_reported: null, sites_expected: null, reporting_pct: null, sites_missing: null, week_ending: null,
+  attendance_clocked: null, attendance_expected: null, attendance_pct: null, attendance_coverage_pct: null,
+  unmatched_punches: null, new_hires: null, exits: null, terminations: null, transfers: null, net_change: null,
+  internal_grievances: null, employees_without_division: null, source: null,
+};
+
+// Does the current filter reach the operational register at all?
+//
+// The workforce report is keyed on Hitech's yard codes. A highway section is a
+// grievance-register key, and a section deliberately does not widen to its
+// yards (only 21 of 65 are placed, so it would sum whichever fraction happens
+// to be on the map). So under a section filter the HR register has nothing to
+// say -- and saying nothing has to mean an em dash, not the company total.
+const hrOutOfScope = (scope) => {
+  const sc = (scope || [])[0] || {};
+  return !!((sc.org || sc.site) && !sc.covers_operational);
+};
+
 const hrLatest = (months) => {
   const rows = (months || []).filter((r) => r && r.month).slice().sort((a, b) => (a.month < b.month ? -1 : 1));
   return rows[rows.length - 1] || null;
@@ -1758,16 +1785,12 @@ dash.calc('hr_now', {
   fn: (months, gender, nationality, employment, scope) => {
     const r = hrLatest(months);
     // Nothing typed in is not the same as nobody on the register.
-    if (!r) {
-      return [{ month: null, snapshot_on: null, active: null, active_sites: null, subcontractors: null, expatriates: null,
-        own_staff: null, female: null, female_pct: null, male: null, gender_unknown: null,
-        nigerian: null, nigerian_pct: null, non_nigerian: null, non_nigerian_pct: null,
-        company_active: null, site_scoped: false, scope_label: null,
-        sites_reported: null, sites_expected: null, reporting_pct: null, sites_missing: null, week_ending: null,
-        attendance_clocked: null, attendance_expected: null, attendance_pct: null, attendance_coverage_pct: null,
-        unmatched_punches: null, new_hires: null, exits: null, terminations: null, transfers: null, net_change: null,
-        internal_grievances: null, employees_without_division: null, source: null }];
-    }
+    if (!r) return [{ ...EMPTY_HR }];
+    // A selection the workforce register cannot answer. Without this the
+    // headcount fell through to the company figure, so filtering to a highway
+    // section printed all 14,404 people under that section's name -- directly
+    // above this tab's own note saying nothing is reported for it.
+    if (hrOutOfScope(scope)) return [{ ...EMPTY_HR }];
     const m = r.month;
     const pick = (rows, names) => d3.sum((rows || []).filter((x) => x.month === m && names.includes(x.name)), (x) => +x.headcount || 0);
     // The company figure stays the denominator for every share on this tab.
@@ -1839,8 +1862,9 @@ dash.calc('hr_now', {
 dash.calc('hr_months', {
   title: 'Workforce by month',
   description: 'The headcount in each monthly HR snapshot, oldest first. One bar per month sent in; the series grows as months are added.',
-  inputs: ['hr_month'],
-  fn: (months) => {
+  inputs: ['hr_month', 'filter_scope'],
+  fn: (months, scope) => {
+    if (hrOutOfScope(scope)) return [];
     const rows = (months || []).filter((r) => r && r.month).slice().sort((a, b) => (a.month < b.month ? -1 : 1));
     const last = rows[rows.length - 1];
     if (!last) return [];
@@ -1852,9 +1876,14 @@ dash.calc('hr_months', {
     return d3.range(11, -1, -1).map((k) => {
       const mo = new Date(Date.UTC(y, m - 1 - k, 1)).toISOString().slice(0, 7);
       const r = by.get(mo);
-      const active = r ? +r.active || 0 : 0;
-      const sub = r ? +r.subcontractors || 0 : 0;
-      return { month: mo, active, subcontractors: sub, own_staff: active - sub };
+      // A month with no snapshot is unknown, not a month of nobody. The bars
+      // skip a null the same way they skip a zero, but the tooltip then reads
+      // an em dash instead of "0 people", and the figures cannot contradict the
+      // hero card above, which already nulls these fields.
+      if (!r) return { month: mo, active: null, subcontractors: null, own_staff: null };
+      const active = +r.active || null;
+      const sub = r.subcontractors == null ? null : +r.subcontractors;
+      return { month: mo, active, subcontractors: sub, own_staff: active == null ? null : active - (sub || 0) };
     });
   },
 });
@@ -1862,36 +1891,37 @@ dash.calc('hr_months', {
 dash.calc('hr_division_split', {
   title: 'Where they work, by division',
   description: 'The headcount split across the operating divisions in the latest snapshot. Company-wide.',
-  inputs: ['hr_divisions', 'hr_month'],
-  fn: (rows, months) => hrSplit(rows, (hrLatest(months) || {}).month),
+  inputs: ['hr_divisions', 'hr_month', 'filter_scope'],
+  fn: (rows, months, scope) => (hrOutOfScope(scope) ? [] : hrSplit(rows, (hrLatest(months) || {}).month)),
 });
 
 dash.calc('hr_employment_split', {
   title: 'Employment type',
   description: 'Direct employees against subcontractor workers in the latest snapshot. Company-wide.',
-  inputs: ['hr_employment', 'hr_month'],
-  fn: (rows, months) => hrSplit(rows, (hrLatest(months) || {}).month),
+  inputs: ['hr_employment', 'hr_month', 'filter_scope'],
+  fn: (rows, months, scope) => (hrOutOfScope(scope) ? [] : hrSplit(rows, (hrLatest(months) || {}).month)),
 });
 
 dash.calc('hr_gender_split', {
   title: 'Gender',
   description: 'The gender recorded on the register in the latest snapshot, including those with none recorded. Company-wide. IFC PS2 asks for this; it is not a performance figure but it is a reported one.',
-  inputs: ['hr_gender', 'hr_month'],
-  fn: (rows, months) => hrSplit(rows, (hrLatest(months) || {}).month),
+  inputs: ['hr_gender', 'hr_month', 'filter_scope'],
+  fn: (rows, months, scope) => (hrOutOfScope(scope) ? [] : hrSplit(rows, (hrLatest(months) || {}).month)),
 });
 
 dash.calc('hr_nationality_split', {
   title: 'Nationality',
   description: 'Nigerian against non-Nigerian workers in the latest snapshot -- the local-content figure a lender asks for. Company-wide.',
-  inputs: ['hr_nationality', 'hr_month'],
-  fn: (rows, months) => hrSplit(rows, (hrLatest(months) || {}).month),
+  inputs: ['hr_nationality', 'hr_month', 'filter_scope'],
+  fn: (rows, months, scope) => (hrOutOfScope(scope) ? [] : hrSplit(rows, (hrLatest(months) || {}).month)),
 });
 
 dash.calc('hr_site_rows', {
   title: 'Headcount by site',
   description: 'Every active site in the monthly HR report, largest first, and a final row for anyone the register holds with no site recorded. In October 2026 that is 218 of 14,404, and 16 of the 65 sites have nobody assigned.',
-  inputs: ['hr_sites', 'hr_month', 'erp_sites'],
-  fn: (rows, months, register) => {
+  inputs: ['hr_sites', 'hr_month', 'erp_sites', 'filter_scope'],
+  fn: (rows, months, register, scope) => {
+    if (hrOutOfScope(scope)) return [];
     const r = hrLatest(months) || {};
     const others = r.active_sites && r.sites_itemised ? r.active_sites - r.sites_itemised : null;
     // With every active site listed, what is left over is not a site at all:
@@ -1914,8 +1944,9 @@ dash.calc('hr_site_rows', {
 dash.calc('hr_department_rows', {
   title: 'Headcount by department',
   description: 'The departments itemised in the monthly HR report, largest first, and the remainder of the workforce as one further row.',
-  inputs: ['hr_departments', 'hr_month'],
-  fn: (rows, months) => {
+  inputs: ['hr_departments', 'hr_month', 'filter_scope'],
+  fn: (rows, months, scope) => {
+    if (hrOutOfScope(scope)) return [];
     const r = hrLatest(months) || {};
     return hrRank(rows, r.month, r.company_active || r.active, 'Departments not itemised in the report');
   },
@@ -1924,8 +1955,9 @@ dash.calc('hr_department_rows', {
 dash.calc('hr_role_rows', {
   title: 'Headcount by job role',
   description: 'The job roles itemised in the monthly HR report, largest first, and the remainder of the workforce as one further row.',
-  inputs: ['hr_roles', 'hr_month'],
-  fn: (rows, months) => {
+  inputs: ['hr_roles', 'hr_month', 'filter_scope'],
+  fn: (rows, months, scope) => {
+    if (hrOutOfScope(scope)) return [];
     const r = hrLatest(months) || {};
     return hrRank(rows, r.month, r.company_active || r.active, 'Roles not itemised in the report');
   },
