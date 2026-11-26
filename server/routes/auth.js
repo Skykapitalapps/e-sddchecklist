@@ -28,9 +28,17 @@ function loginRateLimit(req, res, next) {
 }
 
 router.post('/login', loginRateLimit, async (req, res) => {
-  const { username, password } = req.body;
-  if (!username || !password) {
+  try {
+  const { username, password } = req.body || {};
+  // Types, not just presence. A non-string username reached .toLowerCase() and
+  // threw inside an async handler with no catch, which in a serverless runtime
+  // takes the instance down -- and takes the in-memory login throttle with it,
+  // so the crash was also the way to reset the attempt counter.
+  if (typeof username !== 'string' || typeof password !== 'string' || !username || !password) {
     return res.status(400).json({ error: 'Username and password required' });
+  }
+  if (username.length > 320 || password.length > 1024) {
+    return res.status(400).json({ error: 'Invalid credentials' });
   }
 
   // Normalize to lowercase to prevent case confusion
@@ -91,6 +99,14 @@ router.post('/login', loginRateLimit, async (req, res) => {
     workspace,
     ...scope,
   });
+  } catch (err) {
+    // Nothing from the failure reaches the caller: a database message here
+    // names tables and columns, and a stack trace names paths. The detail goes
+    // to the server log, and the caller gets the same answer as a wrong
+    // password, so a malformed request cannot be told from a rejected one.
+    console.error('POST /auth/login error:', err && err.message);
+    res.status(401).json({ error: 'Invalid credentials' });
+  }
 });
 
 module.exports = router;

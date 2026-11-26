@@ -1,7 +1,12 @@
 const express = require('express');
 const supabase = require('../db');
 const path = require('path');
-const { requireAuth, requireAdmin, requireModule, isReadOnly } = require('../auth');
+const { requireAuth, requireAdmin, requireModule } = require('../auth');
+
+// Who may create a grievance or attach a document to one. A positive set: a
+// role added later writes nothing until it is named here.
+const CAN_WRITE = new Set(['admin', 'submitter']);
+const canWrite = (req) => CAN_WRITE.has(req.user?.role);
 const { auditorScope, applyScope, isInScope } = require('../scope');
 const { BUCKET, ALLOWED_EXT } = require('../storage');
 // One definition of the categories and the escalation ladder, shared with the
@@ -241,10 +246,10 @@ router.get('/:id', async (req, res) => {
 // POST create grievance — only whitelisted fields accepted (auditors are read-only)
 router.post('/', async (req, res) => {
   try {
-    // An exclusion list here would let every new reporting role through by
-    // default; isReadOnly is the shared set, so adding one role in auth.js
-    // covers this and the attachment gate below together.
-    if (isReadOnly(req)) return res.status(403).json({ error: 'This account is read-only.' });
+    // A positive set. isReadOnly named only auditor and esg_global, so every
+    // other role reaching this router could file a grievance -- 'viewer', a
+    // read-across account, among them.
+    if (!canWrite(req)) return res.status(403).json({ error: 'This account may not file a grievance.' });
     const refNo = await nextRefNo(req);
     const {
       date_of_receipt, date_of_registration, project_id, sub_section_id,
@@ -337,7 +342,23 @@ router.patch('/:id', async (req, res) => {
         ? { status, resolving_solution: String(resolving_solution).slice(0, 5000), closed_at: new Date().toISOString() }
         : { status, closed_at: null };
     } else {
-      payload = { ...req.body };
+      // An allow-list, not the whole body. Spreading req.body let a caller write
+      // any column of the row: workspace_id (moving the grievance, and the
+      // complainant named in it, into another client's register), submitted_by
+      // (rewriting who filed it), closed_at (back-dating a closure the lender
+      // report then prints), and reference_no.
+      //
+      // closed_at is deliberately NOT in this list. It is an audit field and is
+      // derived from the status transition below, the same way the create path
+      // and the submitter branch above derive it.
+      const EDITABLE = ['status', 'resolving_solution', 'risk_significance', 'priority_level',
+        'escalation_level', 'nature_type', 'nature_of_grievance', 'issue_description',
+        'proposed_resolution', 'deadline', 'date_of_receipt', 'date_of_registration',
+        'date_of_acknowledgment', 'next_follow_up_date', 'pdca', 'lesson_learned',
+        'follow_up_required', 'community_name', 'complaint_relationship',
+        'project_id', 'sub_section_id'];
+      payload = {};
+      for (const f of EDITABLE) if (req.body[f] !== undefined) payload[f] = req.body[f];
 
       // An edit has to respect the list too. Six grievances reached the
       // database with made-up categories because only the create route
@@ -361,9 +382,10 @@ router.patch('/:id', async (req, res) => {
     // Closing a grievance means the signed closing form exists. Checked here
     // and not only in the browser, and only on the open -> closed step, so
     // editing an already-closed record is not blocked by it.
+    const { data: before } = await req.db
+      .from('grievances').select('status').eq('id', req.params.id).single();
+
     if (payload.status === 'closed') {
-      const { data: before } = await req.db
-        .from('grievances').select('status').eq('id', req.params.id).single();
       if (before && before.status !== 'closed') {
         const missing = await closingFormMissing(req, req.params.id);
         if (missing) {
@@ -373,6 +395,13 @@ router.patch('/:id', async (req, res) => {
         }
       }
     }
+
+    // Derived from the transition, never taken from the request: the lender
+    // report prints this date, so a caller must not be able to choose it.
+    if (payload.status === 'closed' && before && before.status !== 'closed') {
+      payload.closed_at = new Date().toISOString();
+    }
+    if (payload.status === 'open') payload.closed_at = null;
 
     payload.updated_at = new Date().toISOString();
     delete payload.id; delete payload.reference_no;
@@ -415,7 +444,9 @@ async function grievanceInScope(req, res) {
 // together, and a field consultant who records a complaint has the signed form
 // in hand. Auditors are read-only. Removing a form is narrower: it destroys
 // evidence, so it stays with the people who can close a grievance.
-const canAttach = req => !isReadOnly(req);
+// Minting a signed upload URL is a write. Same positive set as filing one:
+// an exclusion list here handed the ability to every unnamed role.
+const canAttach = req => canWrite(req);
 const canRemove = req => ['admin', 'submitter'].includes(req.user.role);
 
 router.get('/:id/forms', async (req, res) => {

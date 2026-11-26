@@ -115,6 +115,25 @@ function stamp(payload, req) {
   return id ? { ...payload, workspace_id: id } : payload;
 }
 
+// A scoped UPDATE may never carry workspace_id.
+//
+// stamp() decides which client a NEW row belongs to. An update must not be able
+// to decide it again: PATCH /api/grievances/:id copied the whole request body
+// into the update, so a client's own admin could set workspace_id and push a
+// grievance -- with its complainant's name -- into another client's register,
+// where their own account could then read it. The route now allow-lists its
+// fields, but this is the half that cannot be forgotten: a route added later
+// inherits the refusal instead of inheriting the bug.
+//
+// The one place that legitimately moves an account between workspaces,
+// admin.js's workspace transfer, writes through the raw client, not this one.
+const stripWorkspace = (payload) => {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return payload;
+  if (!('workspace_id' in payload)) return payload;
+  const { workspace_id, ...rest } = payload;
+  return rest;
+};
+
 // Is this row one the caller is allowed to touch? Used on direct id access,
 // where a filter is not enough.
 function inWorkspace(row, req) {
@@ -151,7 +170,7 @@ function scopedDb(req) {
       const narrow = builder => applyWorkspace(builder, req);
       return {
         select: (...a) => narrow(q.select(...a)),
-        update: (payload, ...a) => narrow(q.update(payload, ...a)),
+        update: (payload, ...a) => narrow(q.update(stripWorkspace(payload), ...a)),
         delete: (...a) => narrow(q.delete(...a)),
         insert: (payload, ...a) => q.insert(
           Array.isArray(payload) ? payload.map(p => stamp(p, req)) : stamp(payload, req), ...a),

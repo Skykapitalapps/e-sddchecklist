@@ -44,7 +44,10 @@ const CONFINED = {
 // Roles that may read but never write. Checked where a route's own gate is an
 // exclusion rather than an allow-list: those let any new role through by
 // default, which is the wrong direction for a reporting account.
-const READ_ONLY = new Set(['auditor', 'esg_global']);
+// 'viewer' belongs here: the role guide calls it "Read-only ... cannot change
+// anything. For stakeholders who should look, not edit." It was missing, which
+// is how a viewer could file a grievance and attach documents to one.
+const READ_ONLY = new Set(['auditor', 'esg_global', 'viewer']);
 const isReadOnly = req => READ_ONLY.has(req.user?.role);
 
 function denyRoles(...roles) {

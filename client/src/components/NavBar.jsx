@@ -273,13 +273,18 @@ export default function NavBar({ user, onLogout }) {
                   {canSeeDashboard(user) && navLink('/esg-dashboard', 'ESG Dashboard')}
                   {user?.role === 'admin' && navLink('/construction', 'Construction Progress')}
                   {navLink('/monitoring', 'Monitoring')}
+                  {/* A read-only account is not offered the screens it cannot
+                      use. The API refuses the write either way; offering the
+                      form and then rejecting it is a worse way to say no. */}
                   <DropdownMenu
                     label="External Grievances"
                     items={[
                       { path: '/grv/grievances',           label: 'Grievances Dashboard' },
-                      { path: '/grv/settings',             label: 'Project Settings' },
-                      { path: '/grv/resolving-solutions',  label: 'Resolving Solutions' },
-                      { path: '/grv/submit',               label: 'Submit Grievance' },
+                      ...(user?.role === 'admin' ? [
+                        { path: '/grv/settings',             label: 'Project Settings' },
+                        { path: '/grv/resolving-solutions',  label: 'Resolving Solutions' },
+                        { path: '/grv/submit',               label: 'Submit Grievance' },
+                      ] : []),
                     ]}
                   />
                   {navLink('/map', 'Site Map')}
