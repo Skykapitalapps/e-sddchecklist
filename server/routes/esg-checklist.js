@@ -6,12 +6,11 @@
 // ---------------------------------------------------------------------------
 const express = require('express');
 const supabase = require('../db');
-const { requireAuth, requireAdmin, denyAuditor, denyRoles } = require('../auth');
+const { requireAuth, requireAdmin, requireModule } = require('../auth');
 const router = express.Router();
 
 router.use(requireAuth);
-router.use(denyAuditor);
-router.use(denyRoles('esg_global'));
+router.use(requireModule('esg-checklist'));
 
 // ESG officers run the check-list day to day; only admins change the shared
 // setup (projects, sub-sections, register types).

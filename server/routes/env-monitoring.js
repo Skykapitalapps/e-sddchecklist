@@ -1,10 +1,10 @@
 const express = require('express');
-const { requireAuth, requireAdmin, denyRoles } = require('../auth');
+const { requireAuth, requireAdmin, requireModule } = require('../auth');
 const router = express.Router();
 
 router.use(requireAuth);
 // Confined roles never reach the monitoring module
-router.use(denyRoles('auditor', 'esg_officer', 'esg_global'));
+router.use(requireModule('env-monitoring'));
 
 const DOMAINS = ['air_quality', 'noise', 'groundwater', 'top_soil', 'bottom_soil'];
 

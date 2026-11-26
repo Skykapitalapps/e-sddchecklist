@@ -17,3 +17,11 @@ scripts/.sokoto-merge-backup.json
 # Generated ESG reports: they carry live figures and are rebuilt on demand.
 esg-dashboard-report*.pdf
 SMR-report*.pdf
+
+# Nothing generated may sit in the public web root. client/public/ is copied
+# verbatim into the deployed build, so a staged report or data dump placed here
+# becomes an unauthenticated URL on the live site. One such file -- a 518 kB
+# export of the whole grievance register -- was built here while generating a
+# PDF and only caught by a security review.
+client/public/esg-dash/__*
+client/public/**/__*

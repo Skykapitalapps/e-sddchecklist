@@ -1,7 +1,7 @@
 const express = require('express');
 const supabase = require('../db');
 const path = require('path');
-const { requireAuth, requireAdmin, denyRoles, isReadOnly } = require('../auth');
+const { requireAuth, requireAdmin, requireModule, isReadOnly } = require('../auth');
 const { auditorScope, applyScope, isInScope } = require('../scope');
 const { BUCKET, ALLOWED_EXT } = require('../storage');
 // One definition of the categories and the escalation ladder, shared with the
@@ -55,7 +55,7 @@ router.use(requireAuth);
 // reads the register server-side. The Grievance Tracker is not rendered for
 // that role, so nothing it can see needs this -- and leaving it open would have
 // handed a reading account the whole register through a hand-typed URL.
-router.use(denyRoles('esg_officer', 'esg_global'));
+router.use(requireModule('grievances'));
 
 // The next reference number. Each client counts from GRV-001 -- a borrower's
 // own register should not start at 303 because another client got there first.

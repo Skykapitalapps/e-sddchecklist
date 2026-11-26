@@ -61,4 +61,65 @@ function denyRoles(...roles) {
 // status, map geometry, documents, internal chat — is off limits.
 const denyAuditor = denyRoles('auditor');
 
-module.exports = { requireAuth, requireAdmin, denyAuditor, denyRoles, isReadOnly, READ_ONLY };
+// ---------------------------------------------------------------------------
+// What each role may reach, as an ALLOW-list.
+//
+// Every confined router used to gate by exclusion -- denyRoles('auditor',
+// 'esg_officer', 'esg_global') and so on. An exclusion list answers "who is
+// shut out", which means every role it does not name is let in, including any
+// role added afterwards. Measured against the app's own role guide, 57
+// role/module pairs reached a module the guide does not grant: the contractor's
+// own 'construction' login and all five field-consultant roles could read the
+// whole community grievance register, the scanned grievance and closing forms,
+// the lender ESAP/RFI findings, the data room, the environmental results and
+// the internal staff chat. For a grievance mechanism that is precisely the
+// retaliation exposure it exists to prevent.
+//
+// This map answers the other question -- "what may this role reach" -- so a
+// role with no entry reaches nothing. That is the direction that cannot be
+// forgotten: adding a role to users.js now grants it nothing until it is named
+// here, instead of granting it everything until someone remembers to exclude it.
+//
+// Module names are the route FILES, not the mount paths: server/routes/map.js
+// is 'map' wherever it is mounted, and projects.js is 'projects' even though it
+// is also mounted at /api/grv-projects.
+// ---------------------------------------------------------------------------
+const ROLE_MODULES = {
+  admin: ['grievances', 'esg-activities', 'esg-checklist', 'files', 'sections',
+    'deliverables', 'env-monitoring', 'construction', 'map', 'chat', 'projects',
+    'users', 'admin', 'esg-dashboard'],
+  // Read-across account: the same screens as an admin, without user or platform
+  // administration. Writing is refused per route, not here.
+  viewer: ['grievances', 'esg-activities', 'esg-checklist', 'files', 'sections',
+    'deliverables', 'env-monitoring', 'construction', 'map', 'chat', 'projects'],
+  // Files and logs a grievance, and nothing else.
+  submitter: ['grievances', 'esg-activities', 'chat', 'projects'],
+  // Lender account, further confined to its granted projects by scope.js.
+  auditor: ['grievances', 'esg-activities', 'projects'],
+  // The ESG check-list, and the assignable-user list it needs to fill a field.
+  esg_officer: ['esg-checklist', 'chat', 'projects', 'users'],
+  // One screen. The dashboard's own gate narrows this further.
+  esg_global: ['esg-dashboard'],
+  // The contractor: its own progress matrix and the site map. NOT the register
+  // of grievances filed against it.
+  construction: ['construction', 'map', 'chat', 'projects'],
+  // Field accounts: GPS capture on the map.
+  consultant: ['map', 'chat', 'projects'],
+  consultant_env: ['map', 'chat', 'projects'],
+  consultant_social: ['map', 'chat', 'projects'],
+  consultant_heritage: ['map', 'chat', 'projects'],
+  consultant_hs: ['map', 'chat', 'projects'],
+};
+
+// Mounted on a router straight after requireAuth, so req.user is populated.
+function requireModule(mod) {
+  return function (req, res, next) {
+    const allowed = ROLE_MODULES[req.user?.role];
+    if (!allowed || allowed.indexOf(mod) < 0) {
+      return res.status(403).json({ error: CONFINED[req.user?.role] || 'Forbidden' });
+    }
+    next();
+  };
+}
+
+module.exports = { requireAuth, requireAdmin, denyAuditor, denyRoles, isReadOnly, READ_ONLY, requireModule, ROLE_MODULES };

@@ -1,10 +1,10 @@
 const express = require('express');
 const supabase = require('../db');
-const { requireAuth, denyRoles } = require('../auth');
+const { requireAuth, requireModule } = require('../auth');
 const router = express.Router();
 
 router.use(requireAuth);
-router.use(denyRoles('auditor', 'esg_officer', 'esg_global'));
+router.use(requireModule('map'));
 
 const TYPES = ['road', 'extraction', 'facility', 'facility_area'];
 

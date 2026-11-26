@@ -1,10 +1,10 @@
 const express = require('express');
 const supabase = require('../db');
-const { requireAuth, requireAdmin, denyRoles } = require('../auth');
+const { requireAuth, requireAdmin, requireModule } = require('../auth');
 const router = express.Router();
 
 router.use(requireAuth);
-router.use(denyRoles('auditor', 'esg_officer', 'esg_global'));
+router.use(requireModule('sections'));
 
 router.get('/', async (req, res) => {
   try {

@@ -1,6 +1,6 @@
 const express = require('express');
 const supabase = require('../db');
-const { requireAuth, requireAdmin } = require('../auth');
+const { requireAuth, requireAdmin, requireModule } = require('../auth');
 const router = express.Router();
 
 function requireAdminOrConstruction(req, res, next) {
@@ -13,6 +13,7 @@ function requireAdminOrConstruction(req, res, next) {
 
 // Read access for both admin and construction roles; write operations keep requireAdmin
 router.use(requireAuth);
+router.use(requireModule('construction'));
 
 // GET all rows with optional filters
 router.get('/', requireAdminOrConstruction, async (req, res) => {

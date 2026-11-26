@@ -1,11 +1,10 @@
 const express = require('express');
 const supabase = require('../db');
-const { requireAuth, denyAuditor, denyRoles } = require('../auth');
+const { requireAuth, requireModule } = require('../auth');
 const router = express.Router();
 
 router.use(requireAuth);
-router.use(denyAuditor);
-router.use(denyRoles('esg_global'));
+router.use(requireModule('chat'));
 
 // GET recent messages (oldest → newest)
 router.get('/', async (req, res) => {

@@ -1,11 +1,11 @@
 const express = require('express');
 const supabase = require('../db');
-const { requireAuth, requireAdmin, denyRoles } = require('../auth');
+const { requireAuth, requireAdmin, requireModule } = require('../auth');
 const { auditorScope, applyScope } = require('../scope');
 const router = express.Router();
 
 router.use(requireAuth);
-router.use(denyRoles('esg_officer', 'esg_global'));
+router.use(requireModule('esg-activities'));
 
 // GET all activities with filters
 router.get('/', async (req, res) => {
