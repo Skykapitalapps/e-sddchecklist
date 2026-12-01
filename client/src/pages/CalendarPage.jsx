@@ -20,8 +20,10 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December'];
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-const STREAMS = ['SMR', 'ESDD', 'ESAP', 'RFI', 'Annual monitoring report',
-  'Lender site visit', 'IESC review', 'Lender reporting', 'General'];
+// A stream is the facility agreement a report belongs to, because that is what
+// sets the dates: each agreement has its own signature date and its own cycle
+// counted from it. The report type goes in the name.
+const STREAMS = ['LCCH 1', 'LCCH 2', 'LCCH 3', 'LCCH 4', 'SBS 2', 'General'];
 
 const FREQ = [
   ['quarterly', 'Quarterly'],
@@ -46,6 +48,21 @@ const KIND = {
 };
 const kindOf = (e) => KIND[e.source] || KIND.entry;
 
+// One colour per stream, so a month reads by facility at a glance. Assigned by
+// the sorted order of the streams actually present, not by a hash: a hash gives
+// two sections the same colour as soon as it collides, which is exactly the
+// case the colour exists to tell apart.
+const PALETTE = [
+  { bg: '#e0e7ff', fg: '#3730a3', dot: '#4f46e5' },
+  { bg: '#dcfce7', fg: '#14532d', dot: '#16a34a' },
+  { bg: '#ffedd5', fg: '#7c2d12', dot: '#ea580c' },
+  { bg: '#cffafe', fg: '#155e75', dot: '#0891b2' },
+  { bg: '#fae8ff', fg: '#701a75', dot: '#c026d3' },
+  { bg: '#fee2e2', fg: '#991b1b', dot: '#dc2626' },
+  { bg: '#fef9c3', fg: '#713f12', dot: '#ca8a04' },
+  { bg: '#e2e8f0', fg: '#334155', dot: '#64748b' },
+];
+
 const isoOf = (d) => new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()))
   .toISOString().slice(0, 10);
 
@@ -59,6 +76,7 @@ export default function CalendarPage({ user }) {
   const [feed, setFeed] = useState(null);
   const [state, setState] = useState('loading');
   const [withRegisters, setWithRegisters] = useState(false);
+  const [view, setView] = useState('year');
   const [cursor, setCursor] = useState(() => new Date());
   const [picked, setPicked] = useState('');
 
@@ -92,6 +110,19 @@ export default function CalendarPage({ user }) {
 
   const events = feed?.events || [];
   const today = feed?.today || isoOf(new Date());
+
+  // Streams in sorted order, each given the next colour. Stable for a given
+  // set of streams, and recomputed when one is added.
+  const streamColour = useMemo(() => {
+    const names = [...new Set(events.map((e) => e.project).filter(Boolean))].sort();
+    const m = new Map();
+    names.forEach((n, i) => m.set(n, PALETTE[i % PALETTE.length]));
+    return m;
+  }, [events]);
+  const colourOf = useCallback(
+    (e) => (e.project && streamColour.get(e.project)) || kindOf(e),
+    [streamColour],
+  );
 
   const byDate = useMemo(() => {
     const m = new Map();
@@ -326,15 +357,60 @@ export default function CalendarPage({ user }) {
       <div className={`${G} grid gap-5`} style={{ gridTemplateColumns: 'minmax(0, 2.7fr) minmax(0, 1fr)' }}>
         <section className="p-5 min-w-0" style={card}>
           <div className="flex items-center justify-between flex-wrap gap-3 mb-4">
-            <h2 className="text-[19px] font-bold tracking-tight" style={{ color: C.navy }}>{monthLabel}</h2>
-            <div className="flex items-center gap-1.5">
-              <Step onClick={() => step(-1)} label="Previous month">‹</Step>
-              <button type="button" onClick={() => { setCursor(new Date()); setPicked(''); }}
-                className="px-3 h-8 text-[12px] font-medium rounded-lg border"
-                style={{ borderColor: C.ctrl, color: C.navy, background: '#fff' }}>Today</button>
-              <Step onClick={() => step(1)} label="Next month">›</Step>
+            <h2 className="text-[19px] font-bold tracking-tight" style={{ color: C.navy }}>
+              {view === 'year' ? cursor.getFullYear() : monthLabel}
+            </h2>
+            <div className="flex items-center gap-3">
+              <div className="flex rounded-lg border overflow-hidden" style={{ borderColor: C.ctrl }}>
+                {[['year', 'Year'], ['month', 'Month']].map(([v, l]) => (
+                  <button key={v} type="button" onClick={() => { setView(v); setPicked(''); }}
+                    className="px-3 h-8 text-[12px] font-medium"
+                    style={v === view
+                      ? { background: C.navy, color: '#fff' }
+                      : { background: '#fff', color: C.navy }}>{l}</button>
+                ))}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <Step onClick={() => step(view === 'year' ? -12 : -1)}
+                  label={view === 'year' ? 'Previous year' : 'Previous month'}>‹</Step>
+                <button type="button" onClick={() => { setCursor(new Date()); setPicked(''); }}
+                  className="px-3 h-8 text-[12px] font-medium rounded-lg border"
+                  style={{ borderColor: C.ctrl, color: C.navy, background: '#fff' }}>Today</button>
+                <Step onClick={() => step(view === 'year' ? 12 : 1)}
+                  label={view === 'year' ? 'Next year' : 'Next month'}>›</Step>
+              </div>
             </div>
           </div>
+
+          {view === 'year' && (
+            <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))' }}>
+              {MONTHS.map((label, mi) => {
+                const ym = cursor.getFullYear() + '-' + String(mi + 1).padStart(2, '0');
+                const inMonth = events.filter((e) => e.date.slice(0, 7) === ym);
+                return (
+                  <button key={label} type="button"
+                    onClick={() => { setCursor(new Date(cursor.getFullYear(), mi, 1)); setView('month'); setPicked(''); }}
+                    className="text-left rounded-xl border p-3"
+                    style={{
+                      background: '#fff',
+                      borderColor: inMonth.length ? '#c7cde8' : C.line,
+                      opacity: inMonth.length ? 1 : 0.72,
+                    }}>
+                    <span className="flex items-baseline justify-between mb-2">
+                      <span className="text-[13px] font-bold" style={{ color: C.navy }}>{label}</span>
+                      <span className="text-[11px] font-bold" style={{ color: inMonth.length ? C.navy : C.faint }}>
+                        {inMonth.length || ''}
+                      </span>
+                    </span>
+                    <MiniMonth year={cursor.getFullYear()} month={mi} events={inMonth}
+                      today={today} colourOf={colourOf} />
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {view === 'month' && (<>
 
           <div className="grid mb-1.5" style={{ gridTemplateColumns: 'repeat(7, minmax(0, 1fr))' }}>
             {DOW.map((d) => (
@@ -367,7 +443,7 @@ export default function CalendarPage({ user }) {
                     )}
                   </span>
                   {list.slice(0, 3).map((e) => {
-                    const k = kindOf(e);
+                    const k = colourOf(e);
                     return (
                       <span key={e.id} title={e.title}
                         className="block truncate rounded-md px-1.5 py-[3px] text-[10.5px] font-medium"
@@ -385,6 +461,8 @@ export default function CalendarPage({ user }) {
               );
             })}
           </div>
+
+          </>)}
 
           {/* the switch for the borrowed registers */}
           <label className="flex items-start gap-2 mt-4 pt-4 cursor-pointer"
@@ -417,7 +495,7 @@ export default function CalendarPage({ user }) {
               <p className="text-[12.5px]" style={{ color: C.muted }}>Nothing on this day.</p>
             )}
             {picked && dayList.map((e) => (
-              <Item key={e.id} e={e} isAdmin={isAdmin} onRemove={removeEntry} />
+              <Item key={e.id} e={e} isAdmin={isAdmin} onRemove={removeEntry} colour={colourOf(e)} />
             ))}
 
             {!picked && nothingAtAll && (
@@ -440,26 +518,37 @@ export default function CalendarPage({ user }) {
               <p className="text-[12.5px]" style={{ color: C.muted }}>Nothing from today onwards.</p>
             )}
             {!picked && upcoming.map((e) => (
-              <Item key={e.id} e={e} isAdmin={isAdmin} onRemove={removeEntry} showDate />
+              <Item key={e.id} e={e} isAdmin={isAdmin} onRemove={removeEntry} showDate colour={colourOf(e)} />
             ))}
           </div>
 
           {events.length > 0 && (
             <div className="p-5" style={card}>
               <h2 className="text-[13px] font-bold mb-2" style={{ color: C.navy }}>In the calendar</h2>
-              {Object.entries(
-                events.reduce((a, e) => { const k = kindOf(e).label; a[k] = (a[k] || 0) + 1; return a; }, {}),
-              ).map(([label, n]) => (
-                <div key={label} className="flex items-center justify-between py-1 text-[12px]">
+              {[...streamColour.keys()].map((name) => {
+                const n = events.filter((e) => e.project === name).length;
+                return (
+                  <div key={name} className="flex items-center justify-between py-1 text-[12px]">
+                    <span className="flex items-center gap-2 min-w-0" style={{ color: C.muted }}>
+                      <span className="w-2.5 h-2.5 rounded-full flex-none"
+                        style={{ background: streamColour.get(name).dot }} />
+                      <span className="truncate">{name}</span>
+                    </span>
+                    <span className="font-bold flex-none" style={{ color: C.navy }}>{n}</span>
+                  </div>
+                );
+              })}
+              {events.some((e) => !e.project) && (
+                <div className="flex items-center justify-between py-1 text-[12px]">
                   <span className="flex items-center gap-2" style={{ color: C.muted }}>
-                    <span className="w-2 h-2 rounded-full" style={{
-                      background: (Object.values(KIND).find((k) => k.label === label) || KIND.entry).dot,
-                    }} />
-                    {label}
+                    <span className="w-2.5 h-2.5 rounded-full" style={{ background: KIND.entry.dot }} />
+                    Other
                   </span>
-                  <span className="font-bold" style={{ color: C.navy }}>{n}</span>
+                  <span className="font-bold" style={{ color: C.navy }}>
+                    {events.filter((e) => !e.project).length}
+                  </span>
                 </div>
-              ))}
+              )}
             </div>
           )}
         </aside>
@@ -518,6 +607,48 @@ function Td({ children, bold, nowrap }) {
   );
 }
 
+// A month at a glance: the days that carry something, in their stream colour.
+// Days with nothing are left blank rather than drawn as empty boxes, so the
+// shape of the year is the reporting, not the grid.
+function MiniMonth({ year, month, events, today, colourOf }) {
+  const first = new Date(year, month, 1);
+  const lead = (first.getDay() + 6) % 7;
+  const days = new Date(year, month + 1, 0).getDate();
+  const byDay = new Map();
+  events.forEach((e) => {
+    const d = Number(e.date.slice(8, 10));
+    if (!byDay.has(d)) byDay.set(d, []);
+    byDay.get(d).push(e);
+  });
+  const cells = [];
+  for (let i = 0; i < lead; i += 1) cells.push(null);
+  for (let d = 1; d <= days; d += 1) cells.push(d);
+
+  return (
+    <span className="grid" style={{ gridTemplateColumns: 'repeat(7, 1fr)', gap: 2 }}>
+      {cells.map((d, i) => {
+        if (d === null) return <span key={'x' + i} />;
+        const list = byDay.get(d) || [];
+        const iso = year + '-' + String(month + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+        const isToday = iso === today;
+        const c = list.length ? colourOf(list[0]) : null;
+        return (
+          <span key={d} title={list.length ? list.map((e) => e.title).join(', ') : undefined}
+            className="h-[15px] rounded-[3px] flex items-center justify-center text-[8.5px] font-bold"
+            style={{
+              background: c ? c.bg : 'transparent',
+              color: c ? c.fg : (isToday ? '#fff' : '#9aa0a6'),
+              outline: isToday && !c ? 'none' : undefined,
+              ...(isToday && !c ? { background: '#152238', borderRadius: 999 } : {}),
+            }}>
+            {d}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
 function Step({ onClick, children, label }) {
   return (
     <button type="button" onClick={onClick} aria-label={label}
@@ -526,8 +657,8 @@ function Step({ onClick, children, label }) {
   );
 }
 
-function Item({ e, isAdmin, onRemove, showDate }) {
-  const k = kindOf(e);
+function Item({ e, isAdmin, onRemove, showDate, colour }) {
+  const k = colour || kindOf(e);
   return (
     <div className="py-2.5 flex items-start gap-2" style={{ borderTop: `1px solid ${C.line2}` }}>
       <span className="w-2 h-2 rounded-full mt-1.5 flex-none" style={{ background: k.dot }} />
