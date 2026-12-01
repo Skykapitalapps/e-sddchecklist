@@ -125,24 +125,63 @@ function compose(addr, items) {
   return { to: addr, subject, html, text };
 }
 
+// Which way out, decided by what is configured. SMTP first: it is the path that
+// needs no new account and no DNS change, because the domain already sends.
+function transport() {
+  if (process.env.SMTP_USER && process.env.SMTP_PASS) return 'smtp';
+  if (process.env.RESEND_API_KEY) return 'resend';
+  return null;
+}
+
+// Nothing can be sent without a sender either, whichever way out is chosen.
+const senderSet = () => !!process.env.ALERT_FROM;
+
+let mailer = null;
+function smtp() {
+  if (mailer) return mailer;
+  const nodemailer = require('nodemailer');
+  mailer = nodemailer.createTransport({
+    host: process.env.SMTP_HOST || 'smtp.gmail.com',
+    port: Number(process.env.SMTP_PORT || 465),
+    // 465 is implicit TLS; 587 upgrades with STARTTLS.
+    secure: Number(process.env.SMTP_PORT || 465) === 465,
+    auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
+  });
+  return mailer;
+}
+
 async function send(message) {
-  const key = process.env.RESEND_API_KEY;
+  const via = transport();
   const from = process.env.ALERT_FROM;
-  if (!key || !from) return { sent: false, reason: 'no_key' };
+  if (!via || !from) return { sent: false, reason: 'not_configured' };
+
+  if (via === 'smtp') {
+    try {
+      const info = await smtp().sendMail({
+        from, to: message.to, subject: message.subject, html: message.html, text: message.text,
+      });
+      return { sent: true, via: 'smtp', id: info.messageId || null };
+    } catch (e) {
+      // Named, not swallowed. An app password dies silently when the account's
+      // password changes or its 2FA is reset, and alerts would simply stop.
+      return { sent: false, via: 'smtp', reason: 'smtp_failed', detail: String(e.message).slice(0, 300) };
+    }
+  }
+
   try {
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
-      headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+      headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY, 'Content-Type': 'application/json' },
       body: JSON.stringify({ from, to: [message.to], subject: message.subject, html: message.html, text: message.text }),
     });
     if (!res.ok) {
       const body = await res.text().catch(() => '');
-      return { sent: false, reason: 'rejected', status: res.status, detail: body.slice(0, 300) };
+      return { sent: false, via: 'resend', reason: 'rejected', status: res.status, detail: body.slice(0, 300) };
     }
     const body = await res.json().catch(() => ({}));
-    return { sent: true, id: body.id || null };
+    return { sent: true, via: 'resend', id: body.id || null };
   } catch (e) {
-    return { sent: false, reason: 'threw', detail: e.message };
+    return { sent: false, via: 'resend', reason: 'threw', detail: e.message };
   }
 }
 
@@ -154,7 +193,7 @@ router.get('/run', async (req, res) => {
     ? req.query.on
     : new Date().toISOString().slice(0, 10);
   // A caller may ask to see a day without sending, whatever the key says.
-  const dryRun = String(req.query.dry || '') === '1' || !process.env.RESEND_API_KEY || !process.env.ALERT_FROM;
+  const dryRun = String(req.query.dry || '') === '1' || !transport() || !senderSet();
 
   const { rows, error, dedupe } = await allSchedules();
   if (error) {
@@ -195,9 +234,12 @@ router.get('/run', async (req, res) => {
     // The honest headline: did anything leave the building.
     sent: results.some((r) => r.sent),
     dry_run: dryRun,
+    // Which of the two is missing, named: a run that says only "not configured"
+    // sends whoever reads it hunting through both.
+    via: transport(),
     reason: dryRun
-      ? (!process.env.RESEND_API_KEY ? 'RESEND_API_KEY is not set'
-        : !process.env.ALERT_FROM ? 'ALERT_FROM is not set' : 'asked for with dry=1')
+      ? (!transport() ? 'no way out is configured: set SMTP_USER and SMTP_PASS, or RESEND_API_KEY'
+        : !senderSet() ? 'ALERT_FROM is not set' : 'asked for with dry=1')
       : null,
     alerts: alerts.length,
     messages: results,
@@ -207,4 +249,9 @@ router.get('/run', async (req, res) => {
   });
 });
 
+// compose is exported so the message can be inspected without sending it: the
+// only way to review an alert that fires once a quarter is to build the real
+// one on demand.
 module.exports = router;
+module.exports.compose = compose;
+module.exports.group = group;
