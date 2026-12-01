@@ -44,7 +44,7 @@
   "crons": [
     {
       "path": "/api/notify/run",
-      "schedule": "0 7 * * *"
+      "schedule": "0 7 * * 1-5"
     }
   ]
 }
