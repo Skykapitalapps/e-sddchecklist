@@ -252,6 +252,7 @@ export default function NavBar({ user, onLogout }) {
               ) : user?.role === 'esg_officer' ? (
                 <>
                   {navLink('/', 'ESG Check-list')}
+                  {navLink('/calendar', 'Skykapital Calendar')}
                   <ChatNavLink user={user} />
                 </>
               ) : user?.role === 'esg_global' ? (
@@ -271,6 +272,7 @@ export default function NavBar({ user, onLogout }) {
                   <ChatNavLink user={user} />
                   {/* The owner, plus the accounts granted it in owner.js */}
                   {canSeeDashboard(user) && navLink('/esg-dashboard', 'ESG Dashboard')}
+                  {navLink('/calendar', 'Skykapital Calendar')}
                   {user?.role === 'admin' && navLink('/construction', 'Construction Progress')}
                   {navLink('/monitoring', 'Monitoring')}
                   {/* A read-only account is not offered the screens it cannot

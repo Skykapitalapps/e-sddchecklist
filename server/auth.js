@@ -88,19 +88,19 @@ const denyAuditor = denyRoles('auditor');
 // is also mounted at /api/grv-projects.
 // ---------------------------------------------------------------------------
 const ROLE_MODULES = {
-  admin: ['grievances', 'esg-activities', 'esg-checklist', 'files', 'sections',
+  admin: ['calendar', 'grievances', 'esg-activities', 'esg-checklist', 'files', 'sections',
     'deliverables', 'env-monitoring', 'construction', 'map', 'chat', 'projects',
     'users', 'admin', 'esg-dashboard'],
   // Read-across account: the same screens as an admin, without user or platform
   // administration. Writing is refused per route, not here.
-  viewer: ['grievances', 'esg-activities', 'esg-checklist', 'files', 'sections',
+  viewer: ['calendar', 'grievances', 'esg-activities', 'esg-checklist', 'files', 'sections',
     'deliverables', 'env-monitoring', 'construction', 'map', 'chat', 'projects'],
   // Files and logs a grievance, and nothing else.
   submitter: ['grievances', 'esg-activities', 'chat', 'projects'],
   // Lender account, further confined to its granted projects by scope.js.
   auditor: ['grievances', 'esg-activities', 'projects'],
   // The ESG check-list, and the assignable-user list it needs to fill a field.
-  esg_officer: ['esg-checklist', 'chat', 'projects', 'users'],
+  esg_officer: ['calendar', 'esg-checklist', 'chat', 'projects', 'users'],
   // One screen. The dashboard's own gate narrows this further.
   esg_global: ['esg-dashboard'],
   // The contractor: its own progress matrix and the site map. NOT the register

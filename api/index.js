@@ -95,6 +95,7 @@ app.use('/api/esg-checklist', require('../server/routes/esg-checklist'));
 app.use('/api/esg-dashboard', require('../server/routes/esg-dashboard'));
 app.use('/api/map',          require('../server/routes/map'));
 app.use('/api/chat',         require('../server/routes/chat'));
+app.use('/api/calendar',     require('../server/routes/calendar'));
 
 // Serve React build.
 //

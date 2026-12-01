@@ -15,6 +15,7 @@ import FieldCapture from './pages/FieldCapture';
 import ChatPage from './pages/ChatPage';
 import AdminPanel from './pages/AdminPanel';
 import GlobalDashboard from './pages/GlobalDashboard';
+import CalendarPage from './pages/CalendarPage';
 import NavBar from './components/NavBar';
 import { canSeeDashboard } from './owner';
 
@@ -79,6 +80,7 @@ export default function App() {
             ) : user.role === 'esg_officer' ? (
               <>
                 <Route path="/"         element={<EsgChecklist user={user} />} />
+                <Route path="/calendar" element={<CalendarPage user={user} />} />
                 <Route path="/chat"     element={<ChatPage user={user} />} />
                 <Route path="/settings" element={<Settings user={user} />} />
                 <Route path="*"         element={<Navigate to="/" />} />
@@ -106,6 +108,7 @@ export default function App() {
                     the ESG Officer accounts; admins can still open it by URL. */}
                 <Route path="/"                element={<Navigate to="/monitoring" />} />
                 <Route path="/esg-checklist"   element={<EsgChecklist user={user} />} />
+                <Route path="/calendar"              element={<CalendarPage user={user} />} />
                 <Route path="/monitoring"            element={<EnvMonitoring user={user} />} />
                 <Route path="/construction"         element={<ConstructionProgress />} />
                 <Route path="/map"                  element={<MapPage user={user} />} />
