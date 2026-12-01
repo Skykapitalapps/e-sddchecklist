@@ -82,3 +82,17 @@ alter table esg_reporting_schedules enable row level security;
 
 comment on table esg_reporting_schedules is
   'Recurring lender reporting: what is due, how often, and how many days before each occurrence to warn. The calendar generates the occurrences; nothing sends mail yet.';
+
+-- ---------------------------------------------------------------------------
+-- Tenancy. The table is listed in TENANT_TABLES (server/workspace.js), so the
+-- app stamps workspace_id on every insert and filters every read by it. Rows
+-- created before it was listed carried none; this backfills them and makes the
+-- column required, so a row can never again be left visible to every client.
+--
+-- Safe to run more than once.
+-- ---------------------------------------------------------------------------
+update esg_reporting_schedules
+   set workspace_id = (select min(id) from workspaces)
+ where workspace_id is null;
+
+alter table esg_reporting_schedules alter column workspace_id set not null;

@@ -149,7 +149,7 @@ function inWorkspace(row, req) {
 const TENANT_TABLES = new Set([
   'grv_projects', 'grv_sub_sections', 'grievances', 'grievances_deleted', 'construction_progress',
   'esg_registers', 'esg_checklist_items', 'esg_categories', 'esg_parties',
-  'esg_calendar', 'files', 'map_features', 'feature_comments',
+  'esg_calendar', 'esg_reporting_schedules', 'files', 'map_features', 'feature_comments',
   'sections', 'deliverables', 'campaigns', 'messages',
   'env_parameters', 'env_samples',
 ]);
