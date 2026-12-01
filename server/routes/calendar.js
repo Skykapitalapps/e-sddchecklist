@@ -139,17 +139,33 @@ router.get('/', async (req, res) => {
   try {
     const today = new Date().toISOString().slice(0, 10);
 
+    // The calendar owns its reporting schedules and its one-off entries. Every
+    // other dated thing it can show belongs to another register -- the grievance
+    // deadlines, the lender obligations, the data room -- and it only borrows
+    // them. They are OFF by default: this is the reporting calendar, and a page
+    // that opens with 554 borrowed rows is not one.
+    //
+    // Nothing is deleted to achieve that. The rows stay where they live and the
+    // switch below decides whether they are drawn.
+    const withRegisters = String(req.query.include || '').indexOf('registers') >= 0;
+
+    // Not read at all when they are not wanted: the page is faster and the
+    // other registers are not touched.
+    const skipped = { rows: [], error: null, skipped: true };
     const [items, regs, grvs, dels, manual, projects] = await Promise.all([
-      selectAll(req.db, 'esg_checklist_items',
-        'id, deadline, status, reference, topic, register_id, project_id, sub_section_id'),
-      selectAll(req.db, 'esg_registers',
-        'id, name, type, reference, due_date, fc_target_date, period_end, archived, status, project_id, sub_section_id'),
-      selectAll(req.db, 'grievances',
-        'id, reference_no, community_name, deadline, next_follow_up_date, status, project_id, sub_section_id'),
-      selectAll(req.db, 'deliverables', 'id, title, number, delivery_date, status, section_id'),
+      withRegisters ? selectAll(req.db, 'esg_checklist_items',
+        'id, deadline, status, reference, topic, register_id, project_id, sub_section_id') : skipped,
+      withRegisters ? selectAll(req.db, 'esg_registers',
+        'id, name, type, reference, due_date, fc_target_date, period_end, archived, status, project_id, sub_section_id') : skipped,
+      withRegisters ? selectAll(req.db, 'grievances',
+        'id, reference_no, community_name, deadline, next_follow_up_date, status, project_id, sub_section_id') : skipped,
+      withRegisters ? selectAll(req.db, 'deliverables',
+        'id, title, number, delivery_date, status, section_id') : skipped,
       selectAll(req.db, 'esg_calendar',
         'id, project, sub_section, deliverable, deadline, status, notes, created_by'),
-      req.db.from('grv_projects').select('id, name, grv_sub_sections(id, name)'),
+      withRegisters
+        ? req.db.from('grv_projects').select('id, name, grv_sub_sections(id, name)')
+        : Promise.resolve({ data: [] }),
     ]);
 
     // The reporting schedules are read separately: the table may not exist yet,
@@ -170,7 +186,10 @@ router.get('/', async (req, res) => {
       key,
       label,
       ok: !result.error,
-      events: result.error ? null : count,
+      // Skipped is not the same answer as none. A source nobody asked for must
+      // not read as a source that had nothing.
+      skipped: !!result.skipped,
+      events: result.error || result.skipped ? null : count,
       // The message is for the server log and for an administrator reading the
       // response; the page shows the label and the fact that it failed.
       error: result.error ? result.error.message : null,
@@ -388,6 +407,9 @@ router.get('/', async (req, res) => {
       today,
       events,
       sources,
+      // What the page asked for, echoed back, so the switch and the figures
+      // cannot drift apart.
+      includes_registers: withRegisters,
       // A count the page can print without recounting, and without having to
       // decide what "open" means.
       totals: {

@@ -1,46 +1,27 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import api from '../api';
-import { Btn, C, ICON, Pill } from '../components/ui';
+import { Btn, C, ICON } from '../components/ui';
 
 // ---------------------------------------------------------------------------
-// The Skykapital Calendar.
+// The Skykapital Calendar: the reporting cycle to the banks.
 //
-// Two things in one page, deliberately.
+// It starts empty on purpose. The platform holds hundreds of dated rows --
+// grievance deadlines, lender obligations, data-room deliveries -- but those
+// belong to their own registers and the calendar only borrows them. Drawn by
+// default they buried the thing this page is for, so they are off, behind one
+// switch. Nothing was deleted to achieve that: the rows are where they always
+// were, and the switch decides whether they are shown.
 //
-// What the platform ALREADY knows is merged in and cannot be edited here: every
-// lender obligation with a deadline, every grievance deadline and follow-up,
-// every register milestone, every data-room delivery date. Those belong to
-// their own registers, and a calendar that let someone move a lender deadline
-// without touching the obligation would put the two out of step.
-//
-// What it does NOT know is typed in: the reporting cycle to the banks. The ESDD
-// report, the SMRs, the annual monitoring report, a lender review. Nothing in
-// the platform generates those dates, and on the day this page was built the
-// calendar held nothing at all in the future -- the newest dated commitment
-// anywhere was already two months old. That is the gap this page exists to
-// close, so the entry form is not an afterthought on it.
+// What the calendar owns is the reporting schedule: what is due, how often, and
+// how many days before each date someone should be warned.
 // ---------------------------------------------------------------------------
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December'];
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-// The reporting streams a lender calendar is made of. Offered rather than
-// imposed: the field takes anything, these are just the ones worth one click.
-const STREAMS = ['Lender reporting', 'ESDD', 'SMR', 'ESAP', 'RFI',
-  'Annual monitoring report', 'Lender site visit', 'IESC review', 'General'];
-
-// Day-cell chips. Light enough to sit several to a cell without the month
-// turning into a colour chart, and the same families as the pills below.
-const DOT = {
-  reporting: { bg: '#c7d2fe', fg: '#1e3a8a' },
-  entry: { bg: '#e0e7ff', fg: '#1e3a8a' },
-  obligation: { bg: '#dbeafe', fg: '#1e40af' },
-  register: { bg: '#dbeafe', fg: '#1e40af' },
-  grievance: { bg: '#fef3c7', fg: '#92400e' },
-  followup: { bg: '#fef3c7', fg: '#92400e' },
-  deliverable: { bg: '#dcfce7', fg: '#166534' },
-};
+const STREAMS = ['SMR', 'ESDD', 'ESAP', 'RFI', 'Annual monitoring report',
+  'Lender site visit', 'IESC review', 'Lender reporting', 'General'];
 
 const FREQ = [
   ['quarterly', 'Quarterly'],
@@ -52,20 +33,22 @@ const FREQ = [
 ];
 const FREQ_LABEL = Object.fromEntries(FREQ);
 
-const KINDS = {
-  reporting: { label: 'Reporting', tone: 'navy' },
-  entry: { label: 'One-off date', tone: 'navy' },
-  obligation: { label: 'Lender obligation', tone: 'blue' },
-  register: { label: 'Register milestone', tone: 'blue' },
-  grievance: { label: 'Grievance deadline', tone: 'amber' },
-  followup: { label: 'Grievance follow-up', tone: 'amber' },
-  deliverable: { label: 'Data room', tone: 'green' },
+// One accent per kind, light enough to sit several to a day without the month
+// turning into a colour chart.
+const KIND = {
+  reporting: { label: 'Reporting', bg: '#e8ecff', fg: '#1e3a8a', dot: '#4f63d2' },
+  entry: { label: 'One-off', bg: '#eef1f6', fg: '#334155', dot: '#64748b' },
+  obligation: { label: 'Obligation', bg: '#dbeafe', fg: '#1e40af', dot: '#2563eb' },
+  register: { label: 'Register', bg: '#dbeafe', fg: '#1e40af', dot: '#2563eb' },
+  grievance: { label: 'Grievance', bg: '#fef3c7', fg: '#92400e', dot: '#d97706' },
+  followup: { label: 'Follow-up', bg: '#fef3c7', fg: '#92400e', dot: '#d97706' },
+  deliverable: { label: 'Data room', bg: '#dcfce7', fg: '#166534', dot: '#16a34a' },
 };
+const kindOf = (e) => KIND[e.source] || KIND.entry;
 
-const iso = (d) => {
-  const z = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
-  return z.toISOString().slice(0, 10);
-};
+const isoOf = (d) => new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()))
+  .toISOString().slice(0, 10);
+
 const pretty = (s) => {
   if (!s) return '—';
   const [y, m, d] = s.split('-').map(Number);
@@ -75,88 +58,40 @@ const pretty = (s) => {
 export default function CalendarPage({ user }) {
   const [feed, setFeed] = useState(null);
   const [state, setState] = useState('loading');
+  const [withRegisters, setWithRegisters] = useState(false);
   const [cursor, setCursor] = useState(() => new Date());
-  const [kind, setKind] = useState('');
   const [picked, setPicked] = useState('');
-  const [adding, setAdding] = useState(false);
-  const [form, setForm] = useState({ project: 'Lender reporting', deliverable: '', deadline: '', notes: '' });
-  const [saving, setSaving] = useState(false);
-  const [formError, setFormError] = useState('');
+
   const [schedules, setSchedules] = useState([]);
   const [schedState, setSchedState] = useState('loading');
-  const [showSched, setShowSched] = useState(false);
+  const [panel, setPanel] = useState('');            // '' | 'schedule' | 'oneoff'
   const [sForm, setSForm] = useState({
-    name: '', stream: 'SMR', frequency: 'quarterly', first_due: '', alert_days: 14, recipients: '',
+    name: '', stream: 'SMR', frequency: 'quarterly', first_due: '', alert_days: 21, recipients: '',
   });
-  const [sError, setSError] = useState('');
-  const [sSaving, setSSaving] = useState(false);
+  const [oForm, setOForm] = useState({ project: 'Lender reporting', deliverable: '', deadline: '', notes: '' });
+  const [err, setErr] = useState('');
+  const [saving, setSaving] = useState(false);
 
   const isAdmin = user?.role === 'admin';
 
-  const load = useCallback(() => {
+  const load = useCallback((regs) => {
     setState('loading');
-    api.get('/calendar')
+    api.get('/calendar' + (regs ? '?include=registers' : ''))
       .then((r) => { setFeed(r.data); setState('ok'); })
       .catch(() => setState('error'));
   }, []);
-  useEffect(load, [load]);
+  useEffect(() => { load(withRegisters); }, [load, withRegisters]);
 
   const loadSchedules = useCallback(() => {
     setSchedState('loading');
     api.get('/calendar/schedules')
       .then((r) => { setSchedules(r.data || []); setSchedState('ok'); })
-      // 503 here means the table has not been created yet, which is a different
-      // thing from a failure and gets its own message.
       .catch((e) => setSchedState(e.response?.data?.setup_required ? 'setup' : 'error'));
   }, []);
   useEffect(loadSchedules, [loadSchedules]);
 
-  async function saveSchedule(e) {
-    e.preventDefault();
-    if (!sForm.name.trim()) { setSError('Give the reporting a name.'); return; }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(sForm.first_due)) { setSError('Choose the first date it is due.'); return; }
-    setSSaving(true); setSError('');
-    try {
-      await api.post('/calendar/schedules', sForm);
-      setSForm({ ...sForm, name: '', first_due: '' });
-      loadSchedules();
-      load();
-    } catch (err) {
-      setSError(err.response?.data?.detail || err.response?.data?.error || 'Could not save that schedule.');
-    } finally {
-      setSSaving(false);
-    }
-  }
-
-  async function removeSchedule(id) {
-    if (!window.confirm('Remove this reporting schedule? Its dates leave the calendar.')) return;
-    try { await api.delete('/calendar/schedules/' + id); loadSchedules(); load(); }
-    catch { window.alert('Could not remove that schedule.'); }
-  }
-
-  const events = useMemo(() => {
-    const all = feed?.events || [];
-    return kind ? all.filter((e) => e.source === kind) : all;
-  }, [feed, kind]);
-
-  const today = feed?.today || iso(new Date());
-
-  // The grid: whole weeks, Monday first, for the month in view.
-  const grid = useMemo(() => {
-    const y = cursor.getFullYear();
-    const m = cursor.getMonth();
-    const first = new Date(y, m, 1);
-    const lead = (first.getDay() + 6) % 7;          // Monday = 0
-    const start = new Date(y, m, 1 - lead);
-    const cells = [];
-    for (let i = 0; i < 42; i += 1) {
-      const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
-      cells.push({ date: iso(d), inMonth: d.getMonth() === m });
-    }
-    // Drop a trailing week that belongs entirely to the next month.
-    while (cells.length > 35 && cells.slice(35).every((c) => !c.inMonth)) cells.length = 35;
-    return cells;
-  }, [cursor]);
+  const events = feed?.events || [];
+  const today = feed?.today || isoOf(new Date());
 
   const byDate = useMemo(() => {
     const m = new Map();
@@ -168,167 +103,130 @@ export default function CalendarPage({ user }) {
   }, [events]);
 
   const upcoming = useMemo(
-    () => events.filter((e) => !e.done && e.date >= today).slice(0, 40),
+    () => events.filter((e) => !e.done && e.date >= today).slice(0, 30),
     [events, today],
   );
+
+  const grid = useMemo(() => {
+    const y = cursor.getFullYear();
+    const m = cursor.getMonth();
+    const lead = (new Date(y, m, 1).getDay() + 6) % 7;
+    const cells = [];
+    for (let i = 0; i < 42; i += 1) {
+      const d = new Date(y, m, 1 - lead + i);
+      cells.push({ date: isoOf(d), day: d.getDate(), inMonth: d.getMonth() === m });
+    }
+    while (cells.length > 35 && cells.slice(35).every((c) => !c.inMonth)) cells.length = 35;
+    return cells;
+  }, [cursor]);
 
   const monthLabel = MONTHS[cursor.getMonth()] + ' ' + cursor.getFullYear();
   const step = (n) => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() + n, 1));
 
-  async function save(e) {
+  async function saveSchedule(e) {
     e.preventDefault();
-    if (!form.deliverable.trim()) { setFormError('Give the date a name — what is due.'); return; }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(form.deadline)) { setFormError('Choose a date.'); return; }
-    setSaving(true); setFormError('');
+    if (!sForm.name.trim()) { setErr('Give the reporting a name.'); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(sForm.first_due)) { setErr('Choose the first date it is due.'); return; }
+    setSaving(true); setErr('');
     try {
-      await api.post('/calendar', form);
-      setForm({ project: form.project, deliverable: '', deadline: '', notes: '' });
-      setAdding(false);
-      load();
-    } catch (err) {
-      setFormError(err.response?.data?.error || 'Could not save that date.');
-    } finally {
-      setSaving(false);
-    }
+      await api.post('/calendar/schedules', sForm);
+      setSForm({ ...sForm, name: '', first_due: '' });
+      loadSchedules(); load(withRegisters);
+    } catch (e2) {
+      setErr(e2.response?.data?.detail || e2.response?.data?.error || 'Could not save that schedule.');
+    } finally { setSaving(false); }
   }
 
-  async function remove(entryId) {
-    if (!window.confirm('Remove this date from the calendar?')) return;
-    try { await api.delete(`/calendar/${entryId}`); load(); }
+  async function saveOneOff(e) {
+    e.preventDefault();
+    if (!oForm.deliverable.trim()) { setErr('Give the date a name.'); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(oForm.deadline)) { setErr('Choose a date.'); return; }
+    setSaving(true); setErr('');
+    try {
+      await api.post('/calendar', oForm);
+      setOForm({ ...oForm, deliverable: '', deadline: '' });
+      setPanel(''); load(withRegisters);
+    } catch (e2) {
+      setErr(e2.response?.data?.error || 'Could not save that date.');
+    } finally { setSaving(false); }
+  }
+
+  async function removeSchedule(id) {
+    if (!window.confirm('Remove this reporting schedule? Its dates leave the calendar.')) return;
+    try { await api.delete('/calendar/schedules/' + id); loadSchedules(); load(withRegisters); }
+    catch { window.alert('Could not remove that schedule.'); }
+  }
+
+  async function removeEntry(id) {
+    if (!window.confirm('Remove this date?')) return;
+    try { await api.delete('/calendar/' + id); load(withRegisters); }
     catch { window.alert('Could not remove that date.'); }
   }
 
-  async function toggleDone(ev) {
-    try {
-      await api.patch(`/calendar/${ev.entry_id}`, { status: ev.done ? 'pending' : 'done' });
-      load();
-    } catch { window.alert('Could not change that date.'); }
-  }
-
-  const GUTTER = 'px-4 sm:px-6 lg:px-8';
-  const failed = (feed?.sources || []).filter((s) => !s.ok);
-  const dataRoomNote = (feed?.sources || []).find((s) => s.key === 'deliverables' && s.note);
-
-  const card = { background: C.white, border: `1px solid ${C.line}`, borderRadius: 10 };
+  const G = 'px-4 sm:px-6 lg:px-8';
+  const card = { background: C.white, border: `1px solid ${C.line}`, borderRadius: 12 };
+  const nothingAtAll = state === 'ok' && events.length === 0;
+  const dayList = picked ? (byDate.get(picked) || []) : [];
 
   return (
-    <div className="min-h-screen" style={{ background: C.page }}>
-      <div className={`${GUTTER} pt-5 pb-3 flex flex-wrap items-end justify-between gap-3`}>
+    <div className="min-h-screen pb-10" style={{ background: C.page }}>
+
+      {/* ---- header ---- */}
+      <div className={`${G} pt-6 pb-4 flex flex-wrap items-end justify-between gap-4`}>
         <div className="min-w-0">
-          <h1 className="font-bold text-[22px] leading-tight" style={{ color: C.navy }}>Skykapital Calendar</h1>
-          <p className="text-[12px] font-medium mt-0.5" style={{ color: C.muted }}>
-            Reporting dates to the banks, and every dated commitment the platform already holds
+          <h1 className="font-bold text-[26px] leading-tight tracking-tight" style={{ color: C.navy }}>
+            Skykapital Calendar
+          </h1>
+          <p className="text-[13px] mt-1" style={{ color: C.muted }}>
+            What is reported to the banks, and when
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <Btn icon={ICON.chart} onClick={load}>Refresh</Btn>
-          {isAdmin && (
-            <Btn icon={ICON.plus} onClick={() => { setAdding(!adding); setFormError(''); }}>
-              {adding ? 'Cancel' : 'Add a one-off date'}
+        {isAdmin && (
+          <div className="flex items-center gap-2">
+            <Btn icon={ICON.plus}
+              onClick={() => { setPanel(panel === 'oneoff' ? '' : 'oneoff'); setErr(''); }}>
+              One-off date
             </Btn>
-          )}
-          {isAdmin && (
-            <Btn tone="primary" icon={ICON.clock} onClick={() => setShowSched(!showSched)}>
-              {showSched ? 'Hide the reporting schedule' : 'Reporting schedule'}
+            <Btn tone="primary" icon={ICON.clock}
+              onClick={() => { setPanel(panel === 'schedule' ? '' : 'schedule'); setErr(''); }}>
+              Reporting schedule
             </Btn>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       {state === 'error' && (
-        <div className={`${GUTTER} pb-4`}>
-          <div className="p-3 rounded-lg text-[13px]" style={{ background: '#fee2e2', color: '#b91c1c', border: '1px solid #fecaca' }}>
-            The calendar could not be read. Nothing is shown rather than part of it.
-          </div>
+        <div className={`${G} pb-4`}>
+          <Banner tone="bad">The calendar could not be read. Nothing is shown rather than part of it.</Banner>
         </div>
       )}
 
-      {failed.length > 0 && (
-        <div className={`${GUTTER} pb-3`}>
-          <div className="p-3 rounded-lg text-[13px]" style={{ background: '#fffbeb', color: '#92400e', border: '1px solid #fde68a' }}>
-            <b>{failed.length === 1 ? 'One register did not answer' : `${failed.length} registers did not answer`}:</b>{' '}
-            {failed.map((s) => s.label).join(', ')}. The dates below are everything else — they are not the whole calendar.
-          </div>
-        </div>
-      )}
-
-      {isAdmin && adding && (
-        <div className={`${GUTTER} pb-4`}>
-          <form onSubmit={save} className="p-4" style={card}>
-            <p className="text-[13px] font-bold mb-1" style={{ color: C.navy }}>Add a reporting date</p>
-            <p className="text-[12px] mb-3" style={{ color: C.muted }}>
-              For the dates nothing else in the platform generates: the ESDD report, an SMR, the annual
-              monitoring report, a lender review.
-            </p>
-            <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))' }}>
-              <label className="block">
-                <span className="block text-[11px] font-bold uppercase tracking-wide mb-1" style={{ color: C.faint }}>Stream</span>
-                <select id="cal-stream" value={form.project} onChange={(e) => setForm({ ...form, project: e.target.value })}
-                  className="w-full px-3 py-2 text-[13px] rounded-md border" style={{ borderColor: C.ctrl, background: '#fff' }}>
-                  {STREAMS.map((s) => <option key={s} value={s}>{s}</option>)}
-                </select>
-              </label>
-              <label className="block">
-                <span className="block text-[11px] font-bold uppercase tracking-wide mb-1" style={{ color: C.faint }}>What is due</span>
-                <input id="cal-what" value={form.deliverable} onChange={(e) => setForm({ ...form, deliverable: e.target.value })}
-                  placeholder="SMR No. 4 to lenders"
-                  className="w-full px-3 py-2 text-[13px] rounded-md border" style={{ borderColor: C.ctrl, background: '#fff' }} />
-              </label>
-              <label className="block">
-                <span className="block text-[11px] font-bold uppercase tracking-wide mb-1" style={{ color: C.faint }}>Date</span>
-                <input id="cal-date" type="date" value={form.deadline} onChange={(e) => setForm({ ...form, deadline: e.target.value })}
-                  className="w-full px-3 py-2 text-[13px] rounded-md border" style={{ borderColor: C.ctrl, background: '#fff' }} />
-              </label>
-              <label className="block">
-                <span className="block text-[11px] font-bold uppercase tracking-wide mb-1" style={{ color: C.faint }}>Note (optional)</span>
-                <input id="cal-note" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })}
-                  placeholder="Covers Jul–Dec 2026"
-                  className="w-full px-3 py-2 text-[13px] rounded-md border" style={{ borderColor: C.ctrl, background: '#fff' }} />
-              </label>
-            </div>
-            {formError && <p className="text-[12px] mt-2" style={{ color: '#dc2626' }}>{formError}</p>}
-            <div className="mt-3 flex gap-2">
-              <Btn type="submit" tone="primary" disabled={saving}>{saving ? 'Saving…' : 'Add it'}</Btn>
-              <Btn onClick={() => setAdding(false)}>Cancel</Btn>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {isAdmin && showSched && (
-        <div className={`${GUTTER} pb-4`}>
-          <div className="p-4" style={card}>
-            <h2 className="text-[15px] font-bold" style={{ color: C.navy }}>Reporting schedule</h2>
-            <p className="text-[12px] mt-0.5 mb-3" style={{ color: C.muted }}>
-              What is reported to the banks, how often, and how long before each date someone should be
-              warned. One line here puts every occurrence in the calendar. Nothing sends mail yet &mdash;
-              the alert dates are recorded so a notifier can read them.
+      {/* ---- the forms ---- */}
+      {isAdmin && panel === 'schedule' && (
+        <div className={`${G} pb-5`}>
+          <div className="p-5" style={card}>
+            <h2 className="text-[16px] font-bold" style={{ color: C.navy }}>Reporting schedule</h2>
+            <p className="text-[12.5px] mt-1 mb-4 max-w-[62ch]" style={{ color: C.muted }}>
+              One line puts every occurrence in the calendar. Nothing sends mail yet — the alert dates are
+              recorded so a notifier can read them.
             </p>
 
             {schedState === 'setup' && (
-              <div className="p-3 rounded-lg text-[12.5px] mb-3"
-                style={{ background: '#fffbeb', color: '#92400e', border: '1px solid #fde68a' }}>
-                <b>This needs one step first.</b> Run <code>scripts/sql/reporting_schedules.sql</code> in the
-                Supabase SQL editor. Until then the rest of the calendar works as it does now.
-              </div>
+              <Banner tone="warn" className="mb-4">
+                <b>One step first.</b> Run <code className="px-1 rounded" style={{ background: '#fff7e6' }}>
+                scripts/sql/reporting_schedules.sql</code> in the Supabase SQL editor. The calendar works
+                as it does now until then.
+              </Banner>
             )}
-            {schedState === 'error' && (
-              <p className="text-[12.5px] mb-3" style={{ color: '#b91c1c' }}>The reporting schedule could not be read.</p>
-            )}
-
-            {schedState === 'ok' && schedules.length === 0 && (
-              <p className="text-[12.5px] mb-3" style={{ color: C.muted }}>
-                Nothing is scheduled yet. The first one might be the next SMR.
-              </p>
-            )}
+            {schedState === 'error' && <Banner tone="bad" className="mb-4">The schedule could not be read.</Banner>}
 
             {schedState === 'ok' && schedules.length > 0 && (
-              <div className="mb-3 overflow-x-auto">
+              <div className="mb-4 overflow-x-auto">
                 <table className="w-full text-[12.5px]" style={{ borderCollapse: 'collapse' }}>
                   <thead>
                     <tr>
                       {['Reporting', 'Stream', 'How often', 'First due', 'Warn before', 'Who', ''].map((h) => (
-                        <th key={h} className="text-left font-bold py-1.5 pr-3"
+                        <th key={h} className="text-left font-bold py-2 pr-4"
                           style={{ color: C.faint, borderBottom: `1px solid ${C.line}`, whiteSpace: 'nowrap' }}>{h}</th>
                       ))}
                     </tr>
@@ -336,25 +234,17 @@ export default function CalendarPage({ user }) {
                   <tbody>
                     {schedules.map((s) => (
                       <tr key={s.id}>
-                        <td className="py-1.5 pr-3" style={{ borderBottom: `1px solid ${C.line2}`, color: C.ink }}>{s.name}</td>
-                        <td className="py-1.5 pr-3" style={{ borderBottom: `1px solid ${C.line2}`, color: C.muted }}>{s.stream}</td>
-                        <td className="py-1.5 pr-3" style={{ borderBottom: `1px solid ${C.line2}`, color: C.muted }}>
-                          {FREQ_LABEL[s.frequency] || s.frequency}
-                        </td>
-                        <td className="py-1.5 pr-3" style={{ borderBottom: `1px solid ${C.line2}`, color: C.muted, whiteSpace: 'nowrap' }}>
-                          {pretty(String(s.first_due).slice(0, 10))}
-                        </td>
-                        <td className="py-1.5 pr-3" style={{ borderBottom: `1px solid ${C.line2}`, color: C.muted, whiteSpace: 'nowrap' }}>
-                          {s.alert_days === 0 ? 'on the day' : s.alert_days + ' days'}
-                        </td>
-                        <td className="py-1.5 pr-3" style={{ borderBottom: `1px solid ${C.line2}`, color: C.muted }}>
-                          {s.recipients || <span style={{ color: C.faint }}>nobody yet</span>}
-                        </td>
-                        <td className="py-1.5" style={{ borderBottom: `1px solid ${C.line2}` }}>
+                        <Td bold>{s.name}</Td>
+                        <Td>{s.stream}</Td>
+                        <Td>{FREQ_LABEL[s.frequency] || s.frequency}</Td>
+                        <Td nowrap>{pretty(String(s.first_due).slice(0, 10))}</Td>
+                        <Td nowrap>{s.alert_days === 0 ? 'on the day' : s.alert_days + ' days'}</Td>
+                        <Td>{s.recipients || <span style={{ color: C.faint }}>nobody yet</span>}</Td>
+                        <Td>
                           <button type="button" onClick={() => removeSchedule(s.id)}
-                            className="text-[11px] px-2 py-1 rounded border"
+                            className="text-[11px] px-2 py-1 rounded-md border"
                             style={{ borderColor: '#fecaca', color: '#dc2626', background: '#fff' }}>Remove</button>
-                        </td>
+                        </Td>
                       </tr>
                     ))}
                   </tbody>
@@ -363,45 +253,36 @@ export default function CalendarPage({ user }) {
             )}
 
             {schedState !== 'setup' && (
-              <form onSubmit={saveSchedule} className="pt-3" style={{ borderTop: `1px solid ${C.line2}` }}>
-                <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
+              <form onSubmit={saveSchedule}
+                className={schedules.length ? 'pt-4' : ''}
+                style={schedules.length ? { borderTop: `1px solid ${C.line2}` } : undefined}>
+                <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(165px, 1fr))' }}>
                   <Field label="Reporting">
-                    <input id="sch-name" value={sForm.name} onChange={(e) => setSForm({ ...sForm, name: e.target.value })}
-                      placeholder="SMR to lenders" className="w-full px-3 py-2 text-[13px] rounded-md border"
-                      style={{ borderColor: C.ctrl, background: '#fff' }} />
+                    <In id="s-name" value={sForm.name} onChange={(v) => setSForm({ ...sForm, name: v })}
+                      placeholder="SMR to lenders" />
                   </Field>
                   <Field label="Stream">
-                    <select id="sch-stream" value={sForm.stream} onChange={(e) => setSForm({ ...sForm, stream: e.target.value })}
-                      className="w-full px-3 py-2 text-[13px] rounded-md border" style={{ borderColor: C.ctrl, background: '#fff' }}>
-                      {STREAMS.map((s) => <option key={s} value={s}>{s}</option>)}
-                    </select>
+                    <Sel id="s-stream" value={sForm.stream} onChange={(v) => setSForm({ ...sForm, stream: v })}
+                      options={STREAMS.map((s) => [s, s])} />
                   </Field>
                   <Field label="How often">
-                    <select id="sch-freq" value={sForm.frequency} onChange={(e) => setSForm({ ...sForm, frequency: e.target.value })}
-                      className="w-full px-3 py-2 text-[13px] rounded-md border" style={{ borderColor: C.ctrl, background: '#fff' }}>
-                      {FREQ.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                    </select>
+                    <Sel id="s-freq" value={sForm.frequency} onChange={(v) => setSForm({ ...sForm, frequency: v })}
+                      options={FREQ} />
                   </Field>
                   <Field label="First due">
-                    <input id="sch-first" type="date" value={sForm.first_due}
-                      onChange={(e) => setSForm({ ...sForm, first_due: e.target.value })}
-                      className="w-full px-3 py-2 text-[13px] rounded-md border" style={{ borderColor: C.ctrl, background: '#fff' }} />
+                    <In id="s-first" type="date" value={sForm.first_due} onChange={(v) => setSForm({ ...sForm, first_due: v })} />
                   </Field>
                   <Field label="Warn how many days before">
-                    <input id="sch-alert" type="number" min="0" max="365" value={sForm.alert_days}
-                      onChange={(e) => setSForm({ ...sForm, alert_days: e.target.value })}
-                      className="w-full px-3 py-2 text-[13px] rounded-md border" style={{ borderColor: C.ctrl, background: '#fff' }} />
+                    <In id="s-alert" type="number" value={sForm.alert_days} onChange={(v) => setSForm({ ...sForm, alert_days: v })} />
                   </Field>
                   <Field label="Warn who (optional)">
-                    <input id="sch-who" value={sForm.recipients}
-                      onChange={(e) => setSForm({ ...sForm, recipients: e.target.value })}
-                      placeholder="name@skykapital.com" className="w-full px-3 py-2 text-[13px] rounded-md border"
-                      style={{ borderColor: C.ctrl, background: '#fff' }} />
+                    <In id="s-who" value={sForm.recipients} onChange={(v) => setSForm({ ...sForm, recipients: v })}
+                      placeholder="name@skykapital.com" />
                   </Field>
                 </div>
-                {sError && <p className="text-[12px] mt-2" style={{ color: '#dc2626' }}>{sError}</p>}
-                <div className="mt-3">
-                  <Btn type="submit" tone="primary" disabled={sSaving}>{sSaving ? 'Saving…' : 'Add to the schedule'}</Btn>
+                {err && <p className="text-[12px] mt-3" style={{ color: '#dc2626' }}>{err}</p>}
+                <div className="mt-4">
+                  <Btn type="submit" tone="primary" disabled={saving}>{saving ? 'Saving…' : 'Add to the schedule'}</Btn>
                 </div>
               </form>
             )}
@@ -409,84 +290,94 @@ export default function CalendarPage({ user }) {
         </div>
       )}
 
-      <div className={`${GUTTER} pb-4 flex flex-wrap items-center gap-2`}>
-        <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: C.faint }}>Showing</span>
-        {feed && feed.totals.overdue > 0 && (
-          <span className="text-[11px] font-bold px-2.5 py-1 rounded-full"
-            style={{ background: '#fee2e2', color: '#b91c1c', border: '1px solid #fecaca' }}
-            title="Dates already passed that are not marked done. They are still in the month, and in each register.">
-            {feed.totals.overdue} past their date
-          </span>
-        )}
-        <button type="button" onClick={() => setKind('')}
-          className="px-2.5 py-1 rounded-full text-[11px] font-bold border"
-          style={kind === '' ? { background: C.navy, color: '#fff', borderColor: C.navy } : { background: '#fff', color: C.navy, borderColor: C.ctrl }}>
-          Everything
-        </button>
-        {Object.entries(KINDS).map(([k, v]) => {
-          const n = (feed?.events || []).filter((e) => e.source === k).length;
-          if (!n) return null;
-          return (
-            <button key={k} type="button" onClick={() => setKind(kind === k ? '' : k)}
-              className="px-2.5 py-1 rounded-full text-[11px] font-bold border"
-              style={kind === k ? { background: C.navy, color: '#fff', borderColor: C.navy } : { background: '#fff', color: C.navy, borderColor: C.ctrl }}>
-              {v.label} · {n}
-            </button>
-          );
-        })}
-      </div>
+      {isAdmin && panel === 'oneoff' && (
+        <div className={`${G} pb-5`}>
+          <form onSubmit={saveOneOff} className="p-5" style={card}>
+            <h2 className="text-[16px] font-bold" style={{ color: C.navy }}>A one-off date</h2>
+            <p className="text-[12.5px] mt-1 mb-4" style={{ color: C.muted }}>
+              Something due once, that no schedule produces.
+            </p>
+            <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
+              <Field label="Stream">
+                <Sel id="o-stream" value={oForm.project} onChange={(v) => setOForm({ ...oForm, project: v })}
+                  options={STREAMS.map((s) => [s, s])} />
+              </Field>
+              <Field label="What is due">
+                <In id="o-what" value={oForm.deliverable} onChange={(v) => setOForm({ ...oForm, deliverable: v })}
+                  placeholder="Lender site visit" />
+              </Field>
+              <Field label="Date">
+                <In id="o-date" type="date" value={oForm.deadline} onChange={(v) => setOForm({ ...oForm, deadline: v })} />
+              </Field>
+              <Field label="Note (optional)">
+                <In id="o-note" value={oForm.notes} onChange={(v) => setOForm({ ...oForm, notes: v })} />
+              </Field>
+            </div>
+            {err && <p className="text-[12px] mt-3" style={{ color: '#dc2626' }}>{err}</p>}
+            <div className="mt-4 flex gap-2">
+              <Btn type="submit" tone="primary" disabled={saving}>{saving ? 'Saving…' : 'Add it'}</Btn>
+              <Btn onClick={() => setPanel('')}>Cancel</Btn>
+            </div>
+          </form>
+        </div>
+      )}
 
-      <div className={`${GUTTER} pb-6 grid gap-4`} style={{ gridTemplateColumns: 'minmax(0, 2.6fr) minmax(0, 1fr)' }}>
-        <div style={card} className="p-4 min-w-0">
-          <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
-            <h2 className="text-[17px] font-bold" style={{ color: C.navy }}>{monthLabel}</h2>
-            <div className="flex items-center gap-1">
-              <NavBtn onClick={() => step(-1)} label="Previous month">{'\u2039'}</NavBtn>
-              <button type="button" onClick={() => setCursor(new Date())}
-                className="px-3 h-8 text-[12px] font-medium rounded-md border"
+      {/* ---- month + side ---- */}
+      <div className={`${G} grid gap-5`} style={{ gridTemplateColumns: 'minmax(0, 2.7fr) minmax(0, 1fr)' }}>
+        <section className="p-5 min-w-0" style={card}>
+          <div className="flex items-center justify-between flex-wrap gap-3 mb-4">
+            <h2 className="text-[19px] font-bold tracking-tight" style={{ color: C.navy }}>{monthLabel}</h2>
+            <div className="flex items-center gap-1.5">
+              <Step onClick={() => step(-1)} label="Previous month">‹</Step>
+              <button type="button" onClick={() => { setCursor(new Date()); setPicked(''); }}
+                className="px-3 h-8 text-[12px] font-medium rounded-lg border"
                 style={{ borderColor: C.ctrl, color: C.navy, background: '#fff' }}>Today</button>
-              <NavBtn onClick={() => step(1)} label="Next month">{'\u203a'}</NavBtn>
+              <Step onClick={() => step(1)} label="Next month">›</Step>
             </div>
           </div>
 
-          <div className="grid" style={{ gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 5 }}>
+          <div className="grid mb-1.5" style={{ gridTemplateColumns: 'repeat(7, minmax(0, 1fr))' }}>
             {DOW.map((d) => (
-              <div key={d} className="text-[10px] font-bold uppercase tracking-wider pb-1 text-center" style={{ color: C.faint }}>{d}</div>
+              <div key={d} className="text-[10px] font-bold uppercase tracking-[0.08em] text-center pb-1"
+                style={{ color: C.faint }}>{d}</div>
             ))}
+          </div>
+
+          <div className="grid" style={{ gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 6 }}>
             {grid.map((cell) => {
               const list = byDate.get(cell.date) || [];
               const isToday = cell.date === today;
               const isPicked = cell.date === picked;
-              const weekend = (new Date(cell.date + 'T00:00:00Z').getUTCDay() + 6) % 7 >= 5;
               return (
                 <button key={cell.date} type="button"
                   onClick={() => setPicked(isPicked ? '' : cell.date)}
-                  className="text-left rounded-lg border p-1.5 min-h-[92px] flex flex-col gap-1 transition-colors"
+                  className="text-left rounded-xl border p-2 min-h-[96px] flex flex-col gap-1.5"
                   style={{
-                    background: isPicked ? '#eef2ff' : !cell.inMonth ? C.sand : weekend ? '#fcfaf4' : '#fff',
-                    borderColor: isPicked ? C.navy : isToday ? C.navy : C.line,
-                    borderWidth: isPicked || isToday ? 2 : 1,
-                    opacity: cell.inMonth ? 1 : 0.5,
+                    background: isPicked ? '#f3f5ff' : '#fff',
+                    borderColor: isPicked ? '#4f63d2' : C.line,
+                    borderWidth: isPicked ? 2 : 1,
+                    opacity: cell.inMonth ? 1 : 0.38,
                   }}>
                   <span className="flex items-center justify-between">
-                    <span className="text-[11.5px] font-bold" style={{ color: isToday ? C.navy : C.muted }}>
-                      {Number(cell.date.slice(8, 10))}
-                    </span>
-                    {isToday && <span className="text-[9px] font-bold uppercase tracking-wider" style={{ color: C.navy }}>today</span>}
+                    {isToday ? (
+                      <span className="w-[22px] h-[22px] rounded-full flex items-center justify-center text-[11px] font-bold"
+                        style={{ background: C.navy, color: '#fff' }}>{cell.day}</span>
+                    ) : (
+                      <span className="text-[12px] font-medium" style={{ color: C.muted }}>{cell.day}</span>
+                    )}
                   </span>
-                  {list.slice(0, 3).map((e) => (
-                    <span key={e.id} className="block truncate rounded px-1 py-0.5 text-[10px] font-medium"
-                      style={{
-                        background: DOT[e.source] ? DOT[e.source].bg : '#eef2ff',
-                        color: DOT[e.source] ? DOT[e.source].fg : C.navy,
-                        textDecoration: e.done ? 'line-through' : 'none',
-                      }}
-                      title={e.title}>
-                      {e.title}
-                    </span>
-                  ))}
+                  {list.slice(0, 3).map((e) => {
+                    const k = kindOf(e);
+                    return (
+                      <span key={e.id} title={e.title}
+                        className="block truncate rounded-md px-1.5 py-[3px] text-[10.5px] font-medium"
+                        style={{ background: k.bg, color: k.fg, textDecoration: e.done ? 'line-through' : 'none' }}>
+                        {e.title}
+                      </span>
+                    );
+                  })}
                   {list.length > 3 && (
-                    <span className="text-[10px] font-bold" style={{ color: C.faint }}>
+                    <span className="text-[10px] font-bold pl-1" style={{ color: C.faint }}>
                       +{list.length - 3} more
                     </span>
                   )}
@@ -494,119 +385,175 @@ export default function CalendarPage({ user }) {
               );
             })}
           </div>
-        </div>
 
-        <div className="min-w-0 flex flex-col gap-4">
-          <div style={card} className="p-4">
-            <h2 className="text-[15px] font-bold mb-1" style={{ color: C.navy }}>
-              {picked ? pretty(picked) : 'Coming up'}
-            </h2>
-            {picked && (
-              <button type="button" onClick={() => setPicked('')}
-                className="text-[11px] mb-1" style={{ color: C.muted, textDecoration: 'underline' }}>
-                back to what is coming up
-              </button>
-            )}
-            {state === 'loading' && <p className="text-[12px]" style={{ color: C.muted }}>Reading the registers…</p>}
-            {picked
-              ? ((byDate.get(picked) || []).length === 0
-                ? <p className="text-[12px]" style={{ color: C.muted }}>Nothing is due on this day.</p>
-                : (byDate.get(picked) || []).map((e) => (
-                  <Row key={e.id} e={e} isAdmin={isAdmin} onRemove={remove} onToggle={toggleDone} />
-                )))
-              : (
-                <>
-                  {state === 'ok' && upcoming.length === 0 && (
-                    <p className="text-[12px]" style={{ color: C.muted }}>
-                      Nothing is due from today onwards. Every dated commitment the platform holds is already
-                      in the past, so the reporting dates to the banks have to be entered here.
-                    </p>
-                  )}
-                  {upcoming.map((e) => <Row key={e.id} e={e} isAdmin={isAdmin} onRemove={remove} onToggle={toggleDone} showDate />)}
-                </>
+          {/* the switch for the borrowed registers */}
+          <label className="flex items-start gap-2 mt-4 pt-4 cursor-pointer"
+            style={{ borderTop: `1px solid ${C.line2}` }}>
+            <input id="cal-regs" type="checkbox" checked={withRegisters} className="mt-0.5"
+              onChange={(e) => { setWithRegisters(e.target.checked); setPicked(''); }} />
+            <span className="text-[12px]" style={{ color: C.muted }}>
+              Also show the deadlines that live in the other registers — grievances, lender obligations,
+              the data room. They are off so this stays the reporting calendar; nothing was deleted to
+              make it so.
+            </span>
+          </label>
+        </section>
+
+        <aside className="min-w-0 flex flex-col gap-5">
+          <div className="p-5" style={card}>
+            <div className="flex items-baseline justify-between gap-2 mb-2">
+              <h2 className="text-[15px] font-bold" style={{ color: C.navy }}>
+                {picked ? pretty(picked) : 'Coming up'}
+              </h2>
+              {picked && (
+                <button type="button" onClick={() => setPicked('')}
+                  className="text-[11px]" style={{ color: C.muted, textDecoration: 'underline' }}>clear</button>
               )}
-          </div>
-        </div>
-      </div>
+            </div>
 
-      {dataRoomNote && (
-        <div className={`${GUTTER} pb-8`}>
-          <p className="text-[11px]" style={{ color: C.faint }}>
-            Data-room dates: {dataRoomNote.note}
-            {dataRoomNote.unreadable_dates ? ` ${dataRoomNote.unreadable_dates} could not be read and are not shown.` : ''}
-          </p>
-        </div>
-      )}
+            {state === 'loading' && <p className="text-[12.5px]" style={{ color: C.muted }}>Reading…</p>}
+
+            {picked && dayList.length === 0 && (
+              <p className="text-[12.5px]" style={{ color: C.muted }}>Nothing on this day.</p>
+            )}
+            {picked && dayList.map((e) => (
+              <Item key={e.id} e={e} isAdmin={isAdmin} onRemove={removeEntry} />
+            ))}
+
+            {!picked && nothingAtAll && (
+              <div>
+                <p className="text-[12.5px] leading-relaxed" style={{ color: C.muted }}>
+                  The calendar is empty. It fills from the reporting schedule — what is due, how often,
+                  and how long before each date someone should be warned.
+                </p>
+                {isAdmin && (
+                  <div className="mt-3">
+                    <Btn tone="primary" icon={ICON.clock} onClick={() => setPanel('schedule')}>
+                      Set the first one
+                    </Btn>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {!picked && !nothingAtAll && upcoming.length === 0 && state === 'ok' && (
+              <p className="text-[12.5px]" style={{ color: C.muted }}>Nothing from today onwards.</p>
+            )}
+            {!picked && upcoming.map((e) => (
+              <Item key={e.id} e={e} isAdmin={isAdmin} onRemove={removeEntry} showDate />
+            ))}
+          </div>
+
+          {events.length > 0 && (
+            <div className="p-5" style={card}>
+              <h2 className="text-[13px] font-bold mb-2" style={{ color: C.navy }}>In the calendar</h2>
+              {Object.entries(
+                events.reduce((a, e) => { const k = kindOf(e).label; a[k] = (a[k] || 0) + 1; return a; }, {}),
+              ).map(([label, n]) => (
+                <div key={label} className="flex items-center justify-between py-1 text-[12px]">
+                  <span className="flex items-center gap-2" style={{ color: C.muted }}>
+                    <span className="w-2 h-2 rounded-full" style={{
+                      background: (Object.values(KIND).find((k) => k.label === label) || KIND.entry).dot,
+                    }} />
+                    {label}
+                  </span>
+                  <span className="font-bold" style={{ color: C.navy }}>{n}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </aside>
+      </div>
     </div>
   );
+}
+
+/* ---------------------------------------------------------------- pieces -- */
+
+function Banner({ tone, children, className = '' }) {
+  const t = tone === 'bad'
+    ? { background: '#fee2e2', color: '#b91c1c', border: '1px solid #fecaca' }
+    : { background: '#fffbeb', color: '#92400e', border: '1px solid #fde68a' };
+  return <div className={`p-3 rounded-lg text-[12.5px] ${className}`} style={t}>{children}</div>;
 }
 
 function Field({ label, children }) {
   return (
     <label className="block">
-      <span className="block text-[11px] font-bold uppercase tracking-wide mb-1" style={{ color: C.faint }}>{label}</span>
+      <span className="block text-[10.5px] font-bold uppercase tracking-[0.07em] mb-1.5" style={{ color: C.faint }}>
+        {label}
+      </span>
       {children}
     </label>
   );
 }
 
-function NavBtn({ onClick, children, label }) {
+function In({ id, value, onChange, placeholder, type = 'text' }) {
   return (
-    <button type="button" onClick={onClick} aria-label={label}
-      className="w-8 h-8 text-[15px] leading-none rounded-md border flex items-center justify-center"
-      style={{ borderColor: C.ctrl, color: C.navy, background: '#fff' }}>
-      {children}
-    </button>
+    <input id={id} type={type} value={value} placeholder={placeholder}
+      onChange={(e) => onChange(e.target.value)}
+      className="w-full px-3 py-2 text-[13px] rounded-lg border"
+      style={{ borderColor: C.ctrl, background: '#fff', color: C.ink }} />
   );
 }
 
-function Row({ e, isAdmin, onRemove, onToggle, showDate }) {
-  // Named 'meta', not 'kind': the component above has a filter state called
-  // kind, and two different things with one name is how a scan for the bug that
-  // blanked this app once stops being trusted.
-  const meta = KINDS[e.source] || { label: e.source_label, tone: 'navy' };
+function Sel({ id, value, onChange, options }) {
   return (
-    <div className="py-2 flex items-start gap-2" style={{ borderTop: `1px solid ${C.line2}` }}>
+    <select id={id} value={value} onChange={(e) => onChange(e.target.value)}
+      className="w-full px-3 py-2 text-[13px] rounded-lg border"
+      style={{ borderColor: C.ctrl, background: '#fff', color: C.ink }}>
+      {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+    </select>
+  );
+}
+
+function Td({ children, bold, nowrap }) {
+  return (
+    <td className="py-2 pr-4" style={{
+      borderBottom: `1px solid ${C.line2}`,
+      color: bold ? C.ink : C.muted,
+      fontWeight: bold ? 500 : 400,
+      whiteSpace: nowrap ? 'nowrap' : 'normal',
+    }}>{children}</td>
+  );
+}
+
+function Step({ onClick, children, label }) {
+  return (
+    <button type="button" onClick={onClick} aria-label={label}
+      className="w-8 h-8 text-[16px] leading-none rounded-lg border flex items-center justify-center"
+      style={{ borderColor: C.ctrl, color: C.navy, background: '#fff' }}>{children}</button>
+  );
+}
+
+function Item({ e, isAdmin, onRemove, showDate }) {
+  const k = kindOf(e);
+  return (
+    <div className="py-2.5 flex items-start gap-2" style={{ borderTop: `1px solid ${C.line2}` }}>
+      <span className="w-2 h-2 rounded-full mt-1.5 flex-none" style={{ background: k.dot }} />
       <div className="min-w-0 flex-1">
-        <p className="text-[12.5px] font-medium leading-snug" style={{ color: C.ink, textDecoration: e.done ? 'line-through' : 'none' }}>
-          {e.title}
+        <p className="text-[12.5px] font-medium leading-snug" style={{ color: C.ink }}>{e.title}</p>
+        <p className="text-[11px] mt-0.5" style={{ color: C.muted }}>
+          {showDate ? pretty(e.date) + ' · ' : ''}{k.label}
+          {e.project ? ' · ' + e.project : ''}
         </p>
-        <div className="flex flex-wrap items-center gap-1.5 mt-1">
-          {showDate && <span className="text-[11px] font-bold" style={{ color: e.overdue ? '#b91c1c' : C.muted }}>{pretty(e.date)}</span>}
-          <Pill tone={meta.tone}>{meta.label}</Pill>
-          {e.overdue && <Pill tone="red">Past due</Pill>}
-          {e.done && <Pill tone="green">Done</Pill>}
-          {e.date_inferred && (
-            <span className="text-[10px]" style={{ color: C.faint }} title={`Written as "${e.date_as_written}" in a free-text field`}>
-              date read from text
-            </span>
-          )}
-          {e.project && <span className="text-[10.5px]" style={{ color: C.faint }}>{e.project}</span>}
-        </div>
         {e.alert_date && (
-          <p className="text-[11px] mt-1" style={{ color: C.faint }}>
-            {e.alert_days === 0 ? 'Alert on the day' : `Alert ${e.alert_days} days before, on ${pretty(e.alert_date)}`}
-            {e.recipients ? ` · ${e.recipients}` : ' · nobody set to receive it yet'}
+          <p className="text-[11px] mt-0.5" style={{ color: C.faint }}>
+            {e.alert_days === 0 ? 'Alert on the day' : `Alert ${e.alert_days} days before, ${pretty(e.alert_date)}`}
+            {e.recipients ? ' · ' + e.recipients : ' · nobody set to receive it yet'}
           </p>
         )}
         {e.unknown && (
-          <p className="text-[11px] mt-1" style={{ color: C.faint }}>
-            Already past. Whether it was delivered is not recorded anywhere, so it is not counted as late.
+          <p className="text-[11px] mt-0.5" style={{ color: C.faint }}>
+            Already past. Whether it was delivered is not recorded, so it is not counted as late.
           </p>
         )}
-        {e.notes && <p className="text-[11px] mt-1" style={{ color: C.muted }}>{e.notes}</p>}
+        {e.notes && <p className="text-[11px] mt-0.5" style={{ color: C.muted }}>{e.notes}</p>}
       </div>
       {isAdmin && e.entry_id && (
-        <div className="flex gap-1 flex-shrink-0">
-          <button type="button" onClick={() => onToggle(e)} className="text-[11px] px-2 py-1 rounded border"
-            style={{ borderColor: C.ctrl, color: C.navy, background: '#fff' }}>
-            {e.done ? 'Reopen' : 'Done'}
-          </button>
-          <button type="button" onClick={() => onRemove(e.entry_id)} className="text-[11px] px-2 py-1 rounded border"
-            style={{ borderColor: '#fecaca', color: '#dc2626', background: '#fff' }}>
-            Remove
-          </button>
-        </div>
+        <button type="button" onClick={() => onRemove(e.entry_id)}
+          className="text-[11px] px-2 py-1 rounded-md border flex-none"
+          style={{ borderColor: '#fecaca', color: '#dc2626', background: '#fff' }}>Remove</button>
       )}
     </div>
   );
