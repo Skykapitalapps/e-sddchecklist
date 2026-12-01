@@ -30,8 +30,31 @@ const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const STREAMS = ['Lender reporting', 'ESDD', 'SMR', 'ESAP', 'RFI',
   'Annual monitoring report', 'Lender site visit', 'IESC review', 'General'];
 
+// Day-cell chips. Light enough to sit several to a cell without the month
+// turning into a colour chart, and the same families as the pills below.
+const DOT = {
+  reporting: { bg: '#c7d2fe', fg: '#1e3a8a' },
+  entry: { bg: '#e0e7ff', fg: '#1e3a8a' },
+  obligation: { bg: '#dbeafe', fg: '#1e40af' },
+  register: { bg: '#dbeafe', fg: '#1e40af' },
+  grievance: { bg: '#fef3c7', fg: '#92400e' },
+  followup: { bg: '#fef3c7', fg: '#92400e' },
+  deliverable: { bg: '#dcfce7', fg: '#166534' },
+};
+
+const FREQ = [
+  ['quarterly', 'Quarterly'],
+  ['monthly', 'Monthly'],
+  ['semiannual', 'Twice a year'],
+  ['annual', 'Once a year'],
+  ['weekly', 'Weekly'],
+  ['one_off', 'Once only'],
+];
+const FREQ_LABEL = Object.fromEntries(FREQ);
+
 const KINDS = {
-  entry: { label: 'Reporting date', tone: 'navy' },
+  reporting: { label: 'Reporting', tone: 'navy' },
+  entry: { label: 'One-off date', tone: 'navy' },
   obligation: { label: 'Lender obligation', tone: 'blue' },
   register: { label: 'Register milestone', tone: 'blue' },
   grievance: { label: 'Grievance deadline', tone: 'amber' },
@@ -59,6 +82,14 @@ export default function CalendarPage({ user }) {
   const [form, setForm] = useState({ project: 'Lender reporting', deliverable: '', deadline: '', notes: '' });
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
+  const [schedules, setSchedules] = useState([]);
+  const [schedState, setSchedState] = useState('loading');
+  const [showSched, setShowSched] = useState(false);
+  const [sForm, setSForm] = useState({
+    name: '', stream: 'SMR', frequency: 'quarterly', first_due: '', alert_days: 14, recipients: '',
+  });
+  const [sError, setSError] = useState('');
+  const [sSaving, setSSaving] = useState(false);
 
   const isAdmin = user?.role === 'admin';
 
@@ -69,6 +100,39 @@ export default function CalendarPage({ user }) {
       .catch(() => setState('error'));
   }, []);
   useEffect(load, [load]);
+
+  const loadSchedules = useCallback(() => {
+    setSchedState('loading');
+    api.get('/calendar/schedules')
+      .then((r) => { setSchedules(r.data || []); setSchedState('ok'); })
+      // 503 here means the table has not been created yet, which is a different
+      // thing from a failure and gets its own message.
+      .catch((e) => setSchedState(e.response?.data?.setup_required ? 'setup' : 'error'));
+  }, []);
+  useEffect(loadSchedules, [loadSchedules]);
+
+  async function saveSchedule(e) {
+    e.preventDefault();
+    if (!sForm.name.trim()) { setSError('Give the reporting a name.'); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(sForm.first_due)) { setSError('Choose the first date it is due.'); return; }
+    setSSaving(true); setSError('');
+    try {
+      await api.post('/calendar/schedules', sForm);
+      setSForm({ ...sForm, name: '', first_due: '' });
+      loadSchedules();
+      load();
+    } catch (err) {
+      setSError(err.response?.data?.detail || err.response?.data?.error || 'Could not save that schedule.');
+    } finally {
+      setSSaving(false);
+    }
+  }
+
+  async function removeSchedule(id) {
+    if (!window.confirm('Remove this reporting schedule? Its dates leave the calendar.')) return;
+    try { await api.delete('/calendar/schedules/' + id); loadSchedules(); load(); }
+    catch { window.alert('Could not remove that schedule.'); }
+  }
 
   const events = useMemo(() => {
     const all = feed?.events || [];
@@ -106,10 +170,6 @@ export default function CalendarPage({ user }) {
   const upcoming = useMemo(
     () => events.filter((e) => !e.done && e.date >= today).slice(0, 40),
     [events, today],
-  );
-  const overdue = useMemo(
-    () => events.filter((e) => e.overdue).slice().reverse().slice(0, 40),
-    [events],
   );
 
   const monthLabel = MONTHS[cursor.getMonth()] + ' ' + cursor.getFullYear();
@@ -163,8 +223,13 @@ export default function CalendarPage({ user }) {
         <div className="flex items-center gap-2">
           <Btn icon={ICON.chart} onClick={load}>Refresh</Btn>
           {isAdmin && (
-            <Btn tone="primary" icon={ICON.plus} onClick={() => { setAdding(!adding); setFormError(''); }}>
-              {adding ? 'Cancel' : 'Add a reporting date'}
+            <Btn icon={ICON.plus} onClick={() => { setAdding(!adding); setFormError(''); }}>
+              {adding ? 'Cancel' : 'Add a one-off date'}
+            </Btn>
+          )}
+          {isAdmin && (
+            <Btn tone="primary" icon={ICON.clock} onClick={() => setShowSched(!showSched)}>
+              {showSched ? 'Hide the reporting schedule' : 'Reporting schedule'}
             </Btn>
           )}
         </div>
@@ -230,8 +295,129 @@ export default function CalendarPage({ user }) {
         </div>
       )}
 
+      {isAdmin && showSched && (
+        <div className={`${GUTTER} pb-4`}>
+          <div className="p-4" style={card}>
+            <h2 className="text-[15px] font-bold" style={{ color: C.navy }}>Reporting schedule</h2>
+            <p className="text-[12px] mt-0.5 mb-3" style={{ color: C.muted }}>
+              What is reported to the banks, how often, and how long before each date someone should be
+              warned. One line here puts every occurrence in the calendar. Nothing sends mail yet &mdash;
+              the alert dates are recorded so a notifier can read them.
+            </p>
+
+            {schedState === 'setup' && (
+              <div className="p-3 rounded-lg text-[12.5px] mb-3"
+                style={{ background: '#fffbeb', color: '#92400e', border: '1px solid #fde68a' }}>
+                <b>This needs one step first.</b> Run <code>scripts/sql/reporting_schedules.sql</code> in the
+                Supabase SQL editor. Until then the rest of the calendar works as it does now.
+              </div>
+            )}
+            {schedState === 'error' && (
+              <p className="text-[12.5px] mb-3" style={{ color: '#b91c1c' }}>The reporting schedule could not be read.</p>
+            )}
+
+            {schedState === 'ok' && schedules.length === 0 && (
+              <p className="text-[12.5px] mb-3" style={{ color: C.muted }}>
+                Nothing is scheduled yet. The first one might be the next SMR.
+              </p>
+            )}
+
+            {schedState === 'ok' && schedules.length > 0 && (
+              <div className="mb-3 overflow-x-auto">
+                <table className="w-full text-[12.5px]" style={{ borderCollapse: 'collapse' }}>
+                  <thead>
+                    <tr>
+                      {['Reporting', 'Stream', 'How often', 'First due', 'Warn before', 'Who', ''].map((h) => (
+                        <th key={h} className="text-left font-bold py-1.5 pr-3"
+                          style={{ color: C.faint, borderBottom: `1px solid ${C.line}`, whiteSpace: 'nowrap' }}>{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {schedules.map((s) => (
+                      <tr key={s.id}>
+                        <td className="py-1.5 pr-3" style={{ borderBottom: `1px solid ${C.line2}`, color: C.ink }}>{s.name}</td>
+                        <td className="py-1.5 pr-3" style={{ borderBottom: `1px solid ${C.line2}`, color: C.muted }}>{s.stream}</td>
+                        <td className="py-1.5 pr-3" style={{ borderBottom: `1px solid ${C.line2}`, color: C.muted }}>
+                          {FREQ_LABEL[s.frequency] || s.frequency}
+                        </td>
+                        <td className="py-1.5 pr-3" style={{ borderBottom: `1px solid ${C.line2}`, color: C.muted, whiteSpace: 'nowrap' }}>
+                          {pretty(String(s.first_due).slice(0, 10))}
+                        </td>
+                        <td className="py-1.5 pr-3" style={{ borderBottom: `1px solid ${C.line2}`, color: C.muted, whiteSpace: 'nowrap' }}>
+                          {s.alert_days === 0 ? 'on the day' : s.alert_days + ' days'}
+                        </td>
+                        <td className="py-1.5 pr-3" style={{ borderBottom: `1px solid ${C.line2}`, color: C.muted }}>
+                          {s.recipients || <span style={{ color: C.faint }}>nobody yet</span>}
+                        </td>
+                        <td className="py-1.5" style={{ borderBottom: `1px solid ${C.line2}` }}>
+                          <button type="button" onClick={() => removeSchedule(s.id)}
+                            className="text-[11px] px-2 py-1 rounded border"
+                            style={{ borderColor: '#fecaca', color: '#dc2626', background: '#fff' }}>Remove</button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {schedState !== 'setup' && (
+              <form onSubmit={saveSchedule} className="pt-3" style={{ borderTop: `1px solid ${C.line2}` }}>
+                <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
+                  <Field label="Reporting">
+                    <input id="sch-name" value={sForm.name} onChange={(e) => setSForm({ ...sForm, name: e.target.value })}
+                      placeholder="SMR to lenders" className="w-full px-3 py-2 text-[13px] rounded-md border"
+                      style={{ borderColor: C.ctrl, background: '#fff' }} />
+                  </Field>
+                  <Field label="Stream">
+                    <select id="sch-stream" value={sForm.stream} onChange={(e) => setSForm({ ...sForm, stream: e.target.value })}
+                      className="w-full px-3 py-2 text-[13px] rounded-md border" style={{ borderColor: C.ctrl, background: '#fff' }}>
+                      {STREAMS.map((s) => <option key={s} value={s}>{s}</option>)}
+                    </select>
+                  </Field>
+                  <Field label="How often">
+                    <select id="sch-freq" value={sForm.frequency} onChange={(e) => setSForm({ ...sForm, frequency: e.target.value })}
+                      className="w-full px-3 py-2 text-[13px] rounded-md border" style={{ borderColor: C.ctrl, background: '#fff' }}>
+                      {FREQ.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                    </select>
+                  </Field>
+                  <Field label="First due">
+                    <input id="sch-first" type="date" value={sForm.first_due}
+                      onChange={(e) => setSForm({ ...sForm, first_due: e.target.value })}
+                      className="w-full px-3 py-2 text-[13px] rounded-md border" style={{ borderColor: C.ctrl, background: '#fff' }} />
+                  </Field>
+                  <Field label="Warn how many days before">
+                    <input id="sch-alert" type="number" min="0" max="365" value={sForm.alert_days}
+                      onChange={(e) => setSForm({ ...sForm, alert_days: e.target.value })}
+                      className="w-full px-3 py-2 text-[13px] rounded-md border" style={{ borderColor: C.ctrl, background: '#fff' }} />
+                  </Field>
+                  <Field label="Warn who (optional)">
+                    <input id="sch-who" value={sForm.recipients}
+                      onChange={(e) => setSForm({ ...sForm, recipients: e.target.value })}
+                      placeholder="name@skykapital.com" className="w-full px-3 py-2 text-[13px] rounded-md border"
+                      style={{ borderColor: C.ctrl, background: '#fff' }} />
+                  </Field>
+                </div>
+                {sError && <p className="text-[12px] mt-2" style={{ color: '#dc2626' }}>{sError}</p>}
+                <div className="mt-3">
+                  <Btn type="submit" tone="primary" disabled={sSaving}>{sSaving ? 'Saving…' : 'Add to the schedule'}</Btn>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+
       <div className={`${GUTTER} pb-4 flex flex-wrap items-center gap-2`}>
         <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: C.faint }}>Showing</span>
+        {feed && feed.totals.overdue > 0 && (
+          <span className="text-[11px] font-bold px-2.5 py-1 rounded-full"
+            style={{ background: '#fee2e2', color: '#b91c1c', border: '1px solid #fecaca' }}
+            title="Dates already passed that are not marked done. They are still in the month, and in each register.">
+            {feed.totals.overdue} past their date
+          </span>
+        )}
         <button type="button" onClick={() => setKind('')}
           className="px-2.5 py-1 rounded-full text-[11px] font-bold border"
           style={kind === '' ? { background: C.navy, color: '#fff', borderColor: C.navy } : { background: '#fff', color: C.navy, borderColor: C.ctrl }}>
@@ -250,81 +436,95 @@ export default function CalendarPage({ user }) {
         })}
       </div>
 
-      <div className={`${GUTTER} pb-6 grid gap-4`} style={{ gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1fr)' }}>
+      <div className={`${GUTTER} pb-6 grid gap-4`} style={{ gridTemplateColumns: 'minmax(0, 2.6fr) minmax(0, 1fr)' }}>
         <div style={card} className="p-4 min-w-0">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-[15px] font-bold" style={{ color: C.navy }}>{monthLabel}</h2>
-            <div className="flex gap-2">
-              <Btn onClick={() => step(-1)}>Previous</Btn>
-              <Btn onClick={() => setCursor(new Date())}>Today</Btn>
-              <Btn onClick={() => step(1)}>Next</Btn>
+          <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
+            <h2 className="text-[17px] font-bold" style={{ color: C.navy }}>{monthLabel}</h2>
+            <div className="flex items-center gap-1">
+              <NavBtn onClick={() => step(-1)} label="Previous month">{'\u2039'}</NavBtn>
+              <button type="button" onClick={() => setCursor(new Date())}
+                className="px-3 h-8 text-[12px] font-medium rounded-md border"
+                style={{ borderColor: C.ctrl, color: C.navy, background: '#fff' }}>Today</button>
+              <NavBtn onClick={() => step(1)} label="Next month">{'\u203a'}</NavBtn>
             </div>
           </div>
-          <div className="grid" style={{ gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 4 }}>
+
+          <div className="grid" style={{ gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 5 }}>
             {DOW.map((d) => (
-              <div key={d} className="text-[10px] font-bold uppercase tracking-wide pb-1" style={{ color: C.faint }}>{d}</div>
+              <div key={d} className="text-[10px] font-bold uppercase tracking-wider pb-1 text-center" style={{ color: C.faint }}>{d}</div>
             ))}
             {grid.map((cell) => {
               const list = byDate.get(cell.date) || [];
               const isToday = cell.date === today;
               const isPicked = cell.date === picked;
-              const anyOverdue = list.some((e) => e.overdue);
+              const weekend = (new Date(cell.date + 'T00:00:00Z').getUTCDay() + 6) % 7 >= 5;
               return (
                 <button key={cell.date} type="button"
                   onClick={() => setPicked(isPicked ? '' : cell.date)}
-                  className="text-left p-1.5 rounded-md border min-h-[62px] align-top"
+                  className="text-left rounded-lg border p-1.5 min-h-[92px] flex flex-col gap-1 transition-colors"
                   style={{
-                    background: isPicked ? C.sand2 : cell.inMonth ? '#fff' : C.sand,
-                    borderColor: isToday ? C.navy : C.line,
-                    borderWidth: isToday ? 2 : 1,
-                    opacity: cell.inMonth ? 1 : 0.55,
+                    background: isPicked ? '#eef2ff' : !cell.inMonth ? C.sand : weekend ? '#fcfaf4' : '#fff',
+                    borderColor: isPicked ? C.navy : isToday ? C.navy : C.line,
+                    borderWidth: isPicked || isToday ? 2 : 1,
+                    opacity: cell.inMonth ? 1 : 0.5,
                   }}>
-                  <span className="block text-[11px] font-bold" style={{ color: isToday ? C.navy : C.muted }}>
-                    {Number(cell.date.slice(8, 10))}
+                  <span className="flex items-center justify-between">
+                    <span className="text-[11.5px] font-bold" style={{ color: isToday ? C.navy : C.muted }}>
+                      {Number(cell.date.slice(8, 10))}
+                    </span>
+                    {isToday && <span className="text-[9px] font-bold uppercase tracking-wider" style={{ color: C.navy }}>today</span>}
                   </span>
-                  {list.length > 0 && (
-                    <span className="block mt-1 text-[10px] font-bold"
-                      style={{ color: anyOverdue ? '#b91c1c' : C.navy }}>
-                      {list.length} {list.length === 1 ? 'item' : 'items'}
+                  {list.slice(0, 3).map((e) => (
+                    <span key={e.id} className="block truncate rounded px-1 py-0.5 text-[10px] font-medium"
+                      style={{
+                        background: DOT[e.source] ? DOT[e.source].bg : '#eef2ff',
+                        color: DOT[e.source] ? DOT[e.source].fg : C.navy,
+                        textDecoration: e.done ? 'line-through' : 'none',
+                      }}
+                      title={e.title}>
+                      {e.title}
+                    </span>
+                  ))}
+                  {list.length > 3 && (
+                    <span className="text-[10px] font-bold" style={{ color: C.faint }}>
+                      +{list.length - 3} more
                     </span>
                   )}
                 </button>
               );
             })}
           </div>
-          {picked && (
-            <div className="mt-4 pt-3" style={{ borderTop: `1px solid ${C.line2}` }}>
-              <p className="text-[12px] font-bold mb-2" style={{ color: C.navy }}>{pretty(picked)}</p>
-              {(byDate.get(picked) || []).length === 0
-                ? <p className="text-[12px]" style={{ color: C.muted }}>Nothing is due on this day.</p>
-                : (byDate.get(picked) || []).map((e) => (
-                  <Row key={e.id} e={e} isAdmin={isAdmin} onRemove={remove} onToggle={toggleDone} />
-                ))}
-            </div>
-          )}
         </div>
 
         <div className="min-w-0 flex flex-col gap-4">
           <div style={card} className="p-4">
-            <h2 className="text-[15px] font-bold mb-1" style={{ color: C.navy }}>Coming up</h2>
-            {state === 'loading' && <p className="text-[12px]" style={{ color: C.muted }}>Reading the registers…</p>}
-            {state === 'ok' && upcoming.length === 0 && (
-              <p className="text-[12px]" style={{ color: C.muted }}>
-                Nothing is due from today onwards. Every dated commitment the platform holds is already
-                in the past, so the reporting dates to the banks have to be entered here.
-              </p>
-            )}
-            {upcoming.map((e) => <Row key={e.id} e={e} isAdmin={isAdmin} onRemove={remove} onToggle={toggleDone} showDate />)}
-          </div>
-
-          <div style={card} className="p-4">
             <h2 className="text-[15px] font-bold mb-1" style={{ color: C.navy }}>
-              Past due{feed ? ` · ${feed.totals.overdue}` : ''}
+              {picked ? pretty(picked) : 'Coming up'}
             </h2>
-            {state === 'ok' && overdue.length === 0 && (
-              <p className="text-[12px]" style={{ color: C.muted }}>Nothing is past its date.</p>
+            {picked && (
+              <button type="button" onClick={() => setPicked('')}
+                className="text-[11px] mb-1" style={{ color: C.muted, textDecoration: 'underline' }}>
+                back to what is coming up
+              </button>
             )}
-            {overdue.map((e) => <Row key={e.id} e={e} isAdmin={isAdmin} onRemove={remove} onToggle={toggleDone} showDate />)}
+            {state === 'loading' && <p className="text-[12px]" style={{ color: C.muted }}>Reading the registers…</p>}
+            {picked
+              ? ((byDate.get(picked) || []).length === 0
+                ? <p className="text-[12px]" style={{ color: C.muted }}>Nothing is due on this day.</p>
+                : (byDate.get(picked) || []).map((e) => (
+                  <Row key={e.id} e={e} isAdmin={isAdmin} onRemove={remove} onToggle={toggleDone} />
+                )))
+              : (
+                <>
+                  {state === 'ok' && upcoming.length === 0 && (
+                    <p className="text-[12px]" style={{ color: C.muted }}>
+                      Nothing is due from today onwards. Every dated commitment the platform holds is already
+                      in the past, so the reporting dates to the banks have to be entered here.
+                    </p>
+                  )}
+                  {upcoming.map((e) => <Row key={e.id} e={e} isAdmin={isAdmin} onRemove={remove} onToggle={toggleDone} showDate />)}
+                </>
+              )}
           </div>
         </div>
       </div>
@@ -338,6 +538,25 @@ export default function CalendarPage({ user }) {
         </div>
       )}
     </div>
+  );
+}
+
+function Field({ label, children }) {
+  return (
+    <label className="block">
+      <span className="block text-[11px] font-bold uppercase tracking-wide mb-1" style={{ color: C.faint }}>{label}</span>
+      {children}
+    </label>
+  );
+}
+
+function NavBtn({ onClick, children, label }) {
+  return (
+    <button type="button" onClick={onClick} aria-label={label}
+      className="w-8 h-8 text-[15px] leading-none rounded-md border flex items-center justify-center"
+      style={{ borderColor: C.ctrl, color: C.navy, background: '#fff' }}>
+      {children}
+    </button>
   );
 }
 
@@ -364,6 +583,17 @@ function Row({ e, isAdmin, onRemove, onToggle, showDate }) {
           )}
           {e.project && <span className="text-[10.5px]" style={{ color: C.faint }}>{e.project}</span>}
         </div>
+        {e.alert_date && (
+          <p className="text-[11px] mt-1" style={{ color: C.faint }}>
+            {e.alert_days === 0 ? 'Alert on the day' : `Alert ${e.alert_days} days before, on ${pretty(e.alert_date)}`}
+            {e.recipients ? ` · ${e.recipients}` : ' · nobody set to receive it yet'}
+          </p>
+        )}
+        {e.unknown && (
+          <p className="text-[11px] mt-1" style={{ color: C.faint }}>
+            Already past. Whether it was delivered is not recorded anywhere, so it is not counted as late.
+          </p>
+        )}
         {e.notes && <p className="text-[11px] mt-1" style={{ color: C.muted }}>{e.notes}</p>}
       </div>
       {isAdmin && e.entry_id && (

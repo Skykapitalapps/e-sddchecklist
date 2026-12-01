@@ -78,6 +78,63 @@ function parseDate(v) {
 
 const day = (v) => parseDate(v).date;
 
+const SCHEDULES = 'esg_reporting_schedules';
+
+// How far ahead a recurring schedule is drawn. Two years is enough for a
+// lender cycle to be planned around and short enough that the calendar does
+// not fill with dates nobody has thought about yet.
+const HORIZON_MONTHS = 24;
+
+const shift = (isoDate, days) => {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d + days));
+  return t.toISOString().slice(0, 10);
+};
+
+const STEP = {
+  weekly: { days: 7 },
+  monthly: { months: 1 },
+  quarterly: { months: 3 },
+  semiannual: { months: 6 },
+  annual: { months: 12 },
+};
+
+// Every occurrence of one schedule, from its first date up to the horizon.
+//
+// The day of the month comes from first_due and is clamped to the length of
+// each month, so a report due on the 31st falls on the 30th in a 30-day month
+// instead of sliding into the next one.
+function occurrences(s, horizon) {
+  const first = day(s.first_due);
+  if (!first) return [];
+  if (s.frequency === 'one_off') return first <= horizon ? [first] : [];
+  const step = STEP[s.frequency];
+  if (!step) return [];
+
+  const [y0, m0, d0] = first.split('-').map(Number);
+  const stop = s.until ? day(s.until) : null;
+  const out = [];
+  // Bounded: weekly over two years is about 105, and the cap stops a bad
+  // first_due from spinning.
+  for (let i = 0; i < 600; i += 1) {
+    let iso;
+    if (step.days) {
+      iso = shift(first, step.days * i);
+    } else {
+      const total = (m0 - 1) + step.months * i;
+      const y = y0 + Math.floor(total / 12);
+      const m = (total % 12) + 1;
+      const lastOfMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+      const d = Math.min(d0, lastOfMonth);
+      iso = String(y) + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+    }
+    if (iso > horizon) break;
+    if (stop && iso > stop) break;
+    out.push(iso);
+  }
+  return out;
+}
+
 router.get('/', async (req, res) => {
   try {
     const today = new Date().toISOString().slice(0, 10);
@@ -94,6 +151,11 @@ router.get('/', async (req, res) => {
         'id, project, sub_section, deliverable, deadline, status, notes, created_by'),
       req.db.from('grv_projects').select('id, name, grv_sub_sections(id, name)'),
     ]);
+
+    // The reporting schedules are read separately: the table may not exist yet,
+    // and the rest of the calendar must not fail with it.
+    const sched = await selectAll(req.db, SCHEDULES,
+      'id, name, stream, frequency, first_due, until, alert_days, recipients, active, notes');
 
     const pName = new Map();
     const sName = new Map();
@@ -270,6 +332,56 @@ router.get('/', async (req, res) => {
     });
     note('entries', 'Calendar entries', manual, n);
 
+    // --- recurring lender reporting ----------------------------------------
+    //
+    // These are generated, not stored one date at a time. Whether a past
+    // occurrence was actually delivered is NOT known to the platform -- nothing
+    // records it -- so a date already gone is marked unknown rather than
+    // counted as overdue. Reporting a missed deadline the system cannot see is
+    // the same error as reporting a clean one.
+    n = 0;
+    const horizon = (() => {
+      const t = new Date(today + 'T00:00:00Z');
+      return new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + HORIZON_MONTHS, t.getUTCDate()))
+        .toISOString().slice(0, 10);
+    })();
+    (sched.rows || []).forEach((s) => {
+      if (s.active === false) return;
+      const alertDays = Number.isFinite(+s.alert_days) ? Math.max(0, +s.alert_days) : 0;
+      occurrences(s, horizon).forEach((d) => {
+        const past = d < today;
+        events.push({
+          id: 'sch-' + s.id + '-' + d,
+          schedule_id: s.id,
+          source: 'reporting',
+          source_label: 'Reporting',
+          title: clean(s.name) || 'Reporting',
+          date: d,
+          // What a notifier would act on. Recorded, never sent from here.
+          alert_date: shift(d, -alertDays),
+          alert_days: alertDays,
+          recipients: clean(s.recipients),
+          frequency: s.frequency,
+          done: false,
+          // Deliberately not overdue: see above.
+          overdue: false,
+          unknown: past,
+          project: clean(s.stream) || 'Lender reporting',
+          section: null,
+          status: null,
+          notes: clean(s.notes),
+          href: null,
+        });
+        n += 1;
+      });
+    });
+    note('reporting', 'Reporting schedule', sched, n);
+    if (sched.error) {
+      const last = sources[sources.length - 1];
+      last.setup_required = true;
+      last.note = 'Run scripts/sql/reporting_schedules.sql in the Supabase SQL editor to switch this on.';
+    }
+
     events.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.title.localeCompare(b.title)));
 
     res.json({
@@ -288,6 +400,134 @@ router.get('/', async (req, res) => {
     console.error('GET /calendar error:', err.message);
     res.status(500).json({ error: 'Could not read the calendar.' });
   }
+});
+
+// ------------------------------------------------- recurring reporting -----
+// One row per reporting stream. The calendar turns it into dates; a notifier,
+// when there is one, reads alert_days and recipients from here.
+
+const FREQ = ['one_off', 'weekly', 'monthly', 'quarterly', 'semiannual', 'annual'];
+
+const scheduleUnavailable = (res, error) => res.status(503).json({
+  error: 'The reporting schedule is not set up yet.',
+  setup_required: true,
+  detail: 'Run scripts/sql/reporting_schedules.sql in the Supabase SQL editor, then try again.',
+  reason: error ? error.message : null,
+});
+
+router.get('/schedules', async (req, res) => {
+  const { data, error } = await req.db.from(SCHEDULES)
+    .select('*').order('first_due', { ascending: true });
+  if (error) return scheduleUnavailable(res, error);
+  res.json(data || []);
+});
+
+const scheduleBody = (body) => {
+  const name = clean(body.name);
+  const first = day(body.first_due);
+  const freq = FREQ.indexOf(body.frequency) >= 0 ? body.frequency : null;
+  const alert = body.alert_days === undefined || body.alert_days === null || body.alert_days === ''
+    ? 14 : Number(body.alert_days);
+  if (!name) return { error: 'Give the reporting a name.' };
+  if (!first) return { error: 'Give it a first date, as YYYY-MM-DD.' };
+  if (!freq) return { error: 'Choose how often it repeats.' };
+  if (!Number.isFinite(alert) || alert < 0 || alert > 365) {
+    return { error: 'The alert must be between 0 and 365 days before the date.' };
+  }
+  return {
+    row: {
+      name,
+      stream: clean(body.stream) || 'Lender reporting',
+      frequency: freq,
+      first_due: first,
+      until: day(body.until),
+      alert_days: Math.round(alert),
+      recipients: clean(body.recipients),
+      notes: clean(body.notes),
+      active: body.active === false ? false : true,
+    },
+  };
+};
+
+router.post('/schedules', requireAdmin, async (req, res) => {
+  const parsed = scheduleBody(req.body || {});
+  if (parsed.error) return res.status(400).json({ error: parsed.error });
+  const { data, error } = await req.db.from(SCHEDULES)
+    .insert({ ...parsed.row, created_by: req.user?.username || null }).select().single();
+  if (error) return scheduleUnavailable(res, error);
+  res.status(201).json(data);
+});
+
+router.patch('/schedules/:id', requireAdmin, async (req, res) => {
+  const body = req.body || {};
+  // A patch may be partial, so only the fields present are validated.
+  const payload = {};
+  if (body.name !== undefined) {
+    if (!clean(body.name)) return res.status(400).json({ error: 'Give the reporting a name.' });
+    payload.name = clean(body.name);
+  }
+  if (body.stream !== undefined) payload.stream = clean(body.stream) || 'Lender reporting';
+  if (body.frequency !== undefined) {
+    if (FREQ.indexOf(body.frequency) < 0) return res.status(400).json({ error: 'Choose how often it repeats.' });
+    payload.frequency = body.frequency;
+  }
+  if (body.first_due !== undefined) {
+    const d = day(body.first_due);
+    if (!d) return res.status(400).json({ error: 'Give it a first date, as YYYY-MM-DD.' });
+    payload.first_due = d;
+  }
+  if (body.until !== undefined) payload.until = day(body.until);
+  if (body.alert_days !== undefined) {
+    const a = Number(body.alert_days);
+    if (!Number.isFinite(a) || a < 0 || a > 365) {
+      return res.status(400).json({ error: 'The alert must be between 0 and 365 days before the date.' });
+    }
+    payload.alert_days = Math.round(a);
+  }
+  if (body.recipients !== undefined) payload.recipients = clean(body.recipients);
+  if (body.notes !== undefined) payload.notes = clean(body.notes);
+  if (body.active !== undefined) payload.active = !!body.active;
+  if (!Object.keys(payload).length) return res.status(400).json({ error: 'Nothing to change.' });
+  payload.updated_at = new Date().toISOString();
+  const { data, error } = await req.db.from(SCHEDULES)
+    .update(payload).eq('id', req.params.id).select().single();
+  if (error) return scheduleUnavailable(res, error);
+  if (!data) return res.status(404).json({ error: 'No such reporting schedule.' });
+  res.json(data);
+});
+
+router.delete('/schedules/:id', requireAdmin, async (req, res) => {
+  const { error } = await req.db.from(SCHEDULES).delete().eq('id', req.params.id);
+  if (error) return scheduleUnavailable(res, error);
+  res.json({ success: true });
+});
+
+// What a notifier would send on a given day. Nothing is sent from here: this is
+// the read a scheduled job would make, and it exists now so the alert dates can
+// be checked before anything is wired to them.
+router.get('/alerts', async (req, res) => {
+  const on = day(req.query.on) || new Date().toISOString().slice(0, 10);
+  const { rows, error } = await selectAll(req.db, SCHEDULES,
+    'id, name, stream, frequency, first_due, until, alert_days, recipients, active');
+  if (error) return scheduleUnavailable(res, error);
+  const horizon = shift(on, 400);
+  const due = [];
+  (rows || []).forEach((s) => {
+    if (s.active === false) return;
+    const alertDays = Number.isFinite(+s.alert_days) ? Math.max(0, +s.alert_days) : 0;
+    occurrences(s, horizon).forEach((d) => {
+      if (shift(d, -alertDays) !== on) return;
+      due.push({
+        schedule_id: s.id,
+        name: s.name,
+        stream: s.stream,
+        due_on: d,
+        days_ahead: alertDays,
+        recipients: s.recipients || null,
+      });
+    });
+  });
+  res.json({ on, alerts: due, sent: false });
 });
 
 // --------------------------------------------------- entries typed by hand --
