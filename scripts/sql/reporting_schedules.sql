@@ -96,3 +96,11 @@ update esg_reporting_schedules
  where workspace_id is null;
 
 alter table esg_reporting_schedules alter column workspace_id set not null;
+
+-- ---------------------------------------------------------------------------
+-- Optional, for the daily warning run: remembers the last day a warning was
+-- sent for a schedule, so running the job twice does not send it twice. The
+-- notifier works without this column and simply does not de-duplicate; add it
+-- when the sending is switched on.
+-- ---------------------------------------------------------------------------
+alter table esg_reporting_schedules add column if not exists last_alert_on date;

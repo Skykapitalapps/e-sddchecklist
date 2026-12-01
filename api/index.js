@@ -96,6 +96,9 @@ app.use('/api/esg-dashboard', require('../server/routes/esg-dashboard'));
 app.use('/api/map',          require('../server/routes/map'));
 app.use('/api/chat',         require('../server/routes/chat'));
 app.use('/api/calendar',     require('../server/routes/calendar'));
+// The daily warning run. Its own gate: a cron request carries no session, so
+// this route checks CRON_SECRET rather than requireAuth.
+app.use('/api/notify',       require('../server/routes/notify'));
 
 // Serve React build.
 //

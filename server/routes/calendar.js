@@ -58,25 +58,10 @@ const clean = (v) => (typeof v === 'string' ? v.trim() : v) || null;
 // counted, so a value the calendar cannot read is reported rather than dropped
 // quietly. A date read this way is flagged: it was typed as text by a person,
 // which is not the same kind of fact as a date column.
-const DMY = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/;
-
-function parseDate(v) {
-  if (!v) return { date: null, inferred: false };
-  const s = String(v).trim();
-  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return { date: s.slice(0, 10), inferred: false };
-  const m = DMY.exec(s);
-  if (!m) return { date: null, inferred: false };
-  const a = Number(m[1]);
-  const b = Number(m[2]);
-  if (a <= 12 || a > 31 || b < 1 || b > 12) return { date: null, inferred: false };
-  const yy = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
-  return {
-    date: String(yy) + '-' + String(b).padStart(2, '0') + '-' + String(a).padStart(2, '0'),
-    inferred: true,
-  };
-}
-
-const day = (v) => parseDate(v).date;
+// The date arithmetic lives in server/reporting.js, because the notifier reads
+// it too. Two copies drift, and the day they drift the calendar shows one date
+// and the email says another.
+const { parseDate, day, shift, occurrences, alertsOn } = require('../reporting');
 
 const SCHEDULES = 'esg_reporting_schedules';
 
@@ -84,56 +69,6 @@ const SCHEDULES = 'esg_reporting_schedules';
 // lender cycle to be planned around and short enough that the calendar does
 // not fill with dates nobody has thought about yet.
 const HORIZON_MONTHS = 24;
-
-const shift = (isoDate, days) => {
-  const [y, m, d] = isoDate.split('-').map(Number);
-  const t = new Date(Date.UTC(y, m - 1, d + days));
-  return t.toISOString().slice(0, 10);
-};
-
-const STEP = {
-  weekly: { days: 7 },
-  monthly: { months: 1 },
-  quarterly: { months: 3 },
-  semiannual: { months: 6 },
-  annual: { months: 12 },
-};
-
-// Every occurrence of one schedule, from its first date up to the horizon.
-//
-// The day of the month comes from first_due and is clamped to the length of
-// each month, so a report due on the 31st falls on the 30th in a 30-day month
-// instead of sliding into the next one.
-function occurrences(s, horizon) {
-  const first = day(s.first_due);
-  if (!first) return [];
-  if (s.frequency === 'one_off') return first <= horizon ? [first] : [];
-  const step = STEP[s.frequency];
-  if (!step) return [];
-
-  const [y0, m0, d0] = first.split('-').map(Number);
-  const stop = s.until ? day(s.until) : null;
-  const out = [];
-  // Bounded: weekly over two years is about 105, and the cap stops a bad
-  // first_due from spinning.
-  for (let i = 0; i < 600; i += 1) {
-    let iso;
-    if (step.days) {
-      iso = shift(first, step.days * i);
-    } else {
-      const total = (m0 - 1) + step.months * i;
-      const y = y0 + Math.floor(total / 12);
-      const m = (total % 12) + 1;
-      const lastOfMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
-      const d = Math.min(d0, lastOfMonth);
-      iso = String(y) + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
-    }
-    if (iso > horizon) break;
-    if (stop && iso > stop) break;
-    out.push(iso);
-  }
-  return out;
-}
 
 router.get('/', async (req, res) => {
   try {
@@ -532,24 +467,8 @@ router.get('/alerts', async (req, res) => {
   const { rows, error } = await selectAll(req.db, SCHEDULES,
     'id, name, stream, frequency, first_due, until, alert_days, recipients, active');
   if (error) return scheduleUnavailable(res, error);
-  const horizon = shift(on, 400);
-  const due = [];
-  (rows || []).forEach((s) => {
-    if (s.active === false) return;
-    const alertDays = Number.isFinite(+s.alert_days) ? Math.max(0, +s.alert_days) : 0;
-    occurrences(s, horizon).forEach((d) => {
-      if (shift(d, -alertDays) !== on) return;
-      due.push({
-        schedule_id: s.id,
-        name: s.name,
-        stream: s.stream,
-        due_on: d,
-        days_ahead: alertDays,
-        recipients: s.recipients || null,
-      });
-    });
-  });
-  res.json({ on, alerts: due, sent: false });
+  // Exactly what the notifier computes, from the same function.
+  res.json({ on, alerts: alertsOn(rows, on), sent: false });
 });
 
 // --------------------------------------------------- entries typed by hand --
