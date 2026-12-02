@@ -23,7 +23,7 @@ const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 // A stream is the facility agreement a report belongs to, because that is what
 // sets the dates: each agreement has its own signature date and its own cycle
 // counted from it. The report type goes in the name.
-const STREAMS = ['LCCH 1', 'LCCH 2', 'LCCH 3', 'LCCH 4', 'SBS 2', 'General'];
+const STREAMS = ['LCCH 1', 'LCCH 2', 'LCCH 3', 'LCCH 4', 'SBS 2', 'Sokode-Benin', 'General'];
 
 const FREQ = [
   ['quarterly', 'Quarterly'],
