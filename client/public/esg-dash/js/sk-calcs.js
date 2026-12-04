@@ -513,11 +513,14 @@ dash.calc('safety_sites', {
 /* ------------------------------------------------------------------ health (ERP OHS) */
 dash.calc('health', {
   title: 'Health: period KPIs',
-  description: 'KPIs 41–45, 47 and 48 from approved monthly medical reports for the period and the comparison window; KPI 52 (ambulance items not OK) for the last month of each window.',
-  inputs: ['ohs_month', 'period'],
-  fn: (rows, period) => {
+  description: 'KPIs 41–45, 47 and 48 from approved monthly medical reports for the period and the comparison window; KPI 52 (ambulance items not OK) for the last month of each window. Occupational disease and ambulance items are stated company-wide in the reports and carried on no yard, so the report\'s own figure is used where it gives one — and withheld when the page is filtered to a single yard, which it does not describe.',
+  inputs: ['ohs_month', 'period', 'ohs_totals'],
+  fn: (rows, period, totals) => {
     const { org, site } = dash.params();
     const scoped = rows.filter((r) => orgOk(r) && siteOk(r));
+    // A company total belongs to the company. Filtered to one yard it is not
+    // that yard's figure, so it is not offered.
+    const companyView = !site;
     return (period || []).map((w) => {
       const inWindow = scoped.filter((r) => r.month >= w.from && r.month <= w.to);
       const rs = inWindow.filter((r) => r.ohs_status === 'approved');
@@ -532,6 +535,10 @@ dash.calc('health', {
       const sum = (f) => (rs.length && rs.some((r) => r[f] !== null && r[f] !== undefined)
         ? d3.sum(rs, (r) => +r[f] || 0)
         : null);
+      const inspected = scoped.filter((r) => r.month === lastReported && r.ohs_status !== 'missing'
+        && r.ohs_ambulance_items_nok !== null && r.ohs_ambulance_items_nok !== undefined);
+      const attributableAmb = inspected.length
+        ? d3.sum(inspected, (r) => +r.ohs_ambulance_items_nok || 0) : null;
       return {
         window: w.window, label: w.label, consultations: sum('ohs_consultations'), referrals: sum('ohs_referrals'),
         // Adding three nulls gives 0, which would put one measured-looking
@@ -540,12 +547,35 @@ dash.calc('health', {
           ? sum('ohs_minor_injuries') + sum('ohs_major_injuries') + sum('ohs_fatalities')
           : null,
         fatalities: sum('ohs_fatalities'), major_injuries: sum('ohs_major_injuries'), lost_working_days: sum('ohs_lost_working_days'),
-        occupational_diseases: sum('ohs_occupational_diseases'),
+        // Stated company-wide in the report and carried on no row, so the
+        // per-yard sum is null and the report's own figure is used instead.
+        occupational_diseases: (() => {
+          const perYard = sum('ohs_occupational_diseases');
+          if (perYard !== null) return perYard;
+          if (!companyView) return null;
+          const said = (totals || []).filter((t) => t.month >= w.from && t.month <= w.to
+            && t.occupational_diseases !== null && t.occupational_diseases !== undefined);
+          return said.length ? d3.sum(said, (t) => +t.occupational_diseases || 0) : null;
+        })(),
         // Only the yards whose ambulance was actually inspected this month.
+        ambulance_items_nok_attributable: attributableAmb,
+        // What the month's report says was flagged, which is the measured
+        // figure. November flags 27 across four yards and gives the split for
+        // one; showing the 2 that can be pinned to a yard would read as a
+        // near-clean fleet. Falls back to the attributable sum for a month
+        // whose report states no total of its own, which is how October works.
         ambulance_items_nok: (() => {
-          const insp = scoped.filter((r) => r.month === lastReported && r.ohs_status !== 'missing'
-            && r.ohs_ambulance_items_nok !== null && r.ohs_ambulance_items_nok !== undefined);
-          return insp.length ? d3.sum(insp, (r) => +r.ohs_ambulance_items_nok || 0) : null;
+          if (!companyView) return attributableAmb;
+          const said = (totals || []).find((t) => t.month === lastReported
+            && t.ambulance_items_nok !== null && t.ambulance_items_nok !== undefined);
+          return said ? +said.ambulance_items_nok : attributableAmb;
+        })(),
+        ambulance_items_nok_is_company: companyView && (totals || []).some((t) => t.month === lastReported
+          && t.ambulance_items_nok !== null && t.ambulance_items_nok !== undefined),
+        ambulance_sites_flagged: (() => {
+          if (!companyView) return null;
+          const said = (totals || []).find((t) => t.month === lastReported);
+          return said && said.ambulance_sites_flagged ? said.ambulance_sites_flagged : null;
         })(),
         ambulance_inspected: scoped.filter((r) => r.month === lastReported
           && r.ohs_ambulance_items_nok !== null && r.ohs_ambulance_items_nok !== undefined).length,
@@ -1153,7 +1183,17 @@ dash.calc('cards', {
       attendance_coverage: ['workforce', ...N(hrNow, 'attendance_coverage_pct')],
       hr_new_hires: ['workforce', ...N(hrNow, 'new_hires')], hr_exits: ['workforce', ...N(hrNow, 'exits')],
       hr_transfers: ['workforce', ...N(hrNow, 'transfers')], hr_net_change: ['workforce', ...N(hrNow, 'net_change')],
-      hr_internal_grievances: ['workforce', ...N(hrNow, 'internal_grievances')],
+      // The figure the November data actually has. internal_grievances comes
+      // from a weekly HR report, and none was filed for November; the online
+      // worker channel did record 13. Falling back the other way keeps older
+      // months reading as they always did.
+      // Red when any of them is flagged as urgent danger, and only then. A
+      // grievance channel that receives nothing is the failure here, so the
+      // count alone must not turn the card red -- but 10 urgent reports under
+      // a green tile would be the most misleading thing on the page.
+      hr_internal_grievances: ['workforce', ...N(hrNow,
+        one(hrNow).worker_grievances != null ? 'worker_grievances' : 'internal_grievances',
+        one(hrNow).worker_grievances_urgent > 0 ? 'red' : null)],
       no_division: ['workforce', ...N(hrNow, 'employees_without_division', 'amber')],
       unmatched_punches: ['workforce', ...N(hrNow, 'unmatched_punches', 'amber')],
       new_hires: ['workforce', ...P(hrMoves, 'new_hires', null)], resignations: ['workforce', ...P(hrMoves, 'resignations', 'lower')],
@@ -1667,19 +1707,32 @@ const topWithRest = (rows, key, n, restLabel) => {
   }));
 };
 
+// Cases carry a month, and more than one month can be loaded. Adding them up
+// across the window is right -- these are counts, and the Health card sums the
+// same window -- but it has to be done on purpose rather than by having no
+// month in the calc at all.
+const clinicInWindow = (rows, period) => {
+  const cur = (period || []).find((w) => w.window === 'current');
+  const mine = (rows || []).filter((r) => !r.month || !cur || (r.month >= cur.from && r.month <= cur.to));
+  const byName = new Map();
+  mine.forEach((r) => { byName.set(r.name, (byName.get(r.name) || 0) + (+r.cases || 0)); });
+  return [...byName.entries()].map(([name, cases]) => ({ name, cases }));
+};
+
 dash.calc('clinic_departments', {
   title: 'Clinic cases by department',
-  description: 'Which trades the clinic treated in the month. From the monthly medical report, which gives this company-wide and not per yard. The 12 largest, then every remaining department as one row.',
-  inputs: ['ohs_departments'],
-  fn: (rows) => topWithRest(rows, 'name', 12, 'Other departments ({n})'),
+  description: 'Which trades the clinic treated in the period. From the monthly medical report, which gives this company-wide and not per yard. The 12 largest, then every remaining department as one row.',
+  inputs: ['ohs_departments', 'period'],
+  fn: (rows, period) => topWithRest(clinicInWindow(rows, period), 'name', 12, 'Other departments ({n})'),
 });
 
 dash.calc('clinic_conditions', {
   title: 'Main conditions treated',
-  description: 'What people came to the clinic with. From the monthly medical report, company-wide. The 12 most common, then every remaining condition as one row. The report itemises fewer cases than it records consultations; the difference is shown as its own row rather than folded into the bars.',
-  inputs: ['ohs_conditions', 'health'],
-  fn: (rows, health) => {
-    const listed = d3.sum(rows || [], (r) => r.cases);
+  description: 'What people came to the clinic with. From the monthly medical report, company-wide. The 12 most common, then every remaining condition as one row. The itemised cases and the consultation count do not have to match: October itemised fewer than it recorded and the shortfall is shown as its own row, while November itemised more, because a visit can be logged against several conditions.',
+  inputs: ['ohs_conditions', 'health', 'period'],
+  fn: (raw, health, period) => {
+    const rows = clinicInWindow(raw, period);
+    const listed = d3.sum(rows, (r) => r.cases);
     const cur = (health || []).find((w) => w.window === 'current') || {};
     const out = topWithRest(rows, 'name', 12, 'Other conditions ({n})');
     // What the report counted as a consultation but never itemised. Said out
@@ -1781,8 +1834,8 @@ const hrSplit = (rows, month) => {
 dash.calc('hr_now', {
   title: 'Workforce snapshot',
   description: 'The latest monthly HR snapshot: headcount, how it is made up, how much of it the site reports actually cover, and the register problems the HR system is flagging. Company-wide; the report is not broken down by site except for headcount.',
-  inputs: ['hr_month', 'hr_gender', 'hr_nationality', 'hr_employment', 'filter_scope'],
-  fn: (months, gender, nationality, employment, scope) => {
+  inputs: ['hr_month', 'hr_gender', 'hr_nationality', 'hr_employment', 'filter_scope', 'wg_months'],
+  fn: (months, gender, nationality, employment, scope, wgMonths) => {
     const r = hrLatest(months);
     // Nothing typed in is not the same as nobody on the register.
     if (!r) return [{ ...EMPTY_HR }];
@@ -1851,6 +1904,22 @@ dash.calc('hr_now', {
       transfers: transfers,
       net_change: hires == null || exits == null ? null : hires - exits,
       internal_grievances: r.internal_grievances == null ? null : +r.internal_grievances,
+      // The online worker channel, for the same month. A separate mechanism
+      // from internal_grievances, so it is a separate field -- and withheld
+      // the moment a site is picked, because the channel records no site and
+      // 10 urgent reports shown under one yard's name would be an accusation
+      // the source does not make.
+      ...(() => {
+        const w = (wgMonths || []).find((x) => x.month === m) || null;
+        const hide = !!sc.site;
+        return {
+          worker_grievances: !w || hide ? null : +w.received,
+          worker_grievances_urgent: !w || hide ? null : +w.urgent,
+          worker_grievances_contact: !w || hide ? null : +w.asked_contact,
+          worker_grievances_source: !w || hide ? null : w.source,
+          worker_grievances_scoped_out: !!w && hide,
+        };
+      })(),
       employees_without_division: r.employees_without_division == null ? null : +r.employees_without_division,
       sites_itemised: r.sites_itemised == null ? null : +r.sites_itemised,
       departments_itemised: r.departments_itemised == null ? null : +r.departments_itemised,
@@ -1918,7 +1987,7 @@ dash.calc('hr_nationality_split', {
 
 dash.calc('hr_site_rows', {
   title: 'Headcount by site',
-  description: 'Every active site in the monthly HR report, largest first, and a final row for anyone the register holds with no site recorded. In October 2026 that is 218 of 14,404, and 16 of the 65 sites have nobody assigned.',
+  description: 'Every active site in the monthly HR report, largest first, and a final row for anyone the register holds with no site recorded. How many that is depends on the month and on where the figures came from: a screen that scrolls leaves people unaccounted for, a full register export does not.',
   inputs: ['hr_sites', 'hr_month', 'erp_sites', 'filter_scope'],
   fn: (rows, months, register, scope) => {
     if (hrOutOfScope(scope)) return [];
@@ -1966,8 +2035,8 @@ dash.calc('hr_role_rows', {
 dash.calc('hr_attention', {
   title: 'Workforce: needs attention',
   description: 'What the HR system itself is flagging in the latest snapshot: sites that have not sent their report, employees missing a division, and clock-ins that match no employee record. These are data-quality problems, and they are what decides how much of the rest of this tab can be relied on.',
-  inputs: ['hr_now', 'hr_departments', 'hr_sites'],
-  fn: (now, departments, sites) => {
+  inputs: ['hr_now', 'hr_departments', 'hr_sites', 'hr_nationality'],
+  fn: (now, departments, sites, nationality) => {
     const r = (now || [])[0] || {};
     const out = [];
     if (r.sites_missing) {
@@ -2007,6 +2076,25 @@ dash.calc('hr_attention', {
         title: `${SK.format(noDept.headcount, 'int')} employees have no department recorded`,
         detail: pct == null ? 'Every department figure below is short by this many people.'
           : `${SK.format(pct, 'pct1')} of the workforce. Every department figure below sits on a base missing this many people.` });
+    }
+    // The one gap that is not just a hole in a chart: the SMR divides the
+    // Nigerian count by the headcount and prints "% local workforce". With
+    // this many blanks that figure is a floor, and a floor that says so.
+    const noNat = (nationality || []).find((x) => x.month === r.month && /^(not recorded|unknown|not specified)$/i.test(x.name || ''));
+    if (noNat && noNat.headcount) {
+      const base = r.company_active || r.active;
+      const pct = base ? Math.round((noNat.headcount / base) * 1000) / 10 : null;
+      out.push({ key: 'nationality', tone: 'watch', count: noNat.headcount,
+        title: `${SK.format(noNat.headcount, 'int')} employees have no nationality recorded`,
+        detail: pct == null ? 'The local-workforce share is a floor, not a measurement.'
+          : `${SK.format(pct, 'pct1')} of the workforce. The local-workforce share counts them as neither, so it is a floor rather than a measurement.` });
+    }
+    // A site the register itself has marked as unresolved is not a place.
+    const review = (sites || []).find((x) => x.month === r.month && /needs site review/i.test(x.name || ''));
+    if (review && review.headcount) {
+      out.push({ key: 'site_review', tone: 'watch', count: review.headcount,
+        title: `${SK.format(review.headcount, 'int')} employees sit under “Needs Site Review”`,
+        detail: 'That is the register\'s own placeholder, not a yard. They are counted in the headcount but cannot be attributed to a location.' });
     }
     if (r.unmatched_punches) {
       out.push({ key: 'punches', tone: 'watch', count: r.unmatched_punches,

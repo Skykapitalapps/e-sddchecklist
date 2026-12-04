@@ -153,6 +153,11 @@ export default function GlobalDashboard({ user }) {
     win.SK_DATA.hr_employment = feed.hr_employment || [];
     win.SK_DATA.hr_gender = feed.hr_gender || [];
     win.SK_DATA.hr_nationality = feed.hr_nationality || [];
+    // The online worker grievance channel: the PS2 worker mechanism, which
+    // is not the community register above and not the HR system's own count.
+    win.SK_DATA.wg_weeks = feed.wg_weeks || [];
+    win.SK_DATA.wg_months = feed.wg_months || [];
+    win.SK_DATA.wg_concerns = feed.wg_concerns || [];
     // The weekly HSE reports by month: safety, and the resource half of
     // environment.
     win.SK_DATA.hse_month = feed.hse_month || [];

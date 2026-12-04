@@ -17,6 +17,8 @@ const { LEVEL_VALUES, toCanonicalLevel } = require('../config/escalationLevels')
 const { toCanonical, NATURE_GROUPS } = require('../config/grievanceNatures');
 const HITECH = require('../config/hitechSites');
 const OHS = require('../config/ohsOctober2026');
+const OHS_NOV = require('../config/ohsNovember2026');
+const WG = require('../config/workerGrievances');
 const HR = require('../config/hrMonthly');
 const HSE = require('../config/hseMonthly');
 const YARD = require('../config/yardPlaces');
@@ -341,14 +343,31 @@ function buildFeed(grievances, projects, asOf, registers = [], items = [], check
       // erp_site_month: that dataset is what Safety, Environment and Workforce
       // are judged connected by, and these reports say nothing about any of
       // them. Only Health reads this.
-      ohs_month: OHS.OHS_MONTH.map(r => {
+      ohs_month: [...OHS.OHS_MONTH, ...OHS_NOV.OHS_MONTH].map(r => {
         const site = HITECH.SITES.find(s => s.site === r.site);
         return { ...r, org: HITECH.ORG, site_name: site ? site.site_name : r.site_name };
       }),
-      ohs_totals: [OHS.OHS_MONTH_TOTALS],
-      // Company-wide for October, with no per-yard split in the report.
-      ohs_departments: OHS.OHS_DEPARTMENTS,
-      ohs_conditions: OHS.OHS_CONDITIONS,
+      ohs_totals: [OHS.OHS_MONTH_TOTALS, OHS_NOV.OHS_MONTH_TOTALS],
+      // Company-wide in both reports, with no per-yard split. October's rows
+      // predate the month column and are stamped with it here, so the clinic
+      // charts can tell the two months apart instead of adding them together.
+      ohs_departments: [
+        ...OHS.OHS_DEPARTMENTS.map(r => ({ ...r, month: r.month || '2026-10' })),
+        ...OHS_NOV.OHS_DEPARTMENTS,
+      ],
+      ohs_conditions: [
+        ...OHS.OHS_CONDITIONS.map(r => ({ ...r, month: r.month || '2026-10' })),
+        ...OHS_NOV.OHS_CONDITIONS,
+      ],
+      // The online worker grievance channel. Kept apart from dd_grievances,
+      // which is the COMMUNITY register, and apart from the HR snapshot's
+      // internal_grievances, which counts what the weekly HR reports logged.
+      // Three mechanisms, three denominators; adding any two together would
+      // report a number no source stands behind.
+      wg_weeks: WG.WG_WEEKS,
+      wg_months: WG.WG_MONTHS,
+      wg_concerns: WG.WG_CONCERNS,
+      wg_problems: WG.checkWorkerGrievances(),
       // The monthly workforce snapshot, typed in from the ERP's HR dashboard.
       // Like the OHS reports it is kept out of erp_site_month: Safety and
       // Environment are judged connected by that dataset, and an HR headcount

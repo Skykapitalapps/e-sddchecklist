@@ -40,6 +40,12 @@ window.SK_DATA = {
   hr_gender: [],
   hr_nationality: [],
 
+  // The online worker grievance channel (server/config/workerGrievances.js).
+  // Not the community grievance register, which is dd_grievances.
+  wg_weeks: [],
+  wg_months: [],
+  wg_concerns: [],
+
   // The monthly HSE figures, transcribed from the ERP's weekly reports panel
   // (server/config/hseMonthly.js) and pushed in by the host page.
   hse_month: [],
