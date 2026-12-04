@@ -216,7 +216,11 @@ const HR_MONTHS = [
 
     // Headline
     active: 15488,
-    active_sites: 51,
+    // 50 places, plus the register's "Needs Site Review" placeholder, which
+    // is not one. It keeps its row in `sites` and its own entry in the
+    // attention list; it does not count as somewhere people work.
+    active_sites: 50,
+    employees_without_site: 215,
     subcontractors: 87,
     // Not settled by this source: 191 people carry a non-Nigerian
     // nationality, but 1445 carry none at all, so the real figure is
@@ -247,10 +251,15 @@ const HR_MONTHS = [
     // Only this export can say these, and only on this export's own terms.
     register_rows: 15510,
     // NOT a hiring figure, which is why it is not called one. 19 rows carry a
-    // November join date; the fourteen months before November carry 812 on
-    // average and October carries 541. A 96% drop in one month is far more
-    // likely to be joiners not yet entered than hiring stopping dead, so this
-    // is recorded as the row count it is and nothing is derived from it.
+    // November join date; the fourteen months before it (2025-09 to 2026-10)
+    // carry 721 on average, and October alone carries 541. A 96% drop in one
+    // month is far more likely to be joiners not yet entered than hiring
+    // stopping dead, so this is recorded as the row count it is and nothing
+    // is derived from it.
+    //
+    // The 721 is a mean of the Join Date column of this same export, counted
+    // by month -- reproducible from the file, unlike the 812 written here
+    // first, which matched no window of it.
     rows_with_november_join_date: 19,
     active_without_join_date: 9,
     exited_without_exit_date: 13,
@@ -388,6 +397,10 @@ const HR_MONTHS = [
       { name: "Store Keeper", headcount: 268 },
       { name: "Welder", headcount: 258 },
       { name: "Mechanic", headcount: 248 },
+      // Active employees whose Designation cell is empty. Counted here
+      // rather than dropped: leaving them out made a "top 20 roles" that
+      // silently excluded its twelfth-largest group.
+      { name: "Not recorded", headcount: 232 },
       { name: "Tipper Driver", headcount: 224 },
       { name: "Surveyor", headcount: 186 },
       { name: "Electrician", headcount: 181 },

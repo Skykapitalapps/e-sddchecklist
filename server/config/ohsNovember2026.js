@@ -48,6 +48,31 @@
 // short of its consultations. Both are left exactly as the report has them:
 // merging the spellings would be editing a clinical record from a spreadsheet.
 //
+// The chart does fold ONE kind of difference, and only in the drawing: a name
+// that differs from another by capitalisation alone, which is how October's
+// "Hypertension" and November's "HYPERTENSION" came to draw two half-height
+// bars for one condition. That joins nothing the report distinguishes --
+// "? Otitis media" still stands apart from "Otitis media", because the
+// question mark is the clinician's and not a typing slip. The rows here are
+// untouched either way.
+//
+// ONE YARD'S PROSE CONTRADICTS ITS OWN TABLE
+// Of Siriwon Dredging Yard the report's narrative says "There is major
+// injuries recorded within the period of this report, however, the rate of
+// workers that visited clinic with the complaints of URTI and BURNS increased
+// significantly". Its own site-by-site table gives that yard 0 major
+// injuries, and the company roll-up of 2 is attributed entirely to Agbara
+// Yard. The table is what is recorded here, because it is the structured
+// figure the roll-up is built from and it agrees with the total.
+//
+// The sentence most likely dropped a "no" -- the neighbouring yard's line
+// reads "Nil major injury in the month of November", and the "however" that
+// follows only turns against a negative first clause. But that is a reading,
+// not a source, so the contradiction is written down here rather than
+// resolved silently. It is worth putting to the contractor: if the prose is
+// right, two major injuries are missing from the table and from every figure
+// on this dashboard that counts them.
+//
 // THE AMBULANCE PROGRAMME IS TWO MONTHS OLD
 // The workbook's twelve-month trend shows 10 months with no inspection sent
 // at all, then 10 in October and 10 in November. The same 10 yards

@@ -309,7 +309,16 @@
     if (!s.site && !s.org) { el.replaceChildren(); return; }
 
     let text = '';
-    if (family === 'operational' && !s.covers_operational) {
+    // The workforce register can fail to answer in a second way: the yard is
+    // Hitech's, but the month on screen has no row for it. Nothing on the tab
+    // is then that yard's, so the tab is blank -- and without this it would be
+    // blank with no explanation at all, since the yard IS operational.
+    if (family === 'workforce' && s.site && s.covers_operational && s.site_headcount == null) {
+      const when = s.hr_month ? SK.format(s.hr_month, 'month') : 'the latest month';
+      text = `No workforce figures were filed for ${name} in ${when}. `
+        + `The export for that month lists only the sites with someone on them, so this is not a headcount of zero — `
+        + `it is a site the register did not report on.`;
+    } else if ((family === 'operational' || family === 'workforce') && !s.covers_operational) {
       text = `Nothing on this tab is reported for ${name}. ${OPERATIONAL[0].toUpperCase()}${OPERATIONAL.slice(1)}, `
         + `and ${name} is in the grievance register, not that one.`;
     } else if (family === 'community' && !s.covers_community) {

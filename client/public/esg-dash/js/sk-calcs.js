@@ -518,11 +518,18 @@ dash.calc('health', {
   fn: (rows, period, totals) => {
     const { org, site } = dash.params();
     const scoped = rows.filter((r) => orgOk(r) && siteOk(r));
-    // A company total belongs to the company. Filtered to one yard it is not
-    // that yard's figure, so it is not offered.
-    const companyView = !site;
     return (period || []).map((w) => {
       const inWindow = scoped.filter((r) => r.month >= w.from && r.month <= w.to);
+      // A company total belongs to the company. Filtered to one yard it is not
+      // that yard's figure, so it is not offered.
+      //
+      // Nor does it belong to another organisation. `!site` alone let the
+      // Organisation filter through: picking a highway client emptied every
+      // measured figure on the card -- consultations, ambulance, all of it --
+      // and left Hitech's 28 occupational diseases sitting there alone, read
+      // as that client's. The company figure is only offered while the window
+      // still holds the reports it was summed from.
+      const companyView = !site && inWindow.length > 0;
       const rs = inWindow.filter((r) => r.ohs_status === 'approved');
       // "The last month of the window" means the last month that REPORTED in
       // it. The window now runs to the latest month any register reached, so
@@ -624,8 +631,15 @@ dash.calc('health_sites', {
     if (!cur) return [];
     const { org } = dash.params();
     const meta = new Map(sites.map((s) => [s.site, s]));
+    // 'ambulance_only' is a yard whose ambulance was inspected in a month it
+    // filed no medical report -- Lagga Yard in November. Excluding it dropped
+    // a yard that WAS checked out of the by-yard chart while its inspection
+    // still counted in the company figure above, so the chart showed nine
+    // yards for ten inspections. Its medical columns are null in the source
+    // and stay null here; only the ambulance column has anything to say.
     const inScope = rows.filter((r) => orgOk(r) && siteOk(r)
-      && r.month >= cur.from && r.month <= cur.to && r.ohs_status === 'approved');
+      && r.month >= cur.from && r.month <= cur.to
+      && (r.ohs_status === 'approved' || r.ohs_status === 'ambulance_only'));
     // Grouped by the yards that actually reported, not walked down the whole
     // register: 35 of the 55 yards filed nothing this month, and a row of
     // zeros for each of them would read as 35 quiet months.
@@ -1711,12 +1725,26 @@ const topWithRest = (rows, key, n, restLabel) => {
 // across the window is right -- these are counts, and the Health card sums the
 // same window -- but it has to be done on purpose rather than by having no
 // month in the calc at all.
+// Each month's report is typed up by hand, so the same condition arrives
+// under different capitalisation -- October's "Hypertension" and November's
+// "HYPERTENSION" drew two bars, splitting one condition's caseload in half
+// and pushing the halves down the ranking. Merging on a case-folded key is
+// safe because it only ever joins the identical word; two genuinely different
+// names stay apart. The spelling shown is the one carrying the most cases.
+const clinicKey = (name) => String(name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+
 const clinicInWindow = (rows, period) => {
   const cur = (period || []).find((w) => w.window === 'current');
   const mine = (rows || []).filter((r) => !r.month || !cur || (r.month >= cur.from && r.month <= cur.to));
   const byName = new Map();
-  mine.forEach((r) => { byName.set(r.name, (byName.get(r.name) || 0) + (+r.cases || 0)); });
-  return [...byName.entries()].map(([name, cases]) => ({ name, cases }));
+  mine.forEach((r) => {
+    const k = clinicKey(r.name);
+    const got = byName.get(k) || { name: r.name, cases: 0, best: -1 };
+    got.cases += (+r.cases || 0);
+    if ((+r.cases || 0) > got.best) { got.best = +r.cases || 0; got.name = r.name; }
+    byName.set(k, got);
+  });
+  return [...byName.values()].map((r) => ({ name: r.name, cases: r.cases }));
 };
 
 dash.calc('clinic_departments', {
@@ -1728,17 +1756,33 @@ dash.calc('clinic_departments', {
 
 dash.calc('clinic_conditions', {
   title: 'Main conditions treated',
-  description: 'What people came to the clinic with. From the monthly medical report, company-wide. The 12 most common, then every remaining condition as one row. The itemised cases and the consultation count do not have to match: October itemised fewer than it recorded and the shortfall is shown as its own row, while November itemised more, because a visit can be logged against several conditions.',
-  inputs: ['ohs_conditions', 'health', 'period'],
-  fn: (raw, health, period) => {
+  description: 'What people came to the clinic with. From the monthly medical report, company-wide. The 12 most common, then every remaining condition as one row. The itemised cases and the consultation count do not have to match, and they do not match in the same direction every month: October itemised 184 fewer than it recorded, November 74 more, because a visit can be logged against several conditions. The unitemised row counts each month\'s shortfall on its own and never nets one month against another.',
+  inputs: ['ohs_conditions', 'ohs_month', 'period'],
+  fn: (raw, ohsMonth, period) => {
+    const cur = (period || []).find((w) => w.window === 'current');
+    const inWin = (m) => !m || !cur || (m >= cur.from && m <= cur.to);
     const rows = clinicInWindow(raw, period);
-    const listed = d3.sum(rows, (r) => r.cases);
-    const cur = (health || []).find((w) => w.window === 'current') || {};
     const out = topWithRest(rows, 'name', 12, 'Other conditions ({n})');
+
     // What the report counted as a consultation but never itemised. Said out
     // loud: the alternative is a chart that quietly accounts for 3,775 of
     // 3,959 visits and looks complete.
-    const gap = (cur.consultations || 0) - listed;
+    //
+    // Worked out A MONTH AT A TIME. Over a window holding both months the old
+    // single subtraction netted October's 184 unitemised visits against
+    // November's 74 double-logged ones and drew a bar of 110 -- a figure
+    // neither report states, from an arithmetic neither performs, which also
+    // buried the fact that November itemises more than it records. A month
+    // that itemises more adds nothing here; it is not an unreported visit.
+    const months = [...new Set((raw || []).map((r) => r.month).filter((m) => inWin(m)))];
+    // Company-wide, like the conditions themselves, so the two sides of the
+    // subtraction describe the same population.
+    const seenIn = (m) => d3.sum((ohsMonth || []).filter((r) => r.month === m && r.ohs_status === 'approved'),
+      (r) => +r.ohs_consultations || 0);
+    const listedIn = (m) => d3.sum((raw || []).filter((r) => r.month === m), (r) => +r.cases || 0);
+    const gap = d3.sum(months, (m) => Math.max(0, seenIn(m) - listedIn(m)));
+    const consultations = d3.sum(months, (m) => seenIn(m));
+
     if (gap > 0) {
       const max = d3.max(out, (r) => r.cases) || 1;
       out.push({
@@ -1746,7 +1790,7 @@ dash.calc('clinic_conditions', {
         cases: gap,
         kind: 'gap',
         share: Math.round((gap / max) * 100),
-        pct: Math.round((gap / (cur.consultations || 1)) * 1000) / 10,
+        pct: Math.round((gap / (consultations || 1)) * 1000) / 10,
       });
     }
     return out;
@@ -1791,9 +1835,23 @@ const EMPTY_HR = {
 // yards (only 21 of 65 are placed, so it would sum whichever fraction happens
 // to be on the map). So under a section filter the HR register has nothing to
 // say -- and saying nothing has to mean an em dash, not the company total.
+//
+// There is a second way for the register to have nothing to say, and it only
+// appeared when November arrived. October's export listed all 65 yards, 16 of
+// them at zero, so every yard had a row and site_headcount was always a
+// number. November's export lists only the 51 yards that have someone on
+// them. For the other 15 the month holds no row at all -- and because those
+// yards ARE Hitech's, covers_operational is true, so the clause above waves
+// them through and every figure on the tab falls back to the company. Picking
+// Eleko/Refinery Yard printed "15,488 people" under one yard's name.
+//
+// No row is not a headcount of zero and it is not the company's headcount. It
+// is no answer, so the tab goes blank and the note says which month it is
+// blank for.
 const hrOutOfScope = (scope) => {
   const sc = (scope || [])[0] || {};
-  return !!((sc.org || sc.site) && !sc.covers_operational);
+  if ((sc.org || sc.site) && !sc.covers_operational) return true;
+  return !!(sc.site && sc.site_headcount == null);
 };
 
 const hrLatest = (months) => {
@@ -1831,11 +1889,40 @@ const hrSplit = (rows, month) => {
     .map((r) => ({ label: r.name, headcount: +r.headcount || 0, pct: hrPct(+r.headcount || 0, total) }));
 };
 
+/* What the month's worker grievances were about.
+ *
+ * The count on the card says 13 were raised and 10 were urgent; it cannot say
+ * that 10 of the 13 are about bullying or unfair treatment, which is the part
+ * a PS2 reviewer needs. The dataset carrying it was plumbed all the way to
+ * the page and then read by nothing, so the split existed in the feed and
+ * nowhere a reader could see it. */
+dash.calc('hr_wg_concerns', {
+  title: 'Worker grievances by concern',
+  description: 'What the month\'s grievances on the online worker channel were about, largest first. Company-wide: the channel records no site, so this is withheld rather than guessed when the page is filtered to one.',
+  inputs: ['wg_concerns', 'wg_months', 'filter_scope', 'period'],
+  fn: (concerns, months, scope, period) => {
+    const sc = (scope || [])[0] || {};
+    // The channel holds no site, so under a site filter this describes some
+    // other yard's complaints as well as this one's.
+    if (sc.site) return [];
+    // Grievances received are a flow, so they answer to the period picker.
+    const win = (period || []).find((w) => w.window === 'current');
+    const got = (months || []).map((m) => m.month)
+      .filter((m) => !win || (m >= win.from && m <= win.to)).sort();
+    const latest = got.length ? got[got.length - 1] : null;
+    const mine = latest ? (concerns || []).filter((c) => c.month === latest) : [];
+    const total = d3.sum(mine, (c) => +c.count || 0);
+    if (!total) return [];
+    return mine.slice().sort((a, b) => (+b.count || 0) - (+a.count || 0))
+      .map((c) => ({ label: c.name, headcount: +c.count || 0, pct: hrPct(+c.count || 0, total) }));
+  },
+});
+
 dash.calc('hr_now', {
   title: 'Workforce snapshot',
   description: 'The latest monthly HR snapshot: headcount, how it is made up, how much of it the site reports actually cover, and the register problems the HR system is flagging. Company-wide; the report is not broken down by site except for headcount.',
-  inputs: ['hr_month', 'hr_gender', 'hr_nationality', 'hr_employment', 'filter_scope', 'wg_months'],
-  fn: (months, gender, nationality, employment, scope, wgMonths) => {
+  inputs: ['hr_month', 'hr_gender', 'hr_nationality', 'hr_employment', 'filter_scope', 'wg_months', 'period'],
+  fn: (months, gender, nationality, employment, scope, wgMonths, period) => {
     const r = hrLatest(months);
     // Nothing typed in is not the same as nobody on the register.
     if (!r) return [{ ...EMPTY_HR }];
@@ -1893,10 +1980,15 @@ dash.calc('hr_now', {
       week_ending: r.week_ending || null,
       attendance_clocked: r.attendance_clocked == null ? null : +r.attendance_clocked,
       attendance_expected: r.attendance_expected == null ? null : +r.attendance_expected,
-      attendance_pct: r.attendance_expected ? Math.round((+r.attendance_clocked / +r.attendance_expected) * 1000) / 10 : null,
+      attendance_pct: (r.attendance_expected && r.attendance_clocked != null)
+        ? Math.round((+r.attendance_clocked / +r.attendance_expected) * 1000) / 10 : null,
       // The figure that decides whether "100% attendance" means anything: how
       // much of the workforce the clocking system expects to see at all.
-      attendance_coverage_pct: hrPct(+r.attendance_expected || 0, companyActive),
+      // `+null || 0` turned a month with no attendance file into a coverage of
+      // 0.0% -- which reads as "the clocking system expects to see nobody",
+      // a finding, rather than "no attendance data was filed".
+      attendance_coverage_pct: r.attendance_expected == null
+        ? null : hrPct(+r.attendance_expected, companyActive),
       unmatched_punches: r.unmatched_punches == null ? null : +r.unmatched_punches,
       new_hires: hires, exits: exits,
       terminations: r.terminations == null ? null : +r.terminations,
@@ -1909,8 +2001,16 @@ dash.calc('hr_now', {
       // the moment a site is picked, because the channel records no site and
       // 10 urgent reports shown under one yard's name would be an accusation
       // the source does not make.
+      //
+      // Headcount is a SNAPSHOT and rightly ignores the period picker: there
+      // is one register and it was read on one day. Grievances received are a
+      // FLOW, so they belong to their month. Without the window check the
+      // card printed November's 13 under any period the reader chose,
+      // including months before the channel recorded anything.
       ...(() => {
-        const w = (wgMonths || []).find((x) => x.month === m) || null;
+        const win = (period || []).find((x) => x.window === 'current');
+        const inWindow = !win || (m >= win.from && m <= win.to);
+        const w = inWindow ? ((wgMonths || []).find((x) => x.month === m) || null) : null;
         const hide = !!sc.site;
         return {
           worker_grievances: !w || hide ? null : +w.received,
@@ -2170,6 +2270,10 @@ dash.calc('filter_scope', {
       // 'none' when nothing is filtered; otherwise which register answers.
       kind: !site && !org ? 'none' : inErp && inDd ? 'both' : inErp ? 'operational' : inDd ? 'community' : 'unknown',
       site_headcount: row ? +row.headcount || 0 : null,
+      // Which month site_headcount was looked for in, so a tab that is blank
+      // because that month's export skipped the yard can name the month
+      // rather than leaving the reader to assume the yard is empty.
+      hr_month: month || null,
       // How many yards that headcount is summed over: 1 for a yard, several
       // for a section, null when nothing is filtered.
       site_yards: site ? erp.length : null,

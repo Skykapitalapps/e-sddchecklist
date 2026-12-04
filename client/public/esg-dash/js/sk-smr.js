@@ -199,17 +199,42 @@
     /* ----------------------------------------------------- workforce share */
     // A share of nothing is unknown, not 0%. The period figure is the latest
     // snapshot inside the window: a percentage cannot be added up.
+    // A share of the register, over the register's own headcount.
+    //
+    // It is only a share if the register actually recorded the attribute. In
+    // November 1,445 of 15,488 rows have no nationality at all, and the old
+    // arithmetic counted every one of them as not-local: "% local workforce"
+    // fell from 96.3 to 89.4 without a single worker changing, which in a
+    // lender's report reads as local content going backwards.
+    //
+    // Nor is the other reading available. Dropping the blanks from the
+    // denominator gives 98.6, and that is just as unfounded -- all the figure
+    // honestly supports is "somewhere between 89.4 and 98.6". A nine-point
+    // band is not a percentage to one decimal, so the month does not state
+    // one. The dashboard's own workforce tab says why, naming the 1,445.
+    const UNRECORDED = ['Not recorded', 'Unknown', 'Not specified', 'Unassigned'];
     const share = (label, target, register, names) => {
       const reg = rowsOf(register).filter(scoped);
       const at = (m) => {
         const base = hr.find((r) => r.month === m);
         const active = base ? +base.active || null : null;
-        const hits = reg.filter((r) => r.month === m && names.indexOf(r.name) >= 0);
+        const mine = reg.filter((r) => r.month === m);
+        const hits = mine.filter((r) => names.indexOf(r.name) >= 0);
         if (!active || !hits.length) return null;
+        // Tolerated below 1% of the register: October's four unrecorded
+        // genders cannot move a figure shown to one decimal.
+        const blank = mine.filter((r) => UNRECORDED.indexOf(r.name) >= 0)
+          .reduce((a, r) => a + (+r.headcount || 0), 0);
+        if (blank / active > 0.01) return null;
         return r1((hits.reduce((a, r) => a + (+r.headcount || 0), 0) / active) * 100);
       };
-      const seen = all.filter((m) => at(m) !== null);
-      return row(label, '%', target, 'pct1', shown.map(at), seen.length ? at(seen[seen.length - 1]) : null);
+      // The period figure is the latest month the register was READ, whether
+      // or not that month can state the share. Taking the latest month that
+      // could would have printed October's 96.3 as the current position while
+      // November sat beside it as an em dash.
+      const read = all.filter((m) => hr.some((r) => r.month === m));
+      const last = read.length ? read[read.length - 1] : null;
+      return row(label, '%', target, 'pct1', shown.map(at), last ? at(last) : null);
     };
 
     /* -------------------------------------------------------- environment */
