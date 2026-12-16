@@ -38,6 +38,38 @@
    too. That is the point -- the PDF goes to a lender who cannot ask us what
    a missing figure meant. */
 .sk .sk-unscoped { display: none !important; }
+
+/* ---- ce que `scopehide` laisse derriere lui ---------------------------
+   La carte, elle, part proprement. La regle ci-dessus est display: none et
+   non visibility: hidden, et un enfant en display: none n est plus un
+   element de grille du tout: les pistes auto-placees se referment derriere
+   lui. Il n y a donc AUCUNE piste restee ouverte et aucune rangee reservee.
+   Ce n est pas la cause du trou a l impression -- la chercher la fait
+   perdre une apres-midi, d ou cette note.
+
+   Ce qui reste, c est l echafaudage. Un .sk-block, une .sk-kpis ou une
+   .sk-grid est du balisage ordinaire qui ignore que sa derniere carte est
+   partie: il garde sa marge, son gap et, juste au-dessus, son .sk-label
+   avec son filet en travers de la page. Les deux .sk-block de l onglet
+   Workforce ne portent QU UNE carte chacun, et ces deux cartes-la sont
+   company-wide: des qu un chantier est choisi elles s en vont. Le
+   conteneur vide est donc le cas NORMAL sous filtre, pas un cas limite.
+
+   Un conteneur vide disparait, et l intitule qui l annonce part avec lui:
+   un titre pose sur rien se lit comme un chiffre qui n a pas charge.
+   display: none par une CLASSE et jamais par [hidden], pour la raison
+   ecrite plus haut: le runtime saute les dessins sous [hidden], et un
+   conteneur referme de cette facon ne reviendrait plus quand le filtre
+   s elargit. Les :not() excluent [hidden] autant que .sk-unscoped parce
+   qu une bande peut aussi avoir ete videe par l onglet, pas par le filtre. */
+.sk .sk-panel > .sk-block:not(:has(> :not(.sk-unscoped):not([hidden]))),
+.sk .sk-panel > .sk-grid:not(:has(> :not(.sk-unscoped):not([hidden]))),
+.sk .sk-panel > .sk-grid2:not(:has(> :not(.sk-unscoped):not([hidden]))),
+.sk .sk-panel > .sk-kpis:not(:has(> :not(.sk-unscoped):not([hidden]))) { display: none !important; }
+.sk .sk-panel > .sk-label:has(+ .sk-block):not(:has(+ .sk-block > :not(.sk-unscoped):not([hidden]))),
+.sk .sk-panel > .sk-label:has(+ .sk-grid):not(:has(+ .sk-grid > :not(.sk-unscoped):not([hidden]))),
+.sk .sk-panel > .sk-label:has(+ .sk-grid2):not(:has(+ .sk-grid2 > :not(.sk-unscoped):not([hidden]))),
+.sk .sk-panel > .sk-label:has(+ .sk-kpis):not(:has(+ .sk-kpis > :not(.sk-unscoped):not([hidden]))) { display: none !important; }
 .sk-ic { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; display: block; }
 .sk-main { max-width: 1440px; margin: 0 auto; padding: 0 clamp(12px, 2.6vw, 28px); }
 
@@ -1002,6 +1034,32 @@ html.sk-printing .sk-printmap { display: block; }
   /* One tab per page. The cover is the first page, so every panel breaks. */
   .sk-printing .sk-panel { break-before: page; page-break-before: always; }
 
+  /* ...et un panneau qui n a plus rien a dire ne doit PAS prendre de feuille.
+     C EST LA CAUSE DU TROU A L IMPRESSION, et elle est dans la regle juste
+     au-dessus, pas dans la grille. Cette coupure est inconditionnelle: elle
+     ouvre une feuille pour CHAQUE .sk-panel, qu il lui reste quelque chose a
+     imprimer ou non. Une fois que scopehide a retire les cartes qu un filtre
+     de chantier ne peut pas honorer, le panneau garde sa feuille et n y pose
+     que le peu qui lui reste: le bas du papier est blanc, et un panneau
+     reduit a son seul .sk-panelhead injecte sort en page quasiment vide --
+     exactement la capture envoyee par le proprietaire. Rien ne remonte pour
+     combler: une coupure forcee ne se defait pas par ce qui vient apres.
+     Donc: plus aucune carte repondable dans le panneau, plus de panneau; et
+     sans panneau, ni coupure ni feuille.
+     Le > * > n est pas de la coquetterie: les 110 cartes de la page sont
+     TOUTES a .sk-panel > conteneur > carte, jamais plus profond. Un :has()
+     en descendance libre se ferait prendre par le .sk-tablebox ou le
+     .sk-alert restes a l interieur d une carte deja masquee, et le panneau
+     garderait sa feuille blanche.
+     A l ecran le panneau reste, lui, et c est voulu: sa .sk-scopenote est la
+     seule chose qui dise au lecteur POURQUOI l onglet est vide. Une feuille
+     blanche dans un PDF de preteur, elle, ne dit rien a personne.
+     ATTENTION en relisant: les trois :not() ci-dessous sont colles. Un seul
+     espace entre deux d entre eux et ce n est plus un ET sur le panneau,
+     c est un combinateur de descendance -- la regle masquerait alors tout ce
+     que le panneau contient. */
+  .sk-printing .sk-panel:not(:has(> * > .sk-card:not(.sk-unscoped):not([hidden]))):not(:has(> * > .sk-kpi:not(.sk-unscoped):not([hidden]))):not(:has(> * > .sk-pillar:not(.sk-unscoped):not([hidden]))) { display: none !important; }
+
   /* A card split across two pages is unreadable, and a KPI row split down the
      middle reads as two different rows of figures. */
   .sk-card, .sk-kpi, .sk-pillar, .sk-alert, .sk-callout, article,
@@ -1193,7 +1251,11 @@ html.sk-printing .sk-printmap { display: block; }
   html:has(.sk-sec) .sk-tabs,
   html:has(.sk-sec) .sk-ctrl,
   html:has(.sk-sec) .sk-filters,
-  html:has(.sk-sec) .sk-cover { display: none !important; }
+  /* La couverture de l export complet, pas la mienne: les deux portent
+       .sk-cover, et masquer la classe entiere supprimait la page de titre
+       du rapport de section, qui partait alors directement sur sa rangee
+       de tuiles sans dire de quoi il parlait. */
+    html:has(.sk-sec) .sk-cover:not(.sk-sec-cover) { display: none !important; }
 
   /* Portrait: ce document est une colonne de tableaux et de graphiques,
      pas une grille de cartes. */
@@ -1383,4 +1445,22 @@ html.sk-printing .sk-printmap { display: block; }
   .sk-sec-summary tr { break-inside: avoid; page-break-inside: avoid; }
   .sk-sec-title { font-size: 20px; }
   .sk-sec-fatal { break-inside: avoid; }
+}
+
+/* La grille de tuiles de l ecran est taillee pour sept cartes; le rapport
+   en porte six, ce qui laissait une colonne vide a droite et serrait les
+   six autres. Elle se repartit ici sur le nombre reellement present. */
+/* La grille de tuiles de l ecran est taillee pour sept cartes et le bloc
+   d impression la fige a repeat(7): six tuiles y laissaient une colonne vide
+   a droite et se serraient sur les six autres. !important parce que la regle
+   d impression gagne autrement, et trois colonnes sur deux rangees parce que
+   ce document s imprime en A4 PORTRAIT, ou six de front sont illisibles. */
+.sk .sk-sec .sk-kpis {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 8px;
+}
+@media print {
+  .sk .sk-sec .sk-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 7px; }
+  /* La couverture prend sa page, puis le corps commence sur la suivante. */
+  .sk-sec-cover { break-after: page; page-break-after: always; }
 }

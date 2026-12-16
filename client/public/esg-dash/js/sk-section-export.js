@@ -551,18 +551,29 @@
     head.append(titles);
     cover.append(head);
 
-    const grid = el('div', 'sk-cover-grid');
+    // La meme structure que la couverture de l export complet. Les classes
+    // que j avais inventees -- sk-cover-grid, sk-cover-k, sk-cover-v -- ne
+    // sont definies nulle part dans la feuille, donc la grille retombait en
+    // pile et mangeait toute la premiere page. Celles-ci sont stylees.
+    const cols = el('div', 'sk-cover-cols');
+    const scope = el('div', 'sk-cover-col');
+    scope.append(el('h2', 'sk-cover-h', 'Reporting scope'));
+    const meta = el('dl', 'sk-cover-meta');
     const pair = (k, v) => {
-      const c = el('div', 'sk-cover-col');
-      c.append(el('p', 'sk-cover-k', k));
-      c.append(el('p', 'sk-cover-v', v));
-      grid.append(c);
+      if (!v) return;
+      const row = el('div');
+      row.append(el('dt', null, k), el('dd', null, v));
+      meta.append(row);
     };
     pair('Client', CLIENT);
+    pair('Road', m.road || null);
+    pair('Section', m.label);
     pair('Period', m.period || DASH);
     pair(plural(m.yards.length, 'Yard', 'Yards') + ' covered', String(m.yards.length));
     pair('Prepared', stamp());
-    cover.append(grid);
+    scope.append(meta);
+    cols.append(scope);
+    cover.append(cols);
 
     cover.append(el('p', 'sk-sec-scopeline',
       'Every figure in this document is computed from the ' + m.yards.length + ' '
