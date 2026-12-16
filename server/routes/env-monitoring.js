@@ -219,4 +219,129 @@ router.delete('/samples/:id', requireAdmin, async (req, res) => {
   }
 });
 
+// ── Campagne trimestrielle ──────────────────────────────────────────────────
+// Les mesures se font par trimestre, sur les mêmes points qu'à la baseline.
+// L'écran de saisie ne redemande donc pas les stations : il reprend celles de
+// l'ESIA pour la section choisie, et l'utilisateur ne tape que des chiffres.
+
+const BASELINE_PERIOD = 'ESIA Baseline';
+
+// Fin du trimestre, qui sert de date de campagne. Le dashboard compte les
+// dépassements dans une fenêtre de dates, donc une étiquette seule ne suffit
+// pas : « Q1 2027 » s'enregistre avec 2027-03-31 derrière.
+function quarterEnd(period) {
+  const m = /^Q([1-4])\s+(\d{4})$/.exec(String(period || '').trim());
+  if (!m) return null;
+  const q = Number(m[1]), y = m[2];
+  return `${y}-${['03-31', '06-30', '09-30', '12-31'][q - 1]}`;
+}
+
+// La grille : les paramètres du milieu, les stations de la section, et les
+// valeurs déjà saisies pour ce trimestre s'il y en a.
+router.get('/campaign/grid', async (req, res) => {
+  try {
+    const { domain, sub_section_id, period } = req.query;
+    if (!DOMAINS.includes(domain)) return res.status(400).json({ error: 'Choisir un milieu.' });
+
+    const [{ data: parameters }, { data: samples }] = await Promise.all([
+      req.db.from('env_parameters')
+        .select('id, name, unit, limit_value, limit_min, limit_max, limit_source,'
+              + ' baseline_min, baseline_avg, baseline_max, baseline_confidence, sort_order')
+        .eq('domain', domain).order('sort_order'),
+      req.db.from('env_samples')
+        .select('id, station, period, latitude, longitude, zone_type, texture, machines')
+        .eq('domain', domain)
+        .eq('sub_section_id', parseInt(sub_section_id) || 0),
+    ]);
+
+    // Une station par nom : elle se répète à chaque campagne.
+    const stations = new Map();
+    (samples || []).forEach(s => {
+      if (!stations.has(s.station)) stations.set(s.station, {
+        station: s.station, latitude: s.latitude, longitude: s.longitude,
+        zone_type: s.zone_type, texture: s.texture, machines: s.machines, sample_id: null,
+      });
+    });
+
+    // Ce qui est déjà saisi pour le trimestre demandé.
+    const current = (samples || []).filter(s => s.period === period);
+    current.forEach(s => { if (stations.has(s.station)) stations.get(s.station).sample_id = s.id; });
+
+    const values = {};
+    if (current.length) {
+      const { data: vals } = await req.db.from('env_values')
+        .select('sample_id, parameter_id, value, value_text')
+        .in('sample_id', current.map(s => s.id));
+      (vals || []).forEach(v => {
+        values[v.sample_id] = values[v.sample_id] || {};
+        values[v.sample_id][v.parameter_id] = v.value ?? v.value_text;
+      });
+    }
+
+    res.json({
+      parameters: parameters || [],
+      stations: [...stations.values()],
+      values,
+      baseline_period: BASELINE_PERIOD,
+    });
+  } catch (err) {
+    console.error('GET /env-monitoring/campaign/grid error:', err);
+    res.status(500).json({ error: 'An internal error occurred' });
+  }
+});
+
+// Enregistre la grille d'un trimestre : un prélèvement par station, ses valeurs.
+router.post('/campaign', requireAdmin, async (req, res) => {
+  try {
+    const { domain, period, project_id, sub_section_id, rows } = req.body;
+    if (!DOMAINS.includes(domain)) return res.status(400).json({ error: 'Choisir un milieu.' });
+    const label = String(period || '').trim();
+    const date = quarterEnd(label);
+    if (!date) return res.status(400).json({ error: 'Le trimestre doit s’écrire « Q1 2027 ».' });
+
+    const subId = sub_section_id ? parseInt(sub_section_id) : null;
+    let saved = 0;
+
+    for (const row of rows || []) {
+      const station = String(row.station || '').trim();
+      if (!station) continue;
+
+      // Une seule fiche par station et par trimestre : resaisir corrige au
+      // lieu de créer un doublon que personne ne verrait.
+      let q = req.db.from('env_samples').select('id')
+        .eq('domain', domain).eq('period', label).eq('station', station);
+      q = subId ? q.eq('sub_section_id', subId) : q.is('sub_section_id', null);
+      const { data: found } = await q.maybeSingle();
+
+      let sampleId = found?.id;
+      if (!sampleId) {
+        const { data, error } = await req.db.from('env_samples').insert({
+          domain, period: label, campaign_date: date, station,
+          project_id: project_id ? parseInt(project_id) : null,
+          sub_section_id: subId,
+          latitude: num(row.latitude), longitude: num(row.longitude),
+          zone_type: (row.zone_type || '').trim() || null,
+          texture: (row.texture || '').trim() || null,
+          machines: (row.machines || '').trim() || null,
+          created_by: req.user.username,
+        }).select('id').single();
+        if (error) throw error;
+        sampleId = data.id;
+      } else {
+        await req.db.from('env_samples')
+          .update({ campaign_date: date, updated_at: new Date().toISOString() })
+          .eq('id', sampleId);
+      }
+
+      await writeValues(req, sampleId, row.values);
+      saved++;
+    }
+
+    res.json({ saved, period: label, campaign_date: date });
+  } catch (err) {
+    console.error('POST /env-monitoring/campaign error:', err);
+    res.status(500).json({ error: 'An internal error occurred' });
+  }
+});
+
 module.exports = router;

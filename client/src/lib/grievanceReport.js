@@ -303,7 +303,7 @@ export async function buildGrievanceReport({ grievances, projectName, sectionNam
   section(
     `Open grievances (${open.length})`,
     open.map(g => [
-      g.reference_no || '', fmt(g.date_of_receipt), g.community_name || '',
+      g.section_ref || g.reference_no || '', fmt(g.date_of_receipt), g.community_name || '',
       title(g.nature_of_grievance), title(g.risk_significance),
       ESCALATION[g.escalation_level] || '',
       g.deadline ? fmt(g.deadline) + (g.deadline < today ? '  (LATE)' : '') : '—',
@@ -317,7 +317,7 @@ export async function buildGrievanceReport({ grievances, projectName, sectionNam
   section(
     `Closed grievances (${closed.length})`,
     closed.map(g => [
-      g.reference_no || '', fmt(g.date_of_receipt), g.community_name || '',
+      g.section_ref || g.reference_no || '', fmt(g.date_of_receipt), g.community_name || '',
       title(g.nature_of_grievance), g.issue_description || '',
       g.resolving_solution || g.proposed_resolution || '',
       g.closed_at ? fmt(String(g.closed_at).slice(0, 10)) : '—',

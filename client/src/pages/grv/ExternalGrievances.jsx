@@ -608,7 +608,7 @@ export default function ExternalGrievances({
   }
 
   function exportCSV() {
-    const cols = ['reference_no','date_of_receipt','project_name','sub_section_name','community_name','nature_type','nature_of_grievance','issue_description','risk_significance','priority_level','status','escalation_level','deadline','submitted_by'];
+    const cols = ['section_ref','reference_no','date_of_receipt','project_name','sub_section_name','community_name','nature_type','nature_of_grievance','issue_description','risk_significance','priority_level','status','escalation_level','deadline','submitted_by'];
     const rows = [cols.join(','), ...displayed.map(g => cols.map(c => JSON.stringify(g[c] ?? '')).join(','))];
     const blob = new Blob([rows.join('\n')], { type: 'text/csv' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
@@ -917,7 +917,7 @@ export default function ExternalGrievances({
                         const late = g.status === 'open' && g.deadline && g.deadline < today;
                         return (
                           <tr key={g.id} className="hover:bg-[#fbf7ed] transition-colors">
-                            <td className="py-3 px-4 font-mono font-semibold whitespace-nowrap" style={{ color: C.navy }}>{g.reference_no}</td>
+                            <td className="py-3 px-4 font-mono font-semibold whitespace-nowrap" style={{ color: C.navy }}>{g.section_ref || g.reference_no}{g.section_ref && <span className="block text-[10px] font-normal text-gray-400">{g.reference_no}</span>}</td>
                             <td className="py-3 px-4">
                               <div className="flex items-center gap-2">
                                 <div className="w-6 h-6 rounded border flex items-center justify-center shrink-0"
@@ -1065,7 +1065,7 @@ export default function ExternalGrievances({
                     {!loading && displayed.length === 0 && <tr><td colSpan={9} className="px-4 py-10 text-center text-gray-400 text-sm">No grievances found.</td></tr>}
                     {displayed.map(g => (
                       <tr key={g.id} className="hover:bg-amber-50/20 transition-colors group">
-                        <td className="px-4 py-3 font-mono text-xs font-bold text-[#152238] whitespace-nowrap">{g.reference_no}</td>
+                        <td className="px-4 py-3 font-mono text-xs font-bold text-[#152238] whitespace-nowrap">{g.section_ref || g.reference_no}{g.section_ref && <span className="block text-[10px] font-normal text-gray-400">{g.reference_no}</span>}</td>
                         <td className="px-4 py-3 text-xs text-gray-500 whitespace-nowrap">{g.date_of_receipt || '—'}</td>
                         <td className="px-4 py-3 text-xs font-medium text-gray-700 whitespace-nowrap">{g.project_name || '—'}</td>
                         <td className="px-4 py-3 text-xs text-gray-500 whitespace-nowrap">{g.community_name || '—'}</td>
@@ -1339,7 +1339,7 @@ export default function ExternalGrievances({
           <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
             <div className="sticky top-0 bg-white px-5 pt-4 pb-3 border-b border-gray-100 flex items-center justify-between">
               <div>
-                <p className="font-mono text-sm font-bold text-[#152238]">{selected.reference_no}</p>
+                <p className="font-mono text-sm font-bold text-[#152238]">{selected.section_ref || selected.reference_no}</p>{selected.section_ref && <p className="font-mono text-[10px] text-gray-400">{selected.reference_no}</p>}
                 <p className="text-xs text-gray-400">{selected.project_name}{selected.sub_section_name ? ` — ${selected.sub_section_name}` : ''}</p>
               </div>
               <div className="flex items-center gap-2">

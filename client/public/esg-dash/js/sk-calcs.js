@@ -823,6 +823,52 @@ dash.calc('monitoring_exceedances', {
   },
 });
 
+dash.calc('monitoring_vs_baseline', {
+  title: 'Environment: latest campaign against the ESIA baseline',
+  description: 'For each parameter measured in the latest campaign up to the end of the period, the average read now beside the range the ESIA found before works began. Direction says whether it sits above, below or inside that range. Parameters whose baseline the ESIA file itself marks as not credible are flagged rather than hidden: comparing against a wrong reference would read as a change that never happened.',
+  inputs: ['dd_env_monitoring', 'period'],
+  fn: (readings, period) => {
+    const cur = (period || []).find((w) => w.window === 'current');
+    if (!cur) return [];
+    const end = new Date(Date.UTC(+cur.to.slice(0, 4), +cur.to.slice(5, 7), 0)).toISOString().slice(0, 10);
+    const rs = readings.filter((r) => orgOk(r) && siteOk(r) && r.campaign_date && r.campaign_date <= end);
+    if (!rs.length) return [];
+
+    const latest = d3.max(rs, (r) => r.campaign_date);
+    const now = rs.filter((r) => r.campaign_date === latest);
+
+    return d3.groups(now, (r) => r.parameter).map(([parameter, g]) => {
+      const mean = d3.mean(g, (r) => +r.value);
+      const first = g[0];
+      const bmin = first.baseline_min, bmax = first.baseline_max;
+      const outside = (r) => (r.limit_max !== null && +r.value > +r.limit_max)
+                          || (r.limit_min !== null && +r.value < +r.limit_min);
+      // Sans baseline chiffree il n'y a rien a comparer : direction reste vide
+      // plutot que de prendre "inside" par defaut, qui serait une affirmation.
+      let direction = null;
+      if (bmin !== null && bmax !== null && mean !== undefined) {
+        direction = mean > bmax ? 'above' : mean < bmin ? 'below' : 'inside';
+      }
+      return {
+        key: parameter,
+        parameter,
+        unit: first.unit || null,
+        domain: first.domain || null,
+        campaign_date: latest,
+        stations: g.length,
+        value_now: mean === undefined ? null : Math.round(mean * 1000) / 1000,
+        baseline_min: bmin,
+        baseline_avg: first.baseline_avg,
+        baseline_max: bmax,
+        direction,
+        exceedances: g.filter(outside).length,
+        limit: first.limit_min !== null ? `${first.limit_min}–${first.limit_max}` : (first.limit_max !== null ? `≤ ${first.limit_max}` : null),
+        baseline_trusted: first.baseline_confidence === 'No' ? 'no' : (first.baseline_confidence === 'Doubtful' ? 'doubtful' : 'yes'),
+      };
+    }).sort((a, b) => d3.descending(a.exceedances, b.exceedances) || d3.ascending(a.parameter, b.parameter));
+  },
+});
+
 /* ------------------------------------------------------------------ workforce (ERP HR) */
 dash.calc('workforce', {
   title: 'Workforce now',

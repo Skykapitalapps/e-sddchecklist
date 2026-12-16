@@ -79,6 +79,34 @@ async function nextRefNo(req, { global = false } = {}) {
   return `GRV-${String(num).padStart(3, '0')}`;
 }
 
+// The section reference, e.g. GRV-KEB2-016. Counted inside the section rather
+// than across the whole register, because that is how the paper forms coming
+// off site are numbered -- matching the two removes a reconciliation step
+// every time a folder arrives from the field.
+//
+// The lookup is by the section's code, not by its id: Section 4A and 4B share
+// the code LCCH4 on purpose, so they must share one sequence. A section with
+// no code yet simply gets no section reference, and reference_no still carries
+// the record.
+async function nextSectionRef(req, subSectionId) {
+  if (!subSectionId) return null;
+  const { data: section } = await req.db
+    .from('grv_sub_sections').select('code').eq('id', subSectionId).maybeSingle();
+  const code = section?.code;
+  if (!code) return null;
+
+  // Zero padding makes the text order the numeric order, so the newest is last.
+  const { data } = await req.db.from('grievances')
+    .select('section_ref')
+    .like('section_ref', `GRV-${code}-%`)
+    .order('section_ref', { ascending: false })
+    .limit(1);
+
+  const last = data?.[0]?.section_ref;
+  const n = last ? parseInt(String(last).split('-').pop(), 10) + 1 : 1;
+  return `GRV-${code}-${String(n).padStart(3, '0')}`;
+}
+
 // GET dashboard stats — MUST be before /:id
 // The lists the submission form and the filters are built from. Served rather
 // than duplicated in the client, so the values the screens offer are exactly
@@ -288,6 +316,7 @@ router.post('/', async (req, res) => {
 
     const payload = {
       reference_no: refNo,
+      section_ref: await nextSectionRef(req, sub_section_id),
       submitted_by: req.user.username,
       status: safeStatus,
       closed_at: safeStatus === 'closed' ? new Date().toISOString() : null,
@@ -313,6 +342,11 @@ router.post('/', async (req, res) => {
     // client's. Fall back to a number free across every client.
     if (error?.code === '23505') {
       payload.reference_no = await nextRefNo(req, { global: true });
+      // The section reference has its own unique index, so two people filing
+      // for the same section at the same moment collide here too. Re-reading
+      // it is what turns that collision into the next free number instead of
+      // a failed submission.
+      payload.section_ref = await nextSectionRef(req, sub_section_id);
       ({ data, error } = await req.db.from('grievances').insert(payload).select().single());
     }
     if (error) throw error;

@@ -3,6 +3,7 @@ import {
   LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, ReferenceLine, CartesianGrid,
 } from 'recharts';
 import api from '../api';
+import EnvCampaignGrid from '../components/EnvCampaignGrid';
 import {
   Page, PageHeader, Card, CardHead, Stat, Toolbar, Tabs, Segmented,
   selectCls, Note, Btn, Pill, Th, C, ICON,
@@ -37,7 +38,7 @@ export default function EnvMonitoring({ user }) {
   const isAdmin = user?.role === 'admin';
 
   const [domain, setDomain] = useState('air_quality');
-  const [view, setView] = useState('trends'); // trends | table
+  const [view, setView] = useState('trends'); // trends | table | entry
   const [params, setParams] = useState([]);
   const [samples, setSamples] = useState([]);
   const [projects, setProjects] = useState([]);
@@ -178,7 +179,7 @@ export default function EnvMonitoring({ user }) {
       {/* ── DOMAIN TABS + VIEW TOGGLE ── */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Tabs tabs={DOMAINS.map(d => ({ key: d.key, label: d.label }))} active={domain} onChange={setDomain} />
-        <Segmented options={[['trends', 'Evolution'], ['table', 'Table']]} value={view} onChange={setView} />
+        <Segmented options={[['trends', 'Evolution'], ['table', 'Table'], ['entry', 'Saisie']]} value={view} onChange={setView} />
       </div>
 
       {/* ── FILTERS ── */}
@@ -302,6 +303,8 @@ export default function EnvMonitoring({ user }) {
       })()}
 
       {/* ── READINGS TABLE ── */}
+      {view === 'entry' && <EnvCampaignGrid domain={domain} projects={projects} />}
+
       {view === 'table' && (
         <Card>
           <CardHead title={`${displayed.length} reading${displayed.length !== 1 ? 's' : ''} · ${domainLabel}`}

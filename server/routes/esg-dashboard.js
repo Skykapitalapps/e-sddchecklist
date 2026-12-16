@@ -74,8 +74,9 @@ const CHECKLIST_COLS = 'id, register_id, status, deadline, ifc_ps, reference, to
 
 // The environmental monitoring chain: the parameter template with its limits,
 // the samples taken against it, and the readings themselves.
-const ENV_PARAM_COLS = 'id, domain, name, unit, limit_value, sort_order';
-const ENV_SAMPLE_COLS = 'id, domain, period, project_id, sub_section_id, station,'
+const ENV_PARAM_COLS = 'id, domain, name, unit, limit_value, sort_order,'
+  + ' limit_min, limit_max, baseline_min, baseline_avg, baseline_max, baseline_confidence';
+const ENV_SAMPLE_COLS = 'id, domain, period, campaign_date, project_id, sub_section_id, station,'
   + ' latitude, longitude, created_at';
 const ENV_VALUE_COLS = 'id, sample_id, parameter_id, value, value_text';
 
@@ -273,7 +274,13 @@ function buildFeed(grievances, projects, asOf, registers = [], items = [], check
       const param = paramById.get(v.parameter_id);
       if (!sample || !param) return null;
       if (v.value === null || v.value === undefined) return null;
-      if (param.limit_value === null || param.limit_value === undefined) return null;
+      // Scorable when any limit applies: the baseline file's ceiling or floor
+      // takes precedence over limit_value, which carries older references that
+      // do not always agree (NO2: 40 here, 75 FMEnv in the file).
+      const ceil  = param.limit_max ?? null;
+      const floor = param.limit_min ?? null;
+      const legacy = param.limit_value ?? null;
+      if (ceil === null && floor === null && legacy === null) return null;
       // Same org/site derivation as the grievances above, so one site filter
       // covers both registers.
       const project = projectById.get(sample.project_id);
@@ -289,7 +296,7 @@ function buildFeed(grievances, projects, asOf, registers = [], items = [], check
         // through so the data is there, but with no campaign_date, which is
         // what keeps them out of the period window the exceedance KPI counts.
         is_baseline: isBaseline,
-        campaign_date: isBaseline ? null : asDate(sample.period),
+        campaign_date: isBaseline ? null : (sample.campaign_date || asDate(sample.period)),
         domain: sample.domain || null,
         station: sample.station || null,
         parameter: param.name,
@@ -300,8 +307,17 @@ function buildFeed(grievances, projects, asOf, registers = [], items = [], check
         // a ceiling except dissolved oxygen, which is a floor: water below
         // 5 mg/L is the failure. Scored as a ceiling it would mark healthy
         // water as an exceedance and starved water as compliant.
-        limit_max: FLOOR_PARAMS.has(param.name.trim().toUpperCase()) ? null : Number(param.limit_value),
-        limit_min: FLOOR_PARAMS.has(param.name.trim().toUpperCase()) ? Number(param.limit_value) : null,
+        limit_max: ceil !== null ? Number(ceil)
+          : (FLOOR_PARAMS.has(param.name.trim().toUpperCase()) ? null : (legacy === null ? null : Number(legacy))),
+        limit_min: floor !== null ? Number(floor)
+          : (FLOOR_PARAMS.has(param.name.trim().toUpperCase()) && legacy !== null ? Number(legacy) : null),
+        // Huit paramètres portent une baseline que le fichier juge non crédible.
+        baseline_confidence: param.baseline_confidence || null,
+        // L'etendue mesuree a l'ESIA, pour comparer le suivi a l'etat initial
+        // et pas seulement a la limite reglementaire.
+        baseline_min: param.baseline_min === null || param.baseline_min === undefined ? null : Number(param.baseline_min),
+        baseline_avg: param.baseline_avg === null || param.baseline_avg === undefined ? null : Number(param.baseline_avg),
+        baseline_max: param.baseline_max === null || param.baseline_max === undefined ? null : Number(param.baseline_max),
       };
     }).filter(Boolean);
 
