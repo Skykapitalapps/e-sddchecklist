@@ -189,14 +189,106 @@
     return wrap;
   };
 
+  // L icone de chaque bloc, prise dans le jeu du tableau de bord: la meme
+  // idee doit porter le meme signe sur les deux surfaces.
+  const BLOCK_ICON = {
+    'Workforce': 'users',
+    'Headcount over time': 'trendup',
+    'By yard': 'pin',
+    'Who they are': 'person',
+    'At a glance': 'gauge',
+    'Occupational health': 'medical',
+    'Community grievances': 'megaphone',
+    'Environmental monitoring': 'leaf',
+  };
+
+  // Une carte, pas une section: <article class="sk-card"> avec la meme tete
+  // que les cartes de l ecran. Tous les blocs du document passent par ici,
+  // donc le document entier prend l apparence du tableau de bord sans que
+  // rien ne soit redessine.
   const block = (title, note) => {
-    const b = el('section', 'sk-sec-block');
-    const h = el('div', 'sk-sec-blockhead');
-    h.append(el('h2', 'sk-sec-h2', title));
-    if (note) h.append(el('p', 'sk-sec-note', note));
+    const b = el('article', 'sk-card sk-sec-block');
+    const h = el('div', 'sk-chart-head');
+    const h3 = el('h3', 'sk-h3');
+    const ic = el('span', 'sk-card-ic');
+    try { ic.append(SK.icon(BLOCK_ICON[title] || 'file')); } catch (e) { /* sans icone */ }
+    h3.append(ic);
+    h3.append(document.createTextNode(title));
+    h.append(h3);
     b.append(h);
+    // La note est une phrase, pas une etiquette: elle va sous la tete, pas
+    // a sa droite ou elle serait tronquee.
+    if (note) b.append(el('p', 'sk-sec-note', note));
     return b;
   };
+
+  /* ------------------------------------------------------- les tuiles KPI
+     La premiere chose qu un lecteur cherche sur un tableau de bord: six
+     chiffres, grands, avec leur accent. Memes classes que l ecran.
+
+     Une tuile dont la source ne peut pas repondre affiche un tiret et le
+     dit dans son sous-titre. Elle n affiche jamais zero: sur une rangee de
+     KPI, un zero se lit comme un resultat, et "personne n a declare" n en
+     est pas un. */
+  const kpi = (opts) => {
+    const a = el('article', 'sk-kpi ' + (opts.accent || 'sk-acc-ink'));
+    const top = el('div', 'sk-kpi-top');
+    top.append(el('h4', 'sk-kpi-label', opts.label));
+    const ic = el('span', 'sk-kpi-ic');
+    try { ic.append(SK.icon(opts.icon || 'file')); } catch (e) { /* sans icone */ }
+    top.append(ic);
+    a.append(top);
+    a.append(el('p', 'sk-kpi-value', opts.value));
+    if (opts.sub) a.append(el('p', 'sk-kpi-sub', opts.sub));
+    return a;
+  };
+
+  const buildKpis = (m, wf, cl) => {
+    const g = (typeof SK.sectionGrievances === 'function') ? SK.sectionGrievances(m) : null;
+    const e = (typeof SK.sectionEnv === 'function') ? SK.sectionEnv(m) : null;
+
+    const women = (wf.gender || []).filter((r) => /^f/i.test(r.name))[0];
+    const dead = cl && cl.fatalities !== null && cl.fatalities !== undefined ? cl.fatalities : null;
+
+    const row = el('div', 'sk-kpis');
+    row.append(kpi({
+      label: 'People', icon: 'users', accent: 'sk-acc-ink',
+      value: wf.headcount === null ? DASH : SK.format(wf.headcount, 'int'),
+      sub: wf.headcount === null ? 'not in the employee register'
+        : 'across ' + wf.perYard.length + ' ' + plural(wf.perYard.length, 'yard', 'yards'),
+    }));
+    row.append(kpi({
+      label: 'Women', icon: 'person', accent: 'sk-acc-slate',
+      value: (women && wf.headcount) ? pct(women.headcount, wf.headcount) : DASH,
+      sub: women ? SK.format(women.headcount, 'int') + ' of the workforce' : 'not broken down',
+    }));
+    row.append(kpi({
+      label: 'Consultations', icon: 'medical', accent: 'sk-acc-teal',
+      value: cl && cl.consultations !== null ? SK.format(cl.consultations, 'int') : DASH,
+      sub: cl ? cl.reported + ' of ' + cl.rows.length + ' yards reporting' : 'no clinic record',
+    }));
+    row.append(kpi({
+      label: 'Fatalities', icon: 'heart',
+      accent: dead ? 'sk-acc-red' : 'sk-acc-ink',
+      value: dead === null ? DASH : SK.format(dead, 'int'),
+      sub: dead === null ? 'no clinic record' : (dead ? 'see Occupational health' : 'none recorded'),
+    }));
+    row.append(kpi({
+      label: 'Grievances open', icon: 'megaphone',
+      accent: (g && g.open) ? 'sk-acc-amber' : 'sk-acc-ink',
+      value: g ? SK.format(g.open, 'int') : DASH,
+      sub: g ? g.total + ' logged, ' + (g.closureRate === null ? DASH : g.closureRate + '% closed')
+        : 'logged by sub-section',
+    }));
+    row.append(kpi({
+      label: 'Over limit', icon: 'droplet',
+      accent: (e && e.exceedances.length) ? 'sk-acc-red' : 'sk-acc-ink',
+      value: e ? SK.format(e.exceedances.length, 'int') : DASH,
+      sub: e ? 'of ' + e.scored + ' readings with a limit' : 'logged by sub-section',
+    }));
+    return row;
+  };
+
 
   /* ---------------------------------------------------------- the drawings
      Un dessin par ventilation, et pas davantage. Le tableau garde le detail
@@ -648,6 +740,10 @@
   /* ------------------------------------------------------------- le corps */
   const buildBody = (m, wf, cl) => {
     const frag = document.createDocumentFragment();
+
+    // Six chiffres d abord, comme sur l ecran: le lecteur sait en un coup
+    // d oeil de quoi parle la section avant d entrer dans le detail.
+    frag.append(buildKpis(m, wf, cl));
 
     /* --- Workforce ------------------------------------------------------ */
     const w = block('Workforce',
