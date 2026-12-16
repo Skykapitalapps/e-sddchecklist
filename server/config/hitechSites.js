@@ -115,13 +115,12 @@ const codeOf = name => name
 // 20 Nov 2026). The map lists 23 yards across two highways; 21 match a code
 // below.
 //
-// Two of the map's entries are deliberately NOT placed:
-//   "Eleko Section 1C" reads as a section rather than a yard, and the only
-//     nearby candidate is ELEKO-YARD, which carries the period's one fatality.
+// One of the map's entries is deliberately NOT placed:
 //   "Affah Atai" (5A - Akwa Ibom) is close to AFAHA-AKET-YARD but spelled
 //     differently, with no second source to settle it.
 // Attributing a death, or a yard's whole safety record, to a highway section
-// on a 75%-confident name match is not a trade this register makes.
+// on a 75%-confident name match is not a trade this register makes. The
+// Eleko case was settled the only way it could be: by asking the owner.
 //
 // The remaining 44 yards have no project because nothing in this app knows it:
 // map_features holds road alignments, not yards. The ERP's own register does
@@ -137,6 +136,12 @@ const PLACE_MAP = {
   'EKO-AKETE-TOWER-CRANE-YARD': ['LCCH', '1B - Eko Akete'],
   'EKO-AKETE-SEASIDE-YARD': ['LCCH', '1B - Eko Akete'],
   'ELEKO-REFINERY-YARD': ['LCCH', '1C - Eleko'],
+  // Place sur dire du proprietaire, 16 decembre 2026: interroge sur les deux
+  // entrees Eleko du registre, il a confirme qu ELEKO-YARD appartient a la
+  // meme section que ELEKO-REFINERY-YARD. C est la seconde source que la
+  // note ci-dessus attendait, et elle rattache enfin le deces d octobre a
+  // une section: sans elle aucun filtre de section ne pouvait l atteindre.
+  'ELEKO-YARD': ['LCCH', '1C - Eleko'],
   'BRIDGES-STRUCTURES-2': ['LCCH', '2 - Bridges & Structures'],
   'BRIDGES-STRUCTURES-3': ['LCCH', '2 - Bridges & Structures'],
   'BRIDGES-STRUCTURES-2-ELEKO': ['LCCH', '2 - Bridges & Structures'],
