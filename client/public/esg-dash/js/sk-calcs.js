@@ -27,6 +27,33 @@ const DESIG = (name) => {
   return m ? { full: (m[1] + (m[2] || '')).toLowerCase(), digit: m[1] } : null;
 };
 
+/* Ce qu’une selection atteint reellement du registre operationnel.
+
+   Une section ne peut atteindre que les chantiers que la carte des lieux y a
+   rattaches. 44 des 65 chantiers n’en portent aucune, et ils pesent la moitie
+   de l’effectif : un chiffre de section est donc un plancher, pas une mesure,
+   tant que la feuille de rattachement n’est pas remplie.
+
+   Rendu visible plutot que corrige, parce qu’il n’y a rien a corriger ici :
+   l’information manque a la source. Les compteurs d’accidents et de deces
+   impriment cette couverture au lieu d’un zero nu, sur demande expresse du
+   proprietaire, averti que le seul deces de la periode est sur un chantier
+   sans section et reste donc invisible a tout filtre section. */
+const sectionCoverage = (erpAll, keys) => {
+  const all = erpAll || [];
+  if (!all.length) return null;
+  const unplaced = all.filter((r) => !r.section).length;
+  if (!keys) return { reached: all.length, placed: all.length - unplaced, unplaced, partial: false };
+  const reached = all.filter((r) => keys.has(r.site));
+  return {
+    reached: reached.length,
+    placed: all.length - unplaced,
+    unplaced,
+    // Vrai des qu’un chantier du registre echappe a tout filtre section.
+    partial: unplaced > 0,
+  };
+};
+
 let SITE_KEY_CACHE = { site: undefined, org: undefined, keys: null };
 
 const siteKeys = () => {
@@ -55,15 +82,41 @@ const siteKeys = () => {
     loose.forEach((r) => keys.add(r.site));
   }
 
-  // The other direction is deliberately NOT taken. A section would have to
-  // reach every yard on it, and the place map places 21 of 65 — so the clinic
-  // and HR figures would be computed over whichever fraction happens to be
-  // placed. Filtering to Section 1c, where the period's one death occurred,
-  // reported zero fatalities in green, because ELEKO-YARD is unplaced and the
-  // yards that remain reported none. A section stays out of scope for the
-  // operational registers until every yard carries a project; see
-  // scripts/yard-placement-worksheet.csv.
-  void section;
+  // A section reaches the yards the place map puts on it.
+  //
+  // This direction was closed until now, and the reason is still true: the
+  // place map places 21 of 65 yards, so a section computes its clinic and HR
+  // figures over whichever fraction happens to be placed. Filtering to Section
+  // 1c, where the period's one death occurred, reported zero fatalities,
+  // because ELEKO-YARD carries no section and the yards that remain reported
+  // none. A confident zero over a partial register is the one outcome this
+  // dashboard exists to prevent.
+  //
+  // It is opened because the owner needs to filter by section and asked for it.
+  // What makes that safe is not this function but the coverage travelling with
+  // it: sectionCoverage() counts how much of the register a section actually
+  // reaches, filter_scope carries it, and the safety counters print that
+  // coverage instead of a bare number. A section reaching one yard of three
+  // says so. Fill scripts/yard-placement-worksheet.csv and the caveat lifts on
+  // its own -- nothing here needs changing once every yard carries a section.
+  if (section) {
+    const want = DESIG(section.site_name);
+    // The road has to agree, not only the designator. "1A - Sokoto" on the
+    // SBSH and "1A - Victoria Island" on the LCCH both read as 1a, so matching
+    // on the number alone handed a Sokoto section the Lagos yards and would
+    // have put two different highways in one filtered PDF.
+    const road = Object.keys(ROAD_ALIASES).find((p) => matchesProject(section, p)) || null;
+    const onRoad = road ? erp.filter((r) => r.project === road) : [];
+    const exact = onRoad.filter((r) => {
+      const d = r.section ? DESIG(r.section) : null;
+      return d && want && d.full === want.full;
+    });
+    const loose = exact.length ? exact : onRoad.filter((r) => {
+      const d = r.section ? DESIG(r.section) : null;
+      return d && want && d.digit === want.digit;
+    });
+    loose.forEach((r) => keys.add(r.site));
+  }
 
   SITE_KEY_CACHE = { site, org, keys };
   return keys;
@@ -2384,6 +2437,9 @@ dash.calc('filter_scope', {
     const erp = keys ? erpAll.filter((s) => keys.has(s.site)) : erpAll.filter((s) => orgOk(s));
     const dd = keys ? ddAll.filter((s) => keys.has(s.site)) : ddAll.filter((s) => orgOk(s));
 
+    // Ce que la selection atteint du registre, pour que les compteurs de
+    // securite disent sur quelle part ils portent au lieu d’un zero nu.
+    const coverage = sectionCoverage(erpAll, keys);
     const inErp = erp.length > 0;
     const inDd = dd.length > 0;
     const namedRow = site
@@ -2416,6 +2472,12 @@ dash.calc('filter_scope', {
       // register, which the cover then says plainly rather than guessing.
       site_org: site ? ((namedRow || {}).org_name || (namedRow || {}).org || null) : null,
       covers_operational: inErp,
+      // Combien de chantiers la selection atteint, combien le registre en
+      // rattache a une section, et combien lui echappent entierement.
+      reach_yards: coverage ? coverage.reached : null,
+      reach_placed: coverage ? coverage.placed : null,
+      reach_unplaced: coverage ? coverage.unplaced : null,
+      reach_partial: coverage && coverage.partial ? 'yes' : 'no',
       covers_community: inDd,
       // 'none' when nothing is filtered; otherwise which register answers.
       kind: !site && !org ? 'none' : inErp && inDd ? 'both' : inErp ? 'operational' : inDd ? 'community' : 'unknown',

@@ -27,6 +27,17 @@
 .sk .dash-select { background-color: #ffffff; color: #1E1C10; border-color: #d9ccb2; }
 .sk *, .sk *::before, .sk *::after { box-sizing: border-box; }
 .sk [hidden] { display: none !important; }
+/* A figure the ACTIVE SCOPE cannot answer is removed, not dashed: the
+   `scopehide` drawing in js/sk-lib.js puts this class on the card when the
+   calc row says 'no'. A CLASS and not the `hidden` property, because that
+   drawing sits on the card it hides and the runtime skips drawings under
+   [hidden] -- a card that hid itself that way could never come back when the
+   filter widened. Same reason as .sk-plot.is-empty further down.
+   Deliberately OUTSIDE @media print, like the rule above it: nothing in the
+   print block puts it back, so a card taken off the screen is off the paper
+   too. That is the point -- the PDF goes to a lender who cannot ask us what
+   a missing figure meant. */
+.sk .sk-unscoped { display: none !important; }
 .sk-ic { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; display: block; }
 .sk-main { max-width: 1440px; margin: 0 auto; padding: 0 clamp(12px, 2.6vw, 28px); }
 
