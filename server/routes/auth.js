@@ -1,31 +1,33 @@
 const express = require('express');
+const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
-const jwt = require('jsonwebtoken');
 const supabase = require('../db');
-const { scopeClaims } = require('../scope');
+const { issueToken } = require('../session');
+const { createLimiter, clientIp } = require('../limits');
 const router = express.Router();
 
 if (!process.env.JWT_SECRET) throw new Error('JWT_SECRET environment variable is not set');
-const JWT_SECRET = process.env.JWT_SECRET;
 
-// Brute-force protection: max 20 login attempts per IP per 15 min
-const attempts = new Map();
+// Brute-force protection, two ways:
+//  - per IP: 20 attempts in 15 minutes, as before;
+//  - per username: 10 FAILED attempts in 15 minutes, so spreading a guessing
+//    run over many addresses does not multiply the tries one account gets.
+// Both are kept in memory per server instance: a brake, not a guarantee.
+const ipLimit = createLimiter({ windowMs: 15 * 60 * 1000, max: 20 });
+const userFailures = createLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
+
 function loginRateLimit(req, res, next) {
-  const ip = req.headers['x-forwarded-for']?.split(',')[0] || req.ip || 'unknown';
-  const now = Date.now();
-  const windowMs = 15 * 60 * 1000;
-  const max = 20;
-  const entry = attempts.get(ip) || { count: 0, start: now };
-  if (now - entry.start > windowMs) {
-    entry.count = 0; entry.start = now;
-  }
-  entry.count++;
-  attempts.set(ip, entry);
-  if (entry.count > max) {
+  if (!ipLimit.hit(clientIp(req))) {
     return res.status(429).json({ error: 'Too many login attempts. Try again in 15 minutes.' });
   }
   next();
 }
+
+// A hash of a random value nobody knows, at the same cost as real ones. An
+// unknown username is compared against it, so a login takes as long for an
+// account that does not exist as for one that does: the response time used to
+// tell an attacker which e-mail addresses have accounts.
+const DUMMY_HASH = bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10);
 
 router.post('/login', loginRateLimit, async (req, res) => {
   try {
@@ -42,34 +44,30 @@ router.post('/login', loginRateLimit, async (req, res) => {
   }
 
   // Normalize to lowercase to prevent case confusion
+  const name = username.toLowerCase().trim();
+  if (userFailures.blocked(name)) {
+    return res.status(429).json({ error: 'Too many failed attempts for this account. Try again in 15 minutes.' });
+  }
+
   const { data: user, error } = await supabase
     .from('users')
     .select('*')
-    .eq('username', username.toLowerCase().trim())
-    .single();
+    .eq('username', name)
+    .maybeSingle();
 
-  if (error || !user) {
+  // Always run one bcrypt comparison, found or not.
+  const hash = (!error && user?.password_hash) ? user.password_hash : await DUMMY_HASH;
+  const match = await bcrypt.compare(password, hash);
+  if (error || !user || !match) {
+    userFailures.hit(name);
     return res.status(401).json({ error: 'Invalid credentials' });
   }
+  userFailures.reset(name);
 
-  const match = await bcrypt.compare(password, user.password_hash);
-  if (!match) {
-    return res.status(401).json({ error: 'Invalid credentials' });
-  }
-
-  // Auditor (lender) accounts are locked to the projects / sections granted to them
-  const scope = scopeClaims(user);
-
-  // The workspace travels in the token, so every later request knows which
-  // client it belongs to without a lookup. Accounts that predate workspaces
-  // have none; workspace.js files those under the first one.
-  const workspace_id = user.workspace_id ?? null;
-
-  const token = jwt.sign(
-    { username: user.username, role: user.role, workspace_id, ...scope },
-    JWT_SECRET,
-    { expiresIn: '8h' }
-  );
+  // The workspace travels in the token, and auditor (lender) accounts carry
+  // the projects / sections granted to them. requireAuth re-reads both from the
+  // account on every request, so the token is never the last word on access.
+  const { token, scope, workspace_id } = issueToken(user);
 
   // Branding and the enabled modules come back with the login, so the shell
   // can paint itself as the client rather than flashing someone else's name.

@@ -51,9 +51,27 @@ async function firstWorkspaceId() {
   return defaultWorkspaceId;
 }
 
+// Every workspace with its active flag, cached briefly. Empty before the
+// workspaces migration has run, which keeps the pre-workspace behaviour.
+let wsCache = { at: 0, rows: null };
+async function workspaceRows() {
+  if (wsCache.rows && wsCache.at > Date.now() - CACHE_MS) return wsCache.rows;
+  const { data, error } = await supabase.from('workspaces').select('id, is_active').order('id');
+  const rows = error ? [] : (data || []);
+  wsCache = { at: Date.now(), rows };
+  return rows;
+}
+const forgetWorkspaces = () => { wsCache = { at: 0, rows: null }; };
+
 // The workspace this request belongs to. Resolved once and hung on req.
 async function resolveWorkspace(req) {
   if (req._workspaceId !== undefined) return req._workspaceId;
+
+  // applyWorkspace and inWorkspace let rows with no workspace through in the
+  // first workspace only, which needs defaultWorkspaceId known. It used to be
+  // loaded only for accounts without a workspace, so for everyone else those
+  // rows silently vanished. One query per instance, then cached.
+  await firstWorkspaceId();
 
   let id = Number(req.user?.workspace_id) || null;
 
@@ -69,8 +87,21 @@ async function resolveWorkspace(req) {
     }
   }
 
-  // Older accounts and tokens predate workspaces; they belong to the first one.
-  if (!id) id = await firstWorkspaceId();
+  // An account with no workspace. While there is only one client that can only
+  // mean an account from before workspaces existed, and it belongs to the first
+  // one. Once there are several, filing it under the first client would hand a
+  // new account meant for client B the register of client A, so it gets no
+  // workspace at all and is refused (withWorkspace) until the operator assigns
+  // one. The operator still lands in the first workspace as before.
+  if (!id) {
+    const rows = await workspaceRows();
+    if (rows.length > 1 && !isOwner(req)) {
+      req._workspaceId = null;
+      req._unassigned = true;
+      return null;
+    }
+    id = await firstWorkspaceId();
+  }
 
   // The owner pilots other clients from the admin panel. Only the owner, and
   // only when asked for by header -- never inferred from a body or a query.
@@ -87,6 +118,18 @@ async function resolveWorkspace(req) {
 async function withWorkspace(req, res, next) {
   try {
     await resolveWorkspace(req);
+    if (req._unassigned) {
+      return res.status(403).json({ error: 'This account is not assigned to a workspace yet. Contact the platform administrator.' });
+    }
+    // A deactivated client is shut out on every request, not only at login:
+    // a token issued before the switch used to keep working for 8 hours. The
+    // operator can still open it from the admin panel.
+    if (req._workspaceId && !isOwner(req)) {
+      const ws = (await workspaceRows()).find(r => r.id === req._workspaceId);
+      if (ws && ws.is_active === false) {
+        return res.status(403).json({ error: 'This workspace has been deactivated. Contact the platform administrator.' });
+      }
+    }
     next();
   } catch (err) {
     console.error('workspace resolution failed:', err);
@@ -152,6 +195,10 @@ const TENANT_TABLES = new Set([
   'esg_calendar', 'esg_reporting_schedules', 'files', 'map_features', 'feature_comments',
   'sections', 'deliverables', 'campaigns', 'messages',
   'env_parameters', 'env_samples',
+  // The community engagement log. It was missing, so every client read, edited
+  // and deleted every other client's activities. Its workspace_id column comes
+  // from scripts/add-session-security.sql (which also creates the table).
+  'esg_activities',
 ]);
 
 // A Supabase client bound to one workspace.
@@ -181,8 +228,44 @@ function scopedDb(req) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Ids that point at another tenant table.
+//
+// scopedDb filters the table a route queries, but not the rows that a PostgREST
+// embed pulls in through a foreign key: `select('*, grv_projects(name)')` on a
+// scoped grievance still returns the project's name whatever workspace the
+// project is in, because the service-role key ignores RLS. So a body that set
+// project_id to another client's id, followed by a read, showed that client's
+// project and section names. Every write that stores such an id checks it
+// here first: it must name a row the caller's own workspace can see.
+// ---------------------------------------------------------------------------
+
+// true when id is empty (nothing referenced) or names a row of `table` in the
+// caller's workspace; false for anything else, including a non-integer.
+async function ownsRow(req, table, id) {
+  if (id === null || id === undefined || id === '') return true;
+  const n = Number(id);
+  if (!Number.isSafeInteger(n) || n <= 0) return false;
+  const { data, error } = await scopedDb(req).from(table).select('id').eq('id', n).maybeSingle();
+  if (error) throw error;
+  return !!data;
+}
+
+// Checks several references at once. `refs` maps a body field to its table,
+// e.g. { project_id: 'grv_projects', sub_section_id: 'grv_sub_sections' }.
+// Returns the first field whose value is not the caller's, or null when all
+// are. Fields absent from the body are skipped, so a PATCH that leaves them
+// alone passes.
+async function foreignRef(req, body, refs) {
+  for (const [field, table] of Object.entries(refs)) {
+    if (!body || !(field in body)) continue;
+    if (!(await ownsRow(req, table, body[field]))) return field;
+  }
+  return null;
+}
+
 module.exports = {
   OWNER, isOwner, canSeeDashboard, DASHBOARD_GUESTS, withWorkspace, resolveWorkspace,
-  applyWorkspace, stamp, inWorkspace, firstWorkspaceId,
-  scopedDb, TENANT_TABLES,
+  applyWorkspace, stamp, inWorkspace, firstWorkspaceId, forgetWorkspaces,
+  scopedDb, TENANT_TABLES, ownsRow, foreignRef,
 };

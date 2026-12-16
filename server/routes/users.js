@@ -1,8 +1,11 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const supabase = require('../db');
-const { requireAuth, denyAuditor } = require('../auth');
+const { requireAuth, requireModule } = require('../auth');
 const { toIdArray, resolveScope } = require('../scope');
+const { OWNER, applyWorkspace } = require('../workspace');
+const { forgetAccount, revokeSessionsPayload, issueToken } = require('../session');
+const { createLimiter } = require('../limits');
 const router = express.Router();
 
 // The multi-scope array columns only exist once scripts/add-auditor-multi-scope.sql
@@ -38,8 +41,8 @@ async function scopePayload(projectIds, subSectionIds) {
   return legacy;
 }
 
-// Only this account may manage users.
-const OWNER = 'rudy.choufani@skykapital.com';
+// Only this account may manage users: the platform owner, the same constant
+// (and OWNER_USERNAME override) workspace.js uses, so the two cannot disagree.
 
 function requireOwner(req, res, next) {
   if (req.user?.username !== OWNER) {
@@ -51,36 +54,64 @@ function requireOwner(req, res, next) {
 router.use(requireAuth);
 
 // --- Self-service: change own password (any authenticated user) ---
+// Wrong current passwords are limited per account, like the login: a stolen
+// session must not become an unlimited way to guess the real password.
+const changeFailures = createLimiter({ windowMs: 15 * 60 * 1000, max: 5 });
+
 router.post('/change-password', async (req, res) => {
   try {
-    const { current_password, new_password } = req.body;
-    if (!current_password || !new_password)
+    const { current_password, new_password } = req.body || {};
+    if (typeof current_password !== 'string' || typeof new_password !== 'string'
+        || !current_password || !new_password)
       return res.status(400).json({ error: 'Current and new password are required.' });
     if (new_password.length < 8)
       return res.status(400).json({ error: 'New password must be at least 8 characters.' });
+    if (new_password.length > 1024 || current_password.length > 1024)
+      return res.status(400).json({ error: 'Password is too long.' });
+    if (changeFailures.blocked(req.user.username))
+      return res.status(429).json({ error: 'Too many incorrect attempts. Try again in 15 minutes.' });
 
     const { data: user, error } = await supabase
       .from('users').select('*').eq('username', req.user.username).single();
     if (error || !user) return res.status(404).json({ error: 'User not found.' });
 
     const ok = await bcrypt.compare(current_password, user.password_hash);
-    if (!ok) return res.status(401).json({ error: 'Current password is incorrect.' });
+    // 400, not 401: the browser treats any 401 as "signed out" and drops the
+    // session, which a mistyped current password should not do.
+    if (!ok) {
+      changeFailures.hit(req.user.username);
+      return res.status(400).json({ error: 'Current password is incorrect.' });
+    }
+    changeFailures.reset(req.user.username);
 
     const hash = await bcrypt.hash(new_password, 10);
-    await supabase.from('users').update({ password_hash: hash }).eq('username', req.user.username);
-    res.json({ success: true });
+    // Every session issued before now is signed out -- a stolen token stops
+    // working -- and this one gets a fresh token so the user stays signed in.
+    const { error: upErr } = await supabase.from('users')
+      .update({ password_hash: hash, ...(await revokeSessionsPayload()) })
+      .eq('username', req.user.username);
+    if (upErr) throw upErr;
+    forgetAccount(req.user.username);
+    const { token } = issueToken(user);
+    res.json({ success: true, token });
   } catch (err) {
     console.error('change-password error:', err);
     res.status(500).json({ error: 'An internal error occurred' });
   }
 });
 
-// --- Names that check-list items can be assigned to (any staff account) ---
-// Auditors are read-only lenders and have no business seeing the staff list.
-router.get('/assignable', denyAuditor, async (req, res) => {
+// --- Names that check-list items can be assigned to ---
+// Only the roles that open the check-list (admin, viewer, esg_officer), and
+// only the accounts of the caller's own workspace. It used to list every
+// account on the platform -- each client's staff e-mail addresses and roles --
+// to any signed-in role but auditor.
+router.get('/assignable', requireModule('esg-checklist'), async (req, res) => {
   try {
-    const { data, error } = await supabase
-      .from('users').select('username, role').order('username');
+    // Strictly the caller's workspace: an account with no workspace yet belongs
+    // to no client, and its address is shown to none of them.
+    let q = supabase.from('users').select('username, role');
+    q = req._workspaceId ? q.eq('workspace_id', req._workspaceId) : applyWorkspace(q, req);
+    const { data, error } = await q.order('username');
     if (error) throw error;
     res.json((data || []).map(u => ({ username: u.username, role: u.role })));
   } catch (err) {
@@ -127,9 +158,10 @@ router.post('/', async (req, res) => {
   try {
     let { username, password, role, scope_project_ids, scope_sub_section_ids,
           scope_project_id, scope_sub_section_id } = req.body;
-    username = (username || '').toLowerCase().trim();
-    if (!username || !password) return res.status(400).json({ error: 'Username and password are required.' });
-    if (password.length < 8) return res.status(400).json({ error: 'Password must be at least 8 characters.' });
+    username = (typeof username === 'string' ? username : '').toLowerCase().trim();
+    if (!username || typeof password !== 'string' || !password) return res.status(400).json({ error: 'Username and password are required.' });
+    if (username.length > 320) return res.status(400).json({ error: 'Username is too long.' });
+    if (password.length < 8 || password.length > 1024) return res.status(400).json({ error: 'Password must be 8 to 1024 characters.' });
     if (!ROLES.includes(role)) role = 'viewer';
 
     // Accept either the array form or a single id (older clients)
@@ -149,8 +181,12 @@ router.post('/', async (req, res) => {
       return res.status(400).json({ error: 'Granting more than one project/section needs the database migration: run scripts/add-auditor-multi-scope.sql in the Supabase SQL Editor.' });
 
     const password_hash = await bcrypt.hash(password, 10);
+    // The account belongs to the workspace the owner is working in (the admin
+    // panel's x-workspace-id). It used to be created with none, which filed it
+    // under the first client until someone remembered to move it.
     const { error } = await supabase.from('users').insert({
       username, password_hash, role,
+      ...(req._workspaceId ? { workspace_id: req._workspaceId } : {}),
       ...(await scopePayload(projects, subs)),
     });
     if (error) throw error;
@@ -191,13 +227,17 @@ router.patch('/:username', async (req, res) => {
       ));
     }
     if (new_password !== undefined && new_password !== '') {
-      if (new_password.length < 8) return res.status(400).json({ error: 'Password must be at least 8 characters.' });
+      if (typeof new_password !== 'string' || new_password.length < 8 || new_password.length > 1024)
+        return res.status(400).json({ error: 'Password must be 8 to 1024 characters.' });
       payload.password_hash = await bcrypt.hash(new_password, 10);
+      // A reset signs the account out everywhere.
+      Object.assign(payload, await revokeSessionsPayload());
     }
     if (!Object.keys(payload).length) return res.status(400).json({ error: 'Nothing to update.' });
 
     const { error } = await supabase.from('users').update(payload).eq('username', target);
     if (error) throw error;
+    forgetAccount(target);
     res.json({ success: true });
   } catch (err) {
     console.error('PATCH /users error:', err);
@@ -212,6 +252,7 @@ router.delete('/:username', async (req, res) => {
     if (target === OWNER) return res.status(400).json({ error: 'The owner account cannot be deleted.' });
     const { error } = await supabase.from('users').delete().eq('username', target);
     if (error) throw error;
+    forgetAccount(target);
     res.json({ success: true });
   } catch (err) {
     console.error('DELETE /users error:', err);

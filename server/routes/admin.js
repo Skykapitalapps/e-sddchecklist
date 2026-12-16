@@ -8,7 +8,8 @@
 const express = require('express');
 const supabase = require('../db');
 const { requireAuth } = require('../auth');
-const { isOwner, firstWorkspaceId } = require('../workspace');
+const { isOwner, firstWorkspaceId, forgetWorkspaces } = require('../workspace');
+const { forgetAccount } = require('../session');
 const router = express.Router();
 
 router.use(requireAuth);
@@ -99,7 +100,10 @@ router.post('/workspaces', async (req, res) => {
     ];
     await supabase.from('esg_categories').insert(
       DEFAULT_TYPES.map(([name, sort_order]) => ({ name, sort_order, workspace_id: data.id })),
-    ).then(() => {}, () => {});   // nice to have, never blocks creating the client
+    ).then(
+      ({ error: seedErr }) => { if (seedErr) console.warn('default document types not created:', seedErr.message); },
+      (e) => console.warn('default document types not created:', e && e.message),
+    );   // nice to have, never blocks creating the client -- but no longer silent
 
     res.status(201).json({ ...data, counts: { users: 0, projects: 0, grievances: 0, items: 0 } });
   } catch (err) { fail(res, err, 'POST /admin/workspaces'); }
@@ -123,6 +127,7 @@ router.patch('/workspaces/:id', async (req, res) => {
     const { data, error } = await supabase.from('workspaces')
       .update(payload).eq('id', req.params.id).select().single();
     if (error) throw error;
+    forgetWorkspaces(); // a deactivation applies to live sessions at once
     res.json(data);
   } catch (err) { fail(res, err, 'PATCH /admin/workspaces/:id'); }
 });
@@ -267,6 +272,7 @@ router.patch('/users/:username/workspace', async (req, res) => {
                 scope_project_id: null, scope_sub_section_id: null })
       .eq('username', username).select('username, role, workspace_id').single();
     if (error) throw error;
+    forgetAccount(username);
     res.json(data);
   } catch (err) { fail(res, err, 'PATCH /admin/users/:username/workspace'); }
 });

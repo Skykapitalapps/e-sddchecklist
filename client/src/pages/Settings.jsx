@@ -16,7 +16,10 @@ export default function Settings({ user }) {
     if (next.length < 8) { setMsg({ type: 'error', text: 'New password must be at least 8 characters.' }); return; }
     setSaving(true);
     try {
-      await api.post('/users/change-password', { current_password: cur, new_password: next });
+      const res = await api.post('/users/change-password', { current_password: cur, new_password: next });
+      // The change signs out every earlier session, this one included; the
+      // server hands back a fresh token so this browser stays signed in.
+      if (res.data?.token) localStorage.setItem('token', res.data.token);
       setMsg({ type: 'success', text: 'Password updated successfully.' });
       setCur(''); setNext(''); setConfirm('');
     } catch (err) {

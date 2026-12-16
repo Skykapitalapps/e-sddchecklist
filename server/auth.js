@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
+const { loadAccount, tokenRevoked, claimsFor } = require('./session');
 
-function requireAuth(req, res, next) {
+async function requireAuth(req, res, next) {
   const header = req.headers['authorization'];
   if (!header || !header.startsWith('Bearer ')) {
     return res.status(401).json({ error: 'Unauthorized' });
@@ -8,11 +9,29 @@ function requireAuth(req, res, next) {
   const token = header.slice(7);
   let payload;
   try {
-    payload = jwt.verify(token, process.env.JWT_SECRET);
+    // Pin the algorithm: the secret is symmetric, so nothing but HS256 is ever
+    // a token this server issued.
+    payload = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
   } catch {
     return res.status(401).json({ error: 'Invalid or expired token' });
   }
-  req.user = payload;
+
+  // The token says who is calling; the account row says what they may do.
+  // A deleted account, or a token older than the last password change, is
+  // refused here, and a role, scope or workspace change applies at once
+  // instead of when the token runs out.
+  let account;
+  try {
+    account = await loadAccount(payload?.username);
+  } catch (err) {
+    console.error('requireAuth: account lookup failed:', err && err.message);
+    return res.status(503).json({ error: 'Could not verify your session. Try again.' });
+  }
+  if (!account || tokenRevoked(payload, account)) {
+    return res.status(401).json({ error: 'Your session has ended. Please sign in again.' });
+  }
+  req.user = claimsFor(payload, account);
+
   // Resolve the workspace at the one place every authenticated request passes
   // through, so a route can never read tenant data without knowing which
   // client it is acting for. Required lazily to avoid a circular require.
