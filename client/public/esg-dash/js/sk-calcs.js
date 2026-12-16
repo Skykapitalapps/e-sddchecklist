@@ -69,6 +69,31 @@ const siteKeys = () => {
   const dd = data('dd_sites');
   const keys = new Set([site]);
 
+  // Une section entiere, au-dessus de ses sous-sections.
+  //
+  // Le registre numerote une route 1A, 1B, 1C, 2, 2B. Demander "la
+  // section 1" revenait a lire Victoria Island, Eko Akete et Eleko
+  // separement et a les additionner a la main. Le serveur offre
+  // desormais une option parente par route et par chiffre de tete, codee
+  // ROLLUP:PROJET:CHIFFRE, et elle atteint ici tous les chantiers de ce
+  // chiffre sur cette route -- pas ceux du meme chiffre sur l autre.
+  const roll = /^ROLLUP:([^:]+):(\d+)$/.exec(site);
+  if (roll) {
+    erp.forEach((r) => {
+      if (r.project !== roll[1] || !r.section) return;
+      const d = String(r.section).match(/^\s*(\d+)/);
+      if (d && d[1] === roll[2]) keys.add(r.site);
+    });
+    // Les doleances de la route portent une section ecrite autrement
+    // ("Sokoto Section 1") : meme route, meme chiffre de tete.
+    dd.forEach((r) => {
+      if (!matchesProject(r, roll[1])) return;
+      const d = DESIG(r.site_name);
+      if (d && d.digit === roll[2]) keys.add(r.site);
+    });
+    SITE_KEY_CACHE = { site, org, keys };
+    return keys;
+  }
   const yard = erp.find((r) => r.site === site);
   const section = dd.find((r) => r.site === site);
 

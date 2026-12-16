@@ -172,6 +172,49 @@ function buildFeed(grievances, projects, asOf, registers = [], items = [], check
       sites.push({ org: r.org, org_name: r.org, site: r.site, site_name: r.site, site_type: 'Project section' });
     });
 
+    // Whole sections, above their own sub-sections.
+    //
+    // The register numbers a road 1A, 1B, 1C, 2, 2B and so on, and until now
+    // only a sub-section could be picked: asking for Section 1 of the coastal
+    // road meant reading Victoria Island, Eko Akete and Eleko separately and
+    // adding them up by hand. These rows are the parent of each group, so the
+    // filter can roll up to it -- one option per road per leading number, and
+    // only where that number actually exists in the yard register.
+    //
+    // Built from the yard register rather than from the grievance sections,
+    // because that register is the one thing that knows which yard sits on
+    // which section, and a rollup that disagreed with it would total a
+    // different set of yards than the sub-sections it claims to sum.
+    const rollups = [];
+    const seenRollup = new Set();
+    HITECH.SITES.forEach(y => {
+      if (!y.project || !y.section) return;
+      const digit = String(y.section).match(/^\s*(\d+)/);
+      if (!digit) return;
+      const key = y.project + ":" + digit[1];
+      if (seenRollup.has(key)) return;
+      seenRollup.add(key);
+      rollups.push({
+        org: y.project_name,
+        org_name: y.project_name,
+        site: "ROLLUP:" + key,
+        site_name: "Section " + digit[1] + " (whole section)",
+        site_type: "Section rollup",
+        rollup_project: y.project,
+        rollup_digit: digit[1],
+      });
+    });
+    // A rollup over a single sub-section would just duplicate it in the menu.
+    const groupCount = {};
+    HITECH.SITES.forEach(y => {
+      if (!y.project || !y.section) return;
+      const d = String(y.section).match(/^\s*(\d+)/);
+      if (!d) return;
+      const k = y.project + ":" + d[1];
+      groupCount[k] = groupCount[k] || new Set();
+      groupCount[k].add(y.section);
+    });
+    const usefulRollups = rollups.filter(r => (groupCount[r.rollup_project + ":" + r.rollup_digit] || new Set()).size > 1);
     // Hitech's yards, as the dashboard's own site register. The ERP columns it
     // would otherwise read -- the last lost-time injury, open high risks, open
     // corrective actions -- are left null rather than zeroed: a zero is a
@@ -409,7 +452,7 @@ function buildFeed(grievances, projects, asOf, registers = [], items = [], check
       generated_at: new Date().toISOString(),
       dd_env_monitoring: envRows,
       dd_grievances: rows,
-      dd_sites: sites.sort((a, b) => a.org.localeCompare(b.org) || a.site.localeCompare(b.site)),
+      dd_sites: sites.concat(usefulRollups).sort((a, b) => a.org.localeCompare(b.org) || a.site.localeCompare(b.site)),
       dropped_without_date: grievances.length - rows.length,
       erp_sites: erpSites,
       sites_complete: HITECH.COMPLETE,

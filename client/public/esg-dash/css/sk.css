@@ -1210,3 +1210,44 @@ html.sk-printing .sk-printmap { display: block; }
   .sk-smr-table .sk-smr-group { break-after: avoid; page-break-after: avoid; }
   .sk-smr-table .sk-smr-group th { padding: 6px; font-size: 8.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #fff; background: var(--sk-navy); border-bottom: 0; }
 }
+
+/* ---------------------------------------------------------- Section report
+   Un document qui ne porte qu une seule section. Il emprunte la couverture
+   et les tableaux du rapport SMR plutot que d inventer une mise en page :
+   trois documents qui se ressemblent se relisent mieux qu un troisieme qui
+   aurait son propre style. */
+.sk .sk-sec-hidden { display: none !important; }
+.sk .sk-sec { display: block; }
+.sk .sk-sec-cover { break-after: page; }
+.sk .sk-sec-scopeline {
+  margin: 14px 0 18px; padding: 10px 12px;
+  border-left: 3px solid var(--sk-line, #ebdcc0);
+  background: var(--sk-sand, #faf3e0);
+  font-size: 12.5px; line-height: 1.5; color: var(--sk-ink, #1e1c10);
+}
+.sk .sk-sec-warn {
+  margin: 12px 0 0; padding: 10px 12px;
+  border-left: 3px solid #f59e0b; background: #fffbeb;
+  font-size: 12px; line-height: 1.5; color: #7c4a03;
+}
+.sk .sk-sec-block { margin: 0 0 22px; break-inside: avoid; }
+.sk .sk-sec-blockhead { margin: 0 0 8px; }
+.sk .sk-sec-h2 {
+  margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em;
+  color: var(--sk-ink, #1e1c10);
+}
+.sk .sk-sec-note { margin: 3px 0 0; font-size: 11.5px; color: var(--sk-muted, #74777c); }
+.sk .sk-sec-empty { margin: 6px 0 0; font-size: 12px; color: var(--sk-faint, #8c826e); }
+.sk .sk-sec-big { margin: 4px 0 10px; }
+.sk .sk-sec-bign {
+  font-size: 30px; font-weight: 700; letter-spacing: -0.02em;
+  color: var(--sk-navy, #152238); font-variant-numeric: tabular-nums;
+}
+.sk .sk-sec-bigt { font-size: 13px; color: var(--sk-muted, #74777c); }
+.sk .sk-sec-tablewrap { margin: 0; }
+.sk .sk-sec-table { width: 100%; }
+.sk .sk-sec-table td, .sk .sk-sec-table th { font-size: 12px; }
+.sk .sk-sec-table tbody tr:last-child td { font-weight: 600; }
+@media print {
+  .sk .sk-sec-block { break-inside: avoid; }
+}
