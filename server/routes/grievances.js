@@ -8,7 +8,7 @@ const { requireAuth, requireAdmin, requireModule } = require('../auth');
 const CAN_WRITE = new Set(['admin', 'submitter']);
 const canWrite = (req) => CAN_WRITE.has(req.user?.role);
 const { auditorScope, applyScope, isInScope } = require('../scope');
-const { BUCKET, ALLOWED_EXT } = require('../storage');
+const { BUCKET, ALLOWED_EXT, isIssuedPath } = require('../storage');
 // One definition of the categories and the escalation ladder, shared with the
 // screens so the two can never disagree.
 const { toCanonical, NATURE_GROUPS } = require('../config/grievanceNatures');
@@ -461,6 +461,9 @@ const DOC_TYPES = {
   closing_form:   'Closing form',
 };
 
+// The file name request-upload builds: `${doc_type}-${Date.now()}` before the extension.
+const ISSUED_FORM_NAME = new RegExp(`^(?:${Object.keys(DOC_TYPES).join('|')})-\\d+$`);
+
 // Loads the grievance and refuses anyone who is not entitled to see it. The
 // 404 is deliberate: an out-of-scope grievance should not even be known to
 // exist. Returns null when it has already answered.
@@ -534,7 +537,8 @@ router.post('/:id/forms/confirm-upload', async (req, res) => {
     if (!storedPath || !filename) return res.status(400).json({ error: 'storedPath and filename are required.' });
     if (!DOC_TYPES[doc_type]) return res.status(400).json({ error: 'Choose which form this is.' });
     // The path is built by request-upload above; refuse anything pointing elsewhere.
-    if (!String(storedPath).startsWith(`grievances/${g.id}/`)) {
+    // A prefix check alone let "grievances/<id>/../<other>" through.
+    if (!isIssuedPath(storedPath, `grievances/${g.id}`, ISSUED_FORM_NAME)) {
       return res.status(400).json({ error: 'That file does not belong to this grievance.' });
     }
 

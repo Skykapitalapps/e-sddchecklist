@@ -11,4 +11,20 @@ const ALLOWED_EXT = ['.pdf', '.docx', '.xlsx', '.png', '.jpg', '.jpeg', '.kmz', 
 
 const MAX_UPLOAD_MB = 25;
 
-module.exports = { BUCKET, ALLOWED_EXT, MAX_UPLOAD_MB };
+// The upload routes build every stored path on the server, hand it to the
+// browser for the direct upload, and get it back in confirm-upload. Download
+// and delete later pass that path to the service-role client, which reaches
+// every client's objects -- so confirm-upload may only take back a path of the
+// exact shape request-upload issued: the server-built folder, a file name that
+// matches namePattern (anchored, no slashes or dots), and an allowed extension.
+// Nothing else -- no other folder, no "..", no encoded characters -- gets in.
+function isIssuedPath(storedPath, folder, namePattern) {
+  if (typeof storedPath !== 'string') return false;
+  const prefix = `${folder}/`;
+  if (!storedPath.startsWith(prefix)) return false;
+  const file = storedPath.slice(prefix.length);
+  const ext = ALLOWED_EXT.find(e => file.endsWith(e));
+  return Boolean(ext) && namePattern.test(file.slice(0, -ext.length));
+}
+
+module.exports = { BUCKET, ALLOWED_EXT, MAX_UPLOAD_MB, isIssuedPath };

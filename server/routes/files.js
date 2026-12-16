@@ -4,7 +4,10 @@ const supabase = require('../db');
 const { requireAuth, requireAdmin, requireModule } = require('../auth');
 const router = express.Router();
 
-const { BUCKET, ALLOWED_EXT } = require('../storage');
+const { BUCKET, ALLOWED_EXT, isIssuedPath } = require('../storage');
+
+// The file name request-upload builds: `${Date.now()}-${random}` before the extension.
+const ISSUED_NAME = /^\d+-\d+$/;
 
 router.use(requireAuth);
 router.use(requireModule('files'));
@@ -65,6 +68,17 @@ router.post('/confirm-upload', requireAdmin, async (req, res) => {
     const { storedPath, filename, project_id, item_id } = req.body;
     if (!storedPath || !filename || !project_id) {
       return res.status(400).json({ error: 'storedPath, filename, and project_id required' });
+    }
+
+    // storedPath comes back from the browser and download/delete hand it to the
+    // service-role client. Accept only a path request-upload could have issued,
+    // under a project of the caller's own workspace (req.db is workspace-scoped),
+    // so a row can never point at another client's object.
+    const { data: project } = await req.db.from('grv_projects')
+      .select('id').eq('id', parseInt(project_id)).single();
+    if (!project) return res.status(404).json({ error: 'Project not found' });
+    if (!isIssuedPath(storedPath, project.id, ISSUED_NAME)) {
+      return res.status(400).json({ error: 'That file does not belong to this project.' });
     }
 
     const { data, error } = await req.db.from('files').insert({
