@@ -38,6 +38,11 @@ const EMPTY = {
   lesson_learned: '',
 };
 
+// The required marker is the one the rest of the app uses -- the same red star
+// as the checklist, the monitoring forms and the grievance modals. It is a form
+// convention rather than a verdict on the field, and a reader filling in two
+// screens in a row should not meet two different stars. Amber here made this the
+// only form in the app that marked its mandatory fields differently.
 function Field({ label, required, children, hint }) {
   return (
     <div>

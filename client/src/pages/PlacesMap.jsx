@@ -49,6 +49,12 @@ const TIERS = {
 
 const ORG_CONTRACTOR = 'Hitech Construction';
 
+// The marks the community figures are read against, named here rather than
+// buried in the tiles. The closure target matches the grievance dashboard's;
+// the server may send its own per section, which wins.
+const CLOSURE_TARGET = 80;
+const STALE_OPEN_DAYS = 90;
+
 const fmt = (v) => (v == null ? '—' : (typeof v === 'number' ? v.toLocaleString('en-GB') : String(v)));
 
 /** A figure with its label. An em dash whenever the value is unknown -- never a
@@ -596,16 +602,20 @@ function YardPanel({ data, selected, selectedAlignment, snap, filterSite, onSele
               {' '}The register records grievances against sections; it has no yard column.
             </p>
             <div className="grid grid-cols-2 gap-2.5">
-              <Fig label="Open" value={gr.open} tone={gr.open ? 'amber' : 'green'} />
-              <Fig label="Overdue" value={gr.overdue} tone={gr.overdue ? 'red' : 'green'} />
+              {/* Open is a plain count of work in hand, the same judgement the
+                  grievance dashboard makes: navy, not a warning. And a zero is
+                  neutral here too -- none of these sections is audited enough
+                  for "0 overdue" to be a green all-clear. */}
+              <Fig label="Open" value={gr.open} tone="navy" />
+              <Fig label="Overdue" value={gr.overdue} tone={gr.overdue ? 'red' : 'navy'} />
               <Fig label="Escalated L3+" value={gr.escalated} tone={gr.escalated ? 'red' : 'navy'} />
               <Fig label="High risk" value={gr.high_risk} tone={gr.high_risk ? 'red' : 'navy'} />
               <Fig label="Received this period" value={gr.received} />
               <Fig label="Closed" value={gr.closed} />
               <Fig label="Closure rate" value={gr.closure_rate} suffix="%"
-                tone={gr.closure_rate == null ? 'navy' : (gr.closure_rate >= (gr.closure_target || 80) ? 'green' : 'amber')} />
+                tone={gr.closure_rate == null ? 'navy' : (gr.closure_rate >= (gr.closure_target || CLOSURE_TARGET) ? 'green' : 'amber')} />
               <Fig label="Oldest open" value={gr.oldest_open_days} suffix="days"
-                tone={gr.oldest_open_days > 90 ? 'amber' : 'navy'} />
+                tone={gr.oldest_open_days > STALE_OPEN_DAYS ? 'amber' : 'navy'} />
             </div>
             {co && (
               <div className="grid grid-cols-3 gap-2.5 mt-2.5">

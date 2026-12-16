@@ -511,9 +511,19 @@ export default function GlobalDashboard({ user }) {
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           {/* Which figures are real, said in one line beside the title rather
-              than in a banner across the page. */}
+              than in a banner across the page.
+              Amber, not green. This chip is the page's only statement about
+              how much of the dashboard has data behind it, and it ends with
+              "ERP not connected": Safety and Environment are fed empty arrays
+              below, so their tiles inside the frame read zero because nobody
+              reported, not because nothing happened. A green chip over that
+              sentence is an all-clear for figures that do not exist. Amber
+              says what is true -- part of the page is still waiting on a
+              source. Red is for a breach, and a partly-fed page is not one;
+              the register itself read fine, which is what the red chip below
+              is reserved for. */}
           {live && (
-            <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium ring-1 ring-inset bg-[#ecfdf5] text-[#10b981] ring-[#a7f3d0]"
+            <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium ring-1 ring-inset bg-[#fffbeb] text-[#d97706] ring-[#fde68a]"
               title={`${count} grievances from this tracker, as at ${feed.as_of}. `
                 + `Sites: all ${feed.erp_sites?.length} Hitech sites`
                 + (feed.sites_complete === false
@@ -521,7 +531,7 @@ export default function GlobalDashboard({ user }) {
                   : '')
                 + '. Health and Workforce are typed in monthly from the ERP\'s own reports. '
                 + 'Safety and Environment stay empty until the ERP itself is connected.'}>
-              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#10b981]" />
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#f59e0b]" />
               Grievances live · Health &amp; Workforce monthly · ERP not connected
             </span>
           )}
@@ -531,8 +541,13 @@ export default function GlobalDashboard({ user }) {
               Sample data — the register could not be read
             </span>
           )}
-          <Btn icon={ICON.chart} onClick={reload}>Refresh</Btn>
-          <Btn tone="primary" icon={ICON.map} onClick={() => window.open(DASH_URL, '_blank', 'noopener')}>
+          {/* Refresh re-reads the register, so the glyph a reader would guess
+              is the one for "as at now". It carried the chart glyph, which
+              says "open a chart" -- and that one belongs on the button that
+              actually opens the dashboard. ICON.map is the cube path, so the
+              full-screen button was showing a box. */}
+          <Btn icon={ICON.clock} onClick={reload}>Refresh</Btn>
+          <Btn tone="primary" icon={ICON.chart} onClick={() => window.open(DASH_URL, '_blank', 'noopener')}>
             Open full screen
           </Btn>
         </div>

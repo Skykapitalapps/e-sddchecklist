@@ -73,13 +73,18 @@ function colorForFeature(f) {
   return SECTION_COLORS[h % SECTION_COLORS.length];
 }
 
-// Red → amber → green by construction % complete
+// A road's construction % is the same figure the progress screens carry, so it
+// is judged the same way they judge it: at or above the target it is a good
+// outcome, below it is work still outstanding. The old ramp scored it red under
+// 25% and lime in the middle -- red is reserved for a breach, and a section
+// that may have started last month is not one.
+// A road with no section linked is not measured at all, and keeps its neutral
+// grey rather than the ink navy the tiles use: these lines sit on satellite
+// imagery, where navy would simply disappear. No colour is the point.
+const PROGRESS_TARGET = 80;
 function progressColor(pct) {
-  if (pct == null) return '#9ca3af';        // gray = not linked / no data
-  if (pct >= 80) return '#22c55e';           // green
-  if (pct >= 50) return '#84cc16';           // lime
-  if (pct >= 25) return '#f59e0b';           // amber
-  return '#ef4444';                          // red
+  if (pct == null) return '#9ca3af';                            // not linked / no data
+  return pct >= PROGRESS_TARGET ? '#10b981' : '#f59e0b';        // green at target, amber below
 }
 // The construction section a road is linked to is stored in its `category` field.
 function linkedSection(f) { return (f.category || '').trim() || null; }
@@ -443,10 +448,15 @@ export default function MapPage({ user }) {
       el.innerHTML = `
         ${shape}
         <span style="margin-top:3px;font-size:10px;font-weight:700;color:#fff;background:rgba(26,60,94,.85);padding:1px 5px;border-radius:4px;white-space:nowrap">${esc(f.name)}</span>`;
+      // The category line is a label, not a verdict, so it carries the colour
+      // its own category is drawn in everywhere else on this screen. In red,
+      // every yard and every borrow pit read as an incident. The section
+      // palette is deliberately not used here: it is tuned for lines on
+      // satellite imagery and several of its colours are unreadable as text.
       const popup = new maplibregl.Popup({ offset: 24, closeButton: true }).setHTML(
         `<div style="font-family:system-ui;font-size:12px;min-width:140px;color:#1E1C10">
            <div style="font-weight:600;color:#1E1C10;margin-bottom:2px">${esc(f.name)}</div>
-           ${f.category ? `<div style="color:#dc2626;font-weight:600;font-size:11px">${esc(f.category)}</div>` : ''}
+           ${f.category ? `<div style="color:${esc(CATEGORY_COLORS[f.category] || FACILITY_COLORS[f.category] || '#74777C')};font-weight:600;font-size:11px">${esc(f.category)}</div>` : ''}
            ${f.notes ? `<div style="color:#74777C;margin-top:4px">${esc(f.notes)}</div>` : ''}
            <div style="color:#8c826e;margin-top:4px;font-size:10px;font-variant-numeric:tabular-nums">${f.coordinates[1].toFixed(5)}, ${f.coordinates[0].toFixed(5)}</div>
            ${f.created_at ? `<div style="color:#8c826e;margin-top:2px;font-size:10px">📅 Added ${esc(fmtDate(f.created_at))}${f.created_by ? ` · ${esc(f.created_by)}` : ''}</div>` : ''}
@@ -1147,7 +1157,7 @@ export default function MapPage({ user }) {
               </div>
               {colorMode === 'progress' && (
                 <div className="flex flex-wrap gap-x-2.5 gap-y-1.5 mt-2.5 text-[10px] text-[#74777C] tabular-nums">
-                  {[['<25%','#ef4444'],['25–49%','#f59e0b'],['50–79%','#84cc16'],['≥80%','#22c55e'],['no link','#9ca3af']].map(([l,c]) => (
+                  {[['80% or more','#10b981'],['under 80%','#f59e0b'],['no link','#9ca3af']].map(([l,c]) => (
                     <span key={l} className="flex items-center gap-1"><span className="w-2 h-2 rounded-full" style={{background:c}} />{l}</span>
                   ))}
                 </div>

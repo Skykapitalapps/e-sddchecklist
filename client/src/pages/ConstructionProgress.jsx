@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import api from '../api';
 import MultiSelectDropdown from '../components/MultiSelectDropdown';
-import { Page, PageHeader, Card, Stat, Toolbar, Tabs, Segmented, selectCls, Empty, Btn, Th, Glyph, ICON, C } from '../components/ui';
+import { Page, PageHeader, Card, Stat, Toolbar, Tabs, Segmented, selectCls, Empty, Btn, Th, Glyph, ICON, C, TONE } from '../components/ui';
 import { LineChart, Line, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer, BarChart, Bar } from 'recharts';
 
 const COMPONENTS = [
@@ -19,22 +19,27 @@ const COMPONENTS = [
 
 const COLORS = ['#152238','#e63946','#2a9d8f','#e9c46a','#f4a261','#264653','#8338ec','#3a86ff','#fb5607','#06d6a0'];
 
+// Nothing on this screen is measured against a plan: there is no planned %
+// in the data, and "Target vs Actual" is still an idea in Settings. So a
+// percentage here cannot be above or below target, and the old ramp was
+// judging one anyway - 20% red read as a failure for a section that may have
+// started last month, 60% blue said nothing at all. The only judgement the
+// data supports is the one the server already records for every row:
+// complete is a good outcome, everything else is work in progress, and work
+// in progress is not a failure. Nothing reported stays a dash.
+const COMPLETE_PCT = 100;
+// How many returns a section needs before "no movement" is a finding rather
+// than an artefact of having been reported only once.
+const MIN_TREND_POINTS = 2;
+
 function pctBg(v) {
   if (v === null || v === undefined || v === '') return 'bg-[#faf3e0] text-[#8c826e]';
-  const n = Number(v);
-  if (n >= 100) return 'bg-[#10b981] text-white ring-1 ring-inset ring-[#10b981]';
-  if (n >= 75)  return 'bg-[#ecfdf5] text-[#10b981] ring-1 ring-inset ring-[#a7f3d0]';
-  if (n >= 50)  return 'bg-[#eff6ff] text-[#1d4ed8] ring-1 ring-inset ring-[#bfdbfe]';
-  if (n >= 25)  return 'bg-[#fffbeb] text-[#d97706] ring-1 ring-inset ring-[#fde68a]';
-  return 'bg-[#fee2e2] text-[#dc2626] ring-1 ring-inset ring-[#fecaca]';
+  return Number(v) >= COMPLETE_PCT
+    ? 'bg-[#10b981] text-white ring-1 ring-inset ring-[#10b981]'
+    : 'bg-[#faf3e0] text-[#152238] ring-1 ring-inset ring-[#ebdcc0]';
 }
 function pctBar(v) {
-  const n = Number(v) || 0;
-  if (n >= 100) return 'bg-[#10b981]';
-  if (n >= 75)  return 'bg-[#10b981]';
-  if (n >= 50)  return 'bg-[#2563eb]';
-  if (n >= 25)  return 'bg-[#f59e0b]';
-  return 'bg-[#ef4444]';
+  return (Number(v) || 0) >= COMPLETE_PCT ? 'bg-[#10b981]' : 'bg-[#152238]';
 }
 
 function fmtPeriod(p) {
@@ -250,13 +255,20 @@ export default function ConstructionProgress() {
 
             {/* KPI summary */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-              <Stat label="Overall Progress"   value={`${overallAvg}%`}   tone="navy"  icon={ICON.chart}
+              <Stat label="Overall Progress"   value={filledAll.length ? `${overallAvg}%` : null}
+                tone={overallAvg >= COMPLETE_PCT ? 'green' : 'navy'}  icon={ICON.chart}
                 sub={selPeriod ? fmtPeriod(selPeriod) : 'Latest return per section'} />
-              <Stat label="Activities Tracked" value={dashData.length}    tone="blue"  icon={ICON.cube}
+              <Stat label="Activities Tracked" value={dashData.length}    tone="navy"  icon={ICON.cube}
                 sub="Component × sub-section rows" />
-              <Stat label="Completed"          value={completedCount}     tone="green" icon={ICON.check}
+              {/* Green has to be earned. With no returns in yet this tile is a
+                  zero, and a green tick over a zero on a screen whose other
+                  figures are a dash reads as an all-clear for work nobody has
+                  reported on. Closing sections out is the good outcome; none
+                  closed out is simply nothing to judge. */}
+              <Stat label="Completed"          value={completedCount}     icon={ICON.check}
+                tone={completedCount > 0 ? 'green' : 'navy'}
                 sub="Reported at 100%" />
-              <Stat label="In Progress"        value={inProgressCount}    tone="amber" icon={ICON.clock}
+              <Stat label="In Progress"        value={inProgressCount}    tone="navy"  icon={ICON.briefcase}
                 sub="Started but not finished" />
             </div>
 
@@ -304,7 +316,8 @@ export default function ConstructionProgress() {
                           <div key={sec}>
                             <div className="flex justify-between mb-2">
                               <span className="text-[12px] font-medium text-[#1E1C10] truncate">{sec}</span>
-                              <span className={`text-[12px] font-semibold ml-1 tabular-nums ${avg>=80?'text-[#10b981]':avg>=50?'text-[#1d4ed8]':'text-[#d97706]'}`}>{avg}%</span>
+                              <span className="text-[12px] font-semibold ml-1 tabular-nums"
+                                style={{ color: avg >= COMPLETE_PCT ? TONE.green.value : C.navy }}>{avg}%</span>
                             </div>
                             <div className="h-2 bg-[#e5dcbf] rounded-full overflow-hidden">
                               <div className={`h-full rounded-full ${pctBar(avg)}`} style={{width:`${avg}%`}} />
@@ -359,7 +372,7 @@ export default function ConstructionProgress() {
                   {/* Legend */}
                   <div className="px-6 py-3.5 border-t border-[#ebdcc0] bg-[#efe8d5] flex flex-wrap gap-2 items-center">
                     <span className="text-[11px] font-medium text-[#8c826e] uppercase tracking-[0.08em] mr-1">Legend</span>
-                    {[['100%','bg-[#10b981] text-white ring-1 ring-inset ring-[#10b981]'],['75–99%','bg-[#ecfdf5] text-[#10b981] ring-1 ring-inset ring-[#a7f3d0]'],['50–74%','bg-[#eff6ff] text-[#1d4ed8] ring-1 ring-inset ring-[#bfdbfe]'],['25–49%','bg-[#fffbeb] text-[#d97706] ring-1 ring-inset ring-[#fde68a]'],['<25%','bg-[#fee2e2] text-[#dc2626] ring-1 ring-inset ring-[#fecaca]']].map(([l,c])=>(
+                    {[['Complete (100%)', pctBg(COMPLETE_PCT)], ['In progress', pctBg(0)], ['Not reported', pctBg(null)]].map(([l,c])=>(
                       <div key={l} className={`px-2.5 py-0.5 rounded-md text-[11px] font-medium tabular-nums ${c}`}>{l}</div>
                     ))}
                   </div>
@@ -502,8 +515,16 @@ export default function ConstructionProgress() {
                               <div key={sec} className="rounded-lg border border-[#ebdcc0] bg-[#efe8d5] px-4 py-3.5">
                                 <p className="text-[11px] font-semibold truncate" style={{color: COLORS[i%COLORS.length]}}>{sec}</p>
                                 <p className="text-[20px] font-semibold text-[#1E1C10] leading-none tracking-[-0.02em] tabular-nums mt-2">{last}%</p>
-                                <p className={`text-[11px] font-medium tabular-nums mt-1.5 ${
-                                  delta > 0 ? 'text-[#10b981]' : delta < 0 ? 'text-[#dc2626]' : 'text-[#8c826e]'}`}>
+                                {/* Amber means stalled, which is a judgement
+                                    about movement -- so it needs two returns to
+                                    compare. A section with a single return has
+                                    a delta of zero because nothing could be
+                                    measured, not because nothing moved. */}
+                                <p className="text-[11px] font-medium tabular-nums mt-1.5"
+                                  style={{ color: delta > 0 ? TONE.green.value
+                                    : delta < 0 ? TONE.red.value
+                                    : series.length >= MIN_TREND_POINTS && last < COMPLETE_PCT ? TONE.amber.value
+                                    : C.faint }}>
                                   {delta > 0 ? `+${delta}` : delta} pts since {projSectionTrend[0]?.period}
                                 </p>
                               </div>

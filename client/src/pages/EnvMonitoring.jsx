@@ -6,7 +6,7 @@ import api from '../api';
 import EnvCampaignGrid from '../components/EnvCampaignGrid';
 import {
   Page, PageHeader, Card, CardHead, Stat, Toolbar, Tabs, Segmented,
-  selectCls, Note, Btn, Pill, Th, C, ICON,
+  selectCls, Note, Btn, Pill, Th, C, TONE, ICON,
 } from '../components/ui';
 
 const DOMAINS = [
@@ -98,6 +98,16 @@ export default function EnvMonitoring({ user }) {
   const exceedCount = displayed.reduce((acc, s) =>
     acc + params.filter(p => isExceedance(s.values[p.id], p.limit_value)).length, 0);
   const stationCount = new Set(displayed.map(s => s.station)).size;
+  // "Within the limits" is only a judgement when a limit exists AND something
+  // was measured against it. No limit on the tab, or nothing in view, is not
+  // reassurance: the figure is then a dash in neutral navy, never a green zero.
+  // A limit somewhere on the tab and some rows in view is not enough either --
+  // a station visited for the parameters that carry no limit was never judged,
+  // and a zero out of nothing checked is silence, not an all-clear. So the
+  // green needs at least one reading actually compared against a limit.
+  const comparedCount = displayed.reduce((acc, s) =>
+    acc + params.filter(p => p.limit_value != null && typeof s.values[p.id] === 'number').length, 0);
+  const limitChecked = comparedCount > 0;
 
   const extraCol = domain === 'noise' ? { key: 'zone_type', label: 'Zone' }
     : (domain === 'top_soil' || domain === 'bottom_soil') ? { key: 'texture', label: 'Texture' }
@@ -219,13 +229,15 @@ export default function EnvMonitoring({ user }) {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-5">
         <Stat label="Stations" value={stationCount} tone="navy" icon={ICON.map}
           sub={`${domainLabel} monitoring points`} />
-        <Stat label="Campaigns" value={periods.length} tone="blue" icon={ICON.clock}
+        <Stat label="Campaigns" value={periods.length} tone="navy" icon={ICON.clock}
           sub={periods.length ? `Latest ${periods[periods.length - 1]}` : 'Nothing recorded yet'} />
         <Stat label="Readings" value={displayed.length} tone="navy" icon={ICON.beaker}
           sub={filtersOn ? 'Matching the filters above' : 'All readings on this tab'} />
-        <Stat label="Above Limit" value={exceedCount} tone={exceedCount > 0 ? 'red' : 'green'} icon={ICON.shield}
+        <Stat label="Above Limit" value={limitChecked ? exceedCount : null} icon={ICON.shield}
+          tone={!limitChecked ? 'navy' : exceedCount > 0 ? 'red' : 'green'}
           sub={!hasLimits ? 'No limit set on this tab'
-            : exceedCount > 0 ? 'Values over the compliance limit' : 'Everything within the limits'} />
+            : !limitChecked ? 'No readings to check yet'
+              : exceedCount > 0 ? 'Values over the compliance limit' : 'Everything within the limits'} />
       </div>
 
       {/* ── EVOLUTION (TRENDS) ── */}
@@ -260,7 +272,9 @@ export default function EnvMonitoring({ user }) {
                     <CardHead plain title={p.name} right={
                       <div className="flex items-center gap-2">
                         {over && <Pill tone="red">above limit</Pill>}
-                        {p.limit_value != null && <Pill tone="amber">limit {p.limit_value}</Pill>}
+                        {/* The limit is a reference, not a verdict: amber read
+                            as if every parameter carrying one were in trouble. */}
+                        {p.limit_value != null && <Pill tone="blue">limit {p.limit_value}</Pill>}
                       </div>
                     } />
                     <div className="px-6 pt-4 pb-5">
@@ -323,19 +337,22 @@ export default function EnvMonitoring({ user }) {
                   {params.map(p => <Th key={p.id} className="whitespace-nowrap">{p.name}</Th>)}
                   {isAdmin && <Th className="whitespace-nowrap">Actions</Th>}
                 </tr>
+                {/* The limit row states the threshold the values are read
+                    against. It is a reference, so it is blue: in amber the
+                    whole row read as a standing warning. */}
                 {hasLimits && (
                   <tr>
                     <th className="px-4 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.06em] whitespace-nowrap sticky left-0 z-10"
-                      style={{ background: '#fffbeb', color: '#d97706' }}>LIMIT</th>
-                    <th className="px-4 py-2" style={{ background: '#fffbeb' }} />
-                    {extraCol && <th className="px-4 py-2" style={{ background: '#fffbeb' }} />}
+                      style={{ background: TONE.blue.bg, color: TONE.blue.value }}>LIMIT</th>
+                    <th className="px-4 py-2" style={{ background: TONE.blue.bg }} />
+                    {extraCol && <th className="px-4 py-2" style={{ background: TONE.blue.bg }} />}
                     {params.map(p => (
                       <th key={p.id} className="px-3 py-2 text-left text-[11px] font-semibold whitespace-nowrap tabular-nums"
-                        style={{ background: '#fffbeb', color: '#d97706' }}>
+                        style={{ background: TONE.blue.bg, color: TONE.blue.value }}>
                         {p.limit_value != null ? p.limit_value : '—'}
                       </th>
                     ))}
-                    {isAdmin && <th className="px-4 py-2" style={{ background: '#fffbeb' }} />}
+                    {isAdmin && <th className="px-4 py-2" style={{ background: TONE.blue.bg }} />}
                   </tr>
                 )}
               </thead>
@@ -503,7 +520,7 @@ export default function EnvMonitoring({ user }) {
                   {params.map(p => (
                     <div key={p.id}>
                       <label className="block text-[11px] font-medium mb-1.5" style={{ color: C.muted }}>
-                        {p.name}{p.limit_value != null && <span className="text-[#d97706] tabular-nums"> · limit {p.limit_value}</span>}
+                        {p.name}{p.limit_value != null && <span className="tabular-nums" style={{ color: TONE.blue.value }}> · limit {p.limit_value}</span>}
                       </label>
                       <input type="text" value={sampleModal.values[p.id] ?? ''}
                         onChange={e => setSampleModal(m => ({ ...m, values: { ...m.values, [p.id]: e.target.value } }))}

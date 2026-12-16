@@ -12,7 +12,10 @@ import MultiSelectDropdown from '../../components/MultiSelectDropdown';
 const ESCALATED_LEVELS = ['level_3_senior_management', 'level_4_external_mediator', 'level_5_federal_ministry_works'];
 
 const STATUS_META = {
-  open:   { bg: 'bg-[#eff6ff]', text: 'text-[#1d4ed8]', ring: 'ring-[#bfdbfe]', dot: 'bg-[#2563eb]', label: 'Open'   },
+  // Navy, comme la tuile et la pastille d'onglet : un dossier ouvert est du
+  // travail en cours, pas une alerte. Le bleu en faisait une troisieme couleur
+  // pour la meme chose sur un seul ecran.
+  open:   { bg: 'bg-[#faf3e0]', text: 'text-[#152238]', ring: 'ring-[#ebdcc0]', dot: 'bg-[#152238]', label: 'Open'   },
   closed: { bg: 'bg-[#faf3e0]', text: 'text-[#1E1C10]', ring: 'ring-[#ebdcc0]', dot: 'bg-[#8c826e]', label: 'Closed' },
 };
 const RISK_META = {
@@ -204,6 +207,12 @@ const ICON = {
   check:      'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z',
   speaker:    'M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z',
   info:       'M12 16v-4m0-4h.01',
+  // The dashboard tiles below reach for these four as well; they are the same
+  // paths as components/ui.jsx, which this file keeps its own copy of.
+  clock:      'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z',
+  users:      'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z',
+  doc:        'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z',
+  chart:      'M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z',
 };
 
 // Category → colour + glyph. Falls back to a neutral pair for anything new,
@@ -639,6 +648,7 @@ export default function ExternalGrievances({
 
   const totalOpen   = grievances.filter(g => g.status === 'open').length;
   const totalClosed = grievances.filter(g => g.status === 'closed').length;
+  const CLOSURE_TARGET = 80;
   const closureRate = grievances.length > 0 ? Math.round((totalClosed / grievances.length) * 100) : 0;
   const today = new Date().toISOString().split('T')[0];
   const overdue   = grievances.filter(g => g.status === 'open' && g.deadline && g.deadline < today).length;
@@ -652,7 +662,9 @@ export default function ExternalGrievances({
   const TABS = [
     { key: 'dashboard',  label: 'Dashboard' },
     { key: 'all',        label: `All (${grievances.length})` },
-    { key: 'open',       label: `Open (${totalOpen})`,   dot: '#ef4444' },
+    // Same reading as the Open tile above: work in progress is not a failure,
+    // so the tab carries the neutral navy while Closed keeps the green.
+    { key: 'open',       label: `Open (${totalOpen})`,   dot: C.navy },
     { key: 'closed',     label: `Closed (${totalClosed})`, dot: '#10b981' },
     { key: 'activities', label: `ESG Activities (${activities.length})` },
   ];
@@ -774,11 +786,16 @@ export default function ExternalGrievances({
         </div>
 
         {/* ── FOLLOW-UP ALERT — the same count as the KPI card ── */}
+        {/* It therefore carries that card's colour and that card's glyph.
+            It was red with a heart while the card beside it was
+            amber with a speaker: one number, two verdicts. Follow-up is a
+            warning; the red on this page belongs to the grievances that are
+            actually past their deadline. */}
         {followUps.length > 0 && (
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3.5"
-            style={{ background: '#fee2e2', borderColor: '#fecaca' }}>
-            <div className="flex items-center gap-2.5 text-[13px]" style={{ color: '#dc2626' }}>
-              <Glyph d={ICON.heart} className="w-[18px] h-[18px] shrink-0" style={{ color: '#ef4444' }} stroke={2} />
+            style={{ background: '#fffbeb', borderColor: '#fde68a' }}>
+            <div className="flex items-center gap-2.5 text-[13px]" style={{ color: '#d97706' }}>
+              <Glyph d={ICON.speaker} className="w-[18px] h-[18px] shrink-0" style={{ color: '#f59e0b' }} stroke={2} />
               <span>
                 <strong className="font-semibold">
                   {followUps.length} open grievance{followUps.length !== 1 ? 's need' : ' needs'} follow-up
@@ -787,7 +804,7 @@ export default function ExternalGrievances({
             </div>
             <button
               onClick={() => { setTab('open'); setLateOnly(true); }}
-              className="px-3.5 py-2 rounded-lg bg-[#dc2626] text-white font-semibold text-[13px] shadow-sm hover:bg-[#912018] transition-colors shrink-0">
+              className="px-3.5 py-2 rounded-lg bg-[#d97706] text-white font-semibold text-[13px] shadow-sm hover:bg-[#b45309] transition-colors shrink-0">
               View them
             </button>
           </div>
@@ -838,22 +855,27 @@ export default function ExternalGrievances({
               <KPICard label="Total Grievances" value={grievances.length} sub="All grievances"
                 accent={C.navy} valueColor={C.navy} tintBg={C.sand} tintBorder={C.line} iconPath={ICON.book} />
               <KPICard label="Open Grievances" value={totalOpen} sub="Awaiting resolution" hint="Not yet closed"
-                accent="#ef4444" valueColor="#dc2626" tintBg="#fee2e2" tintBorder="#fecaca" iconPath={ICON.info} />
+                accent={C.navy} valueColor={C.navy} tintBg={C.sand} tintBorder={C.line} iconPath={ICON.doc} />
               <KPICard label="Closed Grievances" value={totalClosed} sub="Successfully resolved" hint="Closed with a resolving solution on file"
                 accent="#10b981" valueColor="#10b981" tintBg="#ecfdf5" tintBorder="#a7f3d0" iconPath={ICON.check} />
               <KPICard label="Closure Rate (%)" value={`${closureRate}%`} sub="Target: 80%"
-                accent="#2563eb" valueColor="#1d4ed8" tintBg="#eff6ff" tintBorder="#bfdbfe" iconPath={ICON.check} />
+                hint={closureRate >= CLOSURE_TARGET ? `At or above the ${CLOSURE_TARGET}% target` : `${CLOSURE_TARGET - closureRate} points below the ${CLOSURE_TARGET}% target`}
+                accent={closureRate >= CLOSURE_TARGET ? '#10b981' : '#f59e0b'}
+                valueColor={closureRate >= CLOSURE_TARGET ? '#10b981' : '#d97706'}
+                tintBg={closureRate >= CLOSURE_TARGET ? '#ecfdf5' : '#fffbeb'}
+                tintBorder={closureRate >= CLOSURE_TARGET ? '#a7f3d0' : '#fde68a'}
+                iconPath={ICON.chart} />
             </div>
 
             {/* KPI row 2 — three distinct things, no overlap:
                 nobody has touched it / past its deadline / raised up the chain. */}
             <div className="grid grid-cols-1 md:grid-cols-3 divide-x-0 md:divide-x divide-[#ebdcc0] overflow-hidden rounded-lg border border-[#ebdcc0] bg-[#efe8d5]">
               <KPICard label="Needs Follow-Up" value={followUps.length} sub={`Flagged, or untouched ${FOLLOW_UP_DAYS}+ days`}
-                accent="#ef4444" valueColor="#dc2626" tintBg="#fee2e2" tintBorder="#fecaca" iconPath={ICON.heart} />
+                accent="#f59e0b" valueColor="#d97706" tintBg="#fffbeb" tintBorder="#fde68a" iconPath={ICON.speaker} />
               <KPICard label="Overdue Grievances" value={overdue} sub="Open, past their deadline"
-                accent="#f59e0b" valueColor="#d97706" tintBg="#fffbeb" tintBorder="#fde68a" iconPath={ICON.bolt} />
+                accent="#ef4444" valueColor="#dc2626" tintBg="#fee2e2" tintBorder="#fecaca" iconPath={ICON.clock} />
               <KPICard label="Escalated Grievances" value={escalated} sub="At L3 and above — require attention"
-                accent="#2563eb" valueColor="#1d4ed8" tintBg="#eff6ff" tintBorder="#bfdbfe" iconPath={ICON.bank} />
+                accent="#ef4444" valueColor="#dc2626" tintBg="#fee2e2" tintBorder="#fecaca" iconPath={ICON.users} />
             </div>
             {flaggedButClosed > 0 && (
               <p className="text-[11px] italic -mt-1" style={{ color: C.faint }}>
@@ -948,9 +970,14 @@ export default function ExternalGrievances({
                               </div>
                             </td>
                             <td className="py-3 px-4"><Badge type="risk" value={g.risk_significance} /></td>
+                            {/* Every row in this table is L3 or above, which is
+                                the breach the Escalated card counts in red. The
+                                chip carried the same blue that card was taken
+                                off, so the level read as a reference instead of
+                                the reason the row is here. */}
                             <td className="py-3 px-4">
-                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-medium ring-1 ring-inset whitespace-nowrap bg-[#eff6ff] text-[#1d4ed8] ring-[#bfdbfe]">
-                                <span className="h-1.5 w-1.5 rounded-full bg-[#2563eb] shrink-0" />
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-medium ring-1 ring-inset whitespace-nowrap bg-[#fee2e2] text-[#dc2626] ring-[#fecaca]">
+                                <span className="h-1.5 w-1.5 rounded-full bg-[#ef4444] shrink-0" />
                                 {escalationLevels.find(l => l.value === g.escalation_level)?.label || g.escalation_level}
                               </span>
                             </td>
@@ -1095,12 +1122,15 @@ export default function ExternalGrievances({
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap">
                           <Badge type="status" value={g.status} />
+                          {/* Amber, like the Needs Follow-Up card and the banner:
+                              the same flag cannot be a warning on the dashboard
+                              and a breach in the table. */}
                           {needsFollowUp(g) && (
                             <span title={isStale(g)
                               ? `No activity for ${daysSinceActivity(g)} days`
                               : 'Flagged as requiring follow-up'}
-                              className="ml-1.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-medium bg-[#fee2e2] text-[#dc2626] ring-1 ring-inset ring-[#fecaca] tabular-nums">
-                              <span className="h-1.5 w-1.5 rounded-full bg-[#ef4444] shrink-0" />
+                              className="ml-1.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-medium bg-[#fffbeb] text-[#d97706] ring-1 ring-inset ring-[#fde68a] tabular-nums">
+                              <span className="h-1.5 w-1.5 rounded-full bg-[#f59e0b] shrink-0" />
                               ⏰ {isStale(g) ? `${daysSinceActivity(g)} d` : 'flagged'}
                             </span>
                           )}
@@ -1371,9 +1401,11 @@ export default function ExternalGrievances({
             <div className="px-6 py-5 space-y-1">
               {[
                 ['Status',           <Badge type="status" value={selected.status} />],
+                // Amber, like the banner, the card and the row badge: one rule
+                // for follow-up means one colour for it everywhere.
                 ['Follow-up', needsFollowUp(selected)
-                  ? <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-medium bg-[#fee2e2] text-[#dc2626] ring-1 ring-inset ring-[#fecaca]">
-                      <span className="h-1.5 w-1.5 rounded-full bg-[#ef4444] shrink-0" />
+                  ? <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-medium bg-[#fffbeb] text-[#d97706] ring-1 ring-inset ring-[#fde68a]">
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#f59e0b] shrink-0" />
                       ⏰ Needed — {isStale(selected)
                         ? `no activity for ${daysSinceActivity(selected)} days`
                         : 'flagged as requiring follow-up'}

@@ -32,7 +32,7 @@ export const NAVY = C.navy;
 
 // Status colours, used for stripes, dots and figures alike.
 export const TONE = {
-  navy:  { accent: C.navy,   value: C.ink,    bg: C.sand,     border: C.line    },
+  navy:  { accent: C.navy,   value: C.navy,   bg: C.sand,     border: C.line    },
   red:   { accent: '#ef4444', value: '#dc2626', bg: '#fee2e2', border: '#fecaca' },
   amber: { accent: '#f59e0b', value: '#d97706', bg: '#fffbeb', border: '#fde68a' },
   green: { accent: '#10b981', value: '#10b981', bg: '#ecfdf5', border: '#a7f3d0' },
@@ -127,7 +127,12 @@ export function CardHead({ title, right, className = '', plain = false }) {
 
 // ── Figures ─────────────────────────────────────────────────────────────────
 export function Stat({ label, value, sub, tone = 'navy', icon, hint, onClick, active }) {
-  const t = TONE[tone] || TONE.navy;
+  // A colour is a judgement, so a figure with nothing behind it gets none.
+  // Whatever tone the caller asked for, an absent value falls back to the
+  // neutral navy and renders as a dash: a reassuring green on a number nobody
+  // has measured reads as good news where there is only silence.
+  const measured = value !== null && value !== undefined;
+  const t = (measured ? TONE[tone] : TONE.navy) || TONE.navy;
   return (
     <button onClick={onClick} disabled={!onClick}
       className={`text-left bg-white rounded-xl border p-5 w-full relative overflow-hidden transition-all shadow-[0_1px_2px_rgba(16,24,40,0.04),0_1px_3px_rgba(16,24,40,0.06)] ${
@@ -238,9 +243,23 @@ export function Empty({ title, hint }) {
   );
 }
 
+// A bar is a performance figure measured against a target, so it has two
+// honest answers: it has reached the mark, or it is still short of it. Blue in
+// the middle said nothing at all, and red at the bottom said breach -- a
+// register that is merely unfinished is work outstanding, not a failure, and
+// the items that really are late carry their own red badge beside the bar.
+// A bar with no number behind it stays neutral rather than scoring itself.
+// Le seuil au-dessus duquel une barre de progression se lit comme atteinte.
+// Exporte parce que la checklist juge son pourcentage global contre le meme
+// chiffre : deux constantes de 80 finissaient par diverger en silence.
+export const BAR_TARGET = 80;
+
 export function Bar({ pct, className = '' }) {
-  const n = Math.max(0, Math.min(100, pct));
-  const colour = n >= 80 ? '#10b981' : n >= 50 ? '#2563eb' : n >= 25 ? '#f59e0b' : '#ef4444';
+  const measured = Number.isFinite(pct);
+  const n = measured ? Math.max(0, Math.min(100, pct)) : 0;
+  const colour = !measured ? TONE.navy.accent
+    : n >= BAR_TARGET ? TONE.green.accent
+    : TONE.amber.accent;
   return (
     <div className={`h-1.5 rounded-full overflow-hidden ${className}`} style={{ background: C.sand2 }}>
       <div className="h-full rounded-full transition-all" style={{ width: `${n}%`, background: colour }} />

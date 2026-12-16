@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import api from '../api';
-import { Btn, C, ICON } from '../components/ui';
+import { Btn, C, ICON, TONE } from '../components/ui';
 
 // ---------------------------------------------------------------------------
 // The Skykapital Calendar: the reporting cycle to the banks.
@@ -35,33 +35,34 @@ const FREQ = [
 ];
 const FREQ_LABEL = Object.fromEntries(FREQ);
 
-// One accent per kind, light enough to sit several to a day without the month
-// turning into a colour chart.
+// A kind names the row; it does not judge it. "Grievance" is not a warning and
+// "Data room" is not a good outcome, so the kind carries no colour of its own.
 const KIND = {
-  reporting: { label: 'Reporting', bg: '#eff6ff', fg: '#1d4ed8', dot: '#2563eb' },
-  entry: { label: 'One-off', bg: '#e5dcbf', fg: '#1E1C10', dot: '#74777C' },
-  obligation: { label: 'Obligation', bg: '#eff6ff', fg: '#1d4ed8', dot: '#2563eb' },
-  register: { label: 'Register', bg: '#eff6ff', fg: '#1d4ed8', dot: '#2563eb' },
-  grievance: { label: 'Grievance', bg: '#fffbeb', fg: '#d97706', dot: '#f59e0b' },
-  followup: { label: 'Follow-up', bg: '#fffbeb', fg: '#d97706', dot: '#f59e0b' },
-  deliverable: { label: 'Data room', bg: '#ecfdf5', fg: '#10b981', dot: '#10b981' },
+  reporting: { label: 'Reporting' },
+  entry: { label: 'One-off' },
+  obligation: { label: 'Obligation' },
+  register: { label: 'Register' },
+  grievance: { label: 'Grievance' },
+  followup: { label: 'Follow-up' },
+  deliverable: { label: 'Data room' },
 };
 const kindOf = (e) => KIND[e.source] || KIND.entry;
 
-// One colour per stream, so a month reads by facility at a glance. Assigned by
-// the sorted order of the streams actually present, not by a hash: a hash gives
-// two sections the same colour as soon as it collides, which is exactly the
-// case the colour exists to tell apart.
-const PALETTE = [
-  { bg: '#eff6ff', fg: '#1d4ed8', dot: '#2563eb' },
-  { bg: '#ecfdf5', fg: '#10b981', dot: '#10b981' },
-  { bg: '#fffbeb', fg: '#d97706', dot: '#f59e0b' },
-  { bg: '#fee2e2', fg: '#dc2626', dot: '#ef4444' },
-  { bg: '#bfdbfe', fg: '#1d4ed8', dot: '#1d4ed8' },
-  { bg: '#a7f3d0', fg: '#10b981', dot: '#10b981' },
-  { bg: '#fde68a', fg: '#d97706', dot: '#d97706' },
-  { bg: '#e5dcbf', fg: '#1E1C10', dot: '#152238' },
-];
+// What a chip on a calendar actually judges is the date, not the subject: one
+// already past that nobody has marked done is a breach, one still ahead is a
+// plain fact, one delivered is a good outcome. A past date whose delivery was
+// never recorded is not measured at all, so it stays neutral instead of being
+// called late -- the row already says so in words.
+const STATE = {
+  done:     { bg: TONE.green.bg, fg: TONE.green.value, dot: TONE.green.accent },
+  overdue:  { bg: TONE.red.bg,   fg: TONE.red.value,   dot: TONE.red.accent   },
+  upcoming: { bg: TONE.navy.bg,  fg: TONE.navy.value,  dot: TONE.navy.accent  },
+};
+const stateOf = (e, today) => {
+  if (e.done) return STATE.done;
+  if (!e.unknown && e.date < today) return STATE.overdue;
+  return STATE.upcoming;
+};
 
 const isoOf = (d) => new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()))
   .toISOString().slice(0, 10);
@@ -111,18 +112,16 @@ export default function CalendarPage({ user }) {
   const events = feed?.events || [];
   const today = feed?.today || isoOf(new Date());
 
-  // Streams in sorted order, each given the next colour. Stable for a given
-  // set of streams, and recomputed when one is added.
-  const streamColour = useMemo(() => {
-    const names = [...new Set(events.map((e) => e.project).filter(Boolean))].sort();
-    const m = new Map();
-    names.forEach((n, i) => m.set(n, PALETTE[i % PALETTE.length]));
-    return m;
-  }, [events]);
-  const colourOf = useCallback(
-    (e) => (e.project && streamColour.get(e.project)) || kindOf(e),
-    [streamColour],
+  // The streams present, in sorted order. Each used to take the next colour off
+  // a palette built from the status ramps, so one facility read as a breach and
+  // the next as a success purely because of where its name sorted. A facility
+  // is a label: it gets its count and no judgement.
+  const streamNames = useMemo(
+    () => [...new Set(events.map((e) => e.project).filter(Boolean))].sort(),
+    [events],
   );
+  // The kind supplies the label, the date supplies the colour.
+  const colourOf = useCallback((e) => ({ ...kindOf(e), ...stateOf(e, today) }), [today]);
 
   const byDate = useMemo(() => {
     const m = new Map();
@@ -528,13 +527,11 @@ export default function CalendarPage({ user }) {
           {events.length > 0 && (
             <div className="p-4" style={card}>
               <h2 className="text-[11px] font-semibold uppercase tracking-[0.08em] mb-2.5" style={{ color: C.muted }}>In the calendar</h2>
-              {[...streamColour.keys()].map((name) => {
+              {streamNames.map((name) => {
                 const n = events.filter((e) => e.project === name).length;
                 return (
                   <div key={name} className="flex items-center justify-between py-1.5 text-[12.5px]">
                     <span className="flex items-center gap-2 min-w-0" style={{ color: C.muted }}>
-                      <span className="w-2 h-2 rounded-full flex-none"
-                        style={{ background: streamColour.get(name).dot }} />
                       <span className="truncate">{name}</span>
                     </span>
                     <span className="font-semibold flex-none tabular-nums" style={{ color: C.ink }}>{n}</span>
@@ -544,7 +541,6 @@ export default function CalendarPage({ user }) {
               {events.some((e) => !e.project) && (
                 <div className="flex items-center justify-between py-1.5 text-[12.5px]">
                   <span className="flex items-center gap-2" style={{ color: C.muted }}>
-                    <span className="w-2 h-2 rounded-full" style={{ background: KIND.entry.dot }} />
                     Other
                   </span>
                   <span className="font-semibold tabular-nums" style={{ color: C.ink }}>
@@ -632,7 +628,12 @@ function MiniMonth({ year, month, events, today, colourOf }) {
         const list = byDay.get(d) || [];
         const iso = year + '-' + String(month + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0');
         const isToday = iso === today;
-        const c = list.length ? colourOf(list[0]) : null;
+        // One square, sometimes several dates. It takes the one that matters
+        // most -- a date missed outranks one still ahead, which outranks one
+        // already done -- so a day holding a breach never reads as finished.
+        const lead = list.find((e) => !e.done && !e.unknown && e.date < today)
+          || list.find((e) => !e.done) || list[0];
+        const c = list.length ? colourOf(lead) : null;
         return (
           <span key={d} title={list.length ? list.map((e) => e.title).join(', ') : undefined}
             className="h-[15px] rounded-[4px] flex items-center justify-center text-[8.5px] font-semibold tabular-nums"
@@ -659,7 +660,7 @@ function Step({ onClick, children, label }) {
 }
 
 function Item({ e, isAdmin, onRemove, showDate, colour }) {
-  const k = colour || kindOf(e);
+  const k = colour || { ...kindOf(e), ...STATE.upcoming };
   return (
     <div className="py-3 flex items-start gap-2.5" style={{ borderTop: `1px solid ${C.line2}` }}>
       <span className="w-1.5 h-1.5 rounded-full mt-[7px] flex-none" style={{ background: k.dot }} />

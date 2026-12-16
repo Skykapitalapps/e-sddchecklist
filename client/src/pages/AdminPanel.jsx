@@ -247,7 +247,8 @@ export default function AdminPanel({ user }) {
                           style={{ background: w.primary_color || '#152238' }} />
                         <span className="font-mono text-[11px] text-[#8c826e]">{w.slug}</span>
                         {w.sector && <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#152238]/[0.07] text-[#152238]">{w.sector}</span>}
-                        {w.is_active === false && <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-medium bg-[#faf3e0] text-[#74777C] ring-1 ring-inset ring-[#ebdcc0]"><span className="h-1.5 w-1.5 rounded-full bg-[#8c826e]" />inactive</span>}
+                        {/* Switched off, not broken: a dormant client is a state, not a failure, so it takes the neutral ramp. */}
+                        {w.is_active === false && <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-medium bg-[#faf3e0] text-[#1E1C10] ring-1 ring-inset ring-[#ebdcc0]"><span className="h-1.5 w-1.5 rounded-full bg-[#152238]" />inactive</span>}
                       </div>
                       <p className="text-[16px] font-semibold text-[#1E1C10] leading-snug tracking-[-0.01em]">{w.name}</p>
                       {w.client_name && <p className="text-[13px] text-[#74777C] mt-1">{w.client_name}</p>}
@@ -260,11 +261,14 @@ export default function AdminPanel({ user }) {
                     </div>
                   </div>
 
+                  {/* What the client bought, not how it is doing: a module being
+                      switched on is a category, not a good outcome, so both states
+                      sit on the neutral ramp and the strike-through does the work. */}
                   <div className="mt-4 flex flex-wrap gap-1.5">
                     {Object.keys(MODULE_LABELS).map(m => (
                       <span key={m} className={`px-2 py-0.5 rounded-full text-[11px] font-medium ring-1 ring-inset ${
                         (w.modules || []).includes(m)
-                          ? 'bg-[#ecfdf5] text-[#10b981] ring-[#a7f3d0]'
+                          ? 'bg-[#faf3e0] text-[#1E1C10] ring-[#ebdcc0]'
                           : 'bg-[#faf3e0] text-[#8c826e] ring-[#ebdcc0] line-through'}`}>
                         {MODULE_LABELS[m]}
                       </span>

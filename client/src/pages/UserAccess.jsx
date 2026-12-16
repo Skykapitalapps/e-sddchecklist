@@ -17,23 +17,26 @@ const ROLES = [
   { value: 'consultant_heritage', label: 'Cultural Heritage Consultant' },
   { value: 'consultant_hs',       label: 'Health & Safety Consultant' },
 ];
-// One status ramp per role, used identically on this page and anywhere a role
-// is shown: navy for the administrator, blue for read-only, amber for the
-// operational roles, green for the field, red for health and safety. The
+// A role is what an account is allowed to do. It is a category, not a verdict,
+// so it gets no status ramp: an amber badge made an ESG officer look like a
+// warning and a red one made the health and safety consultant look like a
+// breach, when both are simply doing their job. Every role sits on the neutral
+// ramp; the administrator keeps solid navy because that is the one role that
+// can change anything, which is a fact about power and not about health. The
 // `[&>span]:bg-*` class colours the dot that sits inside the badge.
 const roleBadge = {
   admin:        'bg-[#152238] text-white ring-[#152238] [&>span]:bg-white',
-  viewer:       'bg-[#eff6ff] text-[#1d4ed8] ring-[#bfdbfe] [&>span]:bg-[#2563eb]',
-  submitter:    'bg-[#fffbeb] text-[#d97706] ring-[#fde68a] [&>span]:bg-[#f59e0b]',
-  auditor:      'bg-[#eff6ff] text-[#1d4ed8] ring-[#bfdbfe] [&>span]:bg-[#2563eb]',
-  construction: 'bg-[#ecfdf5] text-[#10b981] ring-[#a7f3d0] [&>span]:bg-[#10b981]',
-  esg_officer:  'bg-[#fffbeb] text-[#d97706] ring-[#fde68a] [&>span]:bg-[#f59e0b]',
-  esg_global:   'bg-[#eff6ff] text-[#1d4ed8] ring-[#bfdbfe] [&>span]:bg-[#2563eb]',
-  consultant:   'bg-[#ecfdf5] text-[#10b981] ring-[#a7f3d0] [&>span]:bg-[#10b981]',
-  consultant_env:      'bg-[#ecfdf5] text-[#10b981] ring-[#a7f3d0] [&>span]:bg-[#10b981]',
-  consultant_social:   'bg-[#eff6ff] text-[#1d4ed8] ring-[#bfdbfe] [&>span]:bg-[#2563eb]',
-  consultant_heritage: 'bg-[#fffbeb] text-[#d97706] ring-[#fde68a] [&>span]:bg-[#f59e0b]',
-  consultant_hs:       'bg-[#fee2e2] text-[#dc2626] ring-[#fecaca] [&>span]:bg-[#ef4444]',
+  viewer:       'bg-[#faf3e0] text-[#1E1C10] ring-[#ebdcc0] [&>span]:bg-[#152238]',
+  submitter:    'bg-[#faf3e0] text-[#1E1C10] ring-[#ebdcc0] [&>span]:bg-[#152238]',
+  auditor:      'bg-[#faf3e0] text-[#1E1C10] ring-[#ebdcc0] [&>span]:bg-[#152238]',
+  construction: 'bg-[#faf3e0] text-[#1E1C10] ring-[#ebdcc0] [&>span]:bg-[#152238]',
+  esg_officer:  'bg-[#faf3e0] text-[#1E1C10] ring-[#ebdcc0] [&>span]:bg-[#152238]',
+  esg_global:   'bg-[#faf3e0] text-[#1E1C10] ring-[#ebdcc0] [&>span]:bg-[#152238]',
+  consultant:   'bg-[#faf3e0] text-[#1E1C10] ring-[#ebdcc0] [&>span]:bg-[#152238]',
+  consultant_env:      'bg-[#faf3e0] text-[#1E1C10] ring-[#ebdcc0] [&>span]:bg-[#152238]',
+  consultant_social:   'bg-[#faf3e0] text-[#1E1C10] ring-[#ebdcc0] [&>span]:bg-[#152238]',
+  consultant_heritage: 'bg-[#faf3e0] text-[#1E1C10] ring-[#ebdcc0] [&>span]:bg-[#152238]',
+  consultant_hs:       'bg-[#faf3e0] text-[#1E1C10] ring-[#ebdcc0] [&>span]:bg-[#152238]',
 };
 
 // Plain-English guide shown in the User Access page
@@ -245,7 +248,7 @@ export default function UserAccess({ user }) {
         <div className="px-6 pb-5 pt-1 divide-y divide-[#e5dcbf]">
           {ROLE_GUIDE.map(r => (
             <div key={r.label} className="py-3 flex gap-3">
-              <span className={`inline-flex flex-shrink-0 h-fit items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-medium ring-1 ring-inset ${roleBadge[r.value] || 'bg-[#faf3e0] text-[#1E1C10] ring-[#ebdcc0] [&>span]:bg-[#8c826e]'}`}><span className="h-1.5 w-1.5 rounded-full bg-current" />{r.label}</span>
+              <span className={`inline-flex flex-shrink-0 h-fit items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-medium ring-1 ring-inset ${roleBadge[r.value] || 'bg-[#faf3e0] text-[#1E1C10] ring-[#ebdcc0] [&>span]:bg-[#152238]'}`}><span className="h-1.5 w-1.5 rounded-full bg-current" />{r.label}</span>
               <p className="text-[12.5px] text-[#74777C] leading-relaxed">{r.desc}</p>
             </div>
           ))}
@@ -305,18 +308,21 @@ export default function UserAccess({ user }) {
             (<code>scripts/add-auditor-multi-scope.sql</code> in the Supabase SQL Editor).
           </p>
         )}
+        {/* These three notes explain what a role can reach. That is a reference,
+            not a result: green read as approval of the choice. They take the blue
+            of plain information, the same as the auditor note above. */}
         {nu.role === 'construction' && (
-          <p className="mt-4 text-[12.5px] leading-relaxed text-[#10b981] bg-[#ecfdf5] border border-[#a7f3d0] rounded-lg px-3.5 py-2.5">
+          <p className="mt-4 text-[12.5px] leading-relaxed text-[#1d4ed8] bg-[#eff6ff] border border-[#bfdbfe] rounded-lg px-3.5 py-2.5">
             🏗️ Construction accounts see <strong>only the Construction Progress tab</strong>, read-only.
           </p>
         )}
         {nu.role === 'consultant' && (
-          <p className="mt-4 text-[12.5px] leading-relaxed text-[#10b981] bg-[#ecfdf5] border border-[#a7f3d0] rounded-lg px-3.5 py-2.5">
+          <p className="mt-4 text-[12.5px] leading-relaxed text-[#1d4ed8] bg-[#eff6ff] border border-[#bfdbfe] rounded-lg px-3.5 py-2.5">
             🧭 Consultant accounts see <strong>only the Site Map</strong>. They can add/edit roads and extraction sites (environmental, social, cultural heritage…) but cannot access other tabs.
           </p>
         )}
         {nu.role?.startsWith('consultant_') && (
-          <p className="mt-4 text-[12.5px] leading-relaxed text-[#1E1C10] bg-[#faf3e0] border border-[#ebdcc0] rounded-lg px-3.5 py-2.5">
+          <p className="mt-4 text-[12.5px] leading-relaxed text-[#1d4ed8] bg-[#eff6ff] border border-[#bfdbfe] rounded-lg px-3.5 py-2.5">
             📍 Field consultant accounts see <strong>only the Capture Extraction screen</strong> (no map). On site they tap “Use my current location” and submit — every point is locked to their category colour.
           </p>
         )}

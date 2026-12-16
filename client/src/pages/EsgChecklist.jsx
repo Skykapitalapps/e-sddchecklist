@@ -3,19 +3,31 @@ import api from '../api';
 import MultiSelectDropdown from '../components/MultiSelectDropdown';
 import {
   Page, PageHeader, Card, CardHead, Stat, Toolbar, Tabs, selectCls,
-  Note, Empty, Bar, Btn, Pill, Th, Glyph, C, ICON,
-} from '../components/ui';
+  Note, Empty, Bar, Btn, Pill, Th, Glyph, C, ICON, BAR_TARGET } from '../components/ui';
 
 // Wording follows the Pre-FC ESAP Tracker's own status column.
+// The colour says what the status means, not which status it is: an item that
+// has not been started, is being worked on, or whose evidence has gone to the
+// lenders is a plain count with no judgement in it, so it stays neutral. Only
+// closing an item out is good news.
 const STATUS_META = {
   not_started: { label: 'Not Started',        bg: 'bg-[#faf3e0] ring-1 ring-inset ring-[#ebdcc0]', text: 'text-[#1E1C10]', tone: 'navy'  },
-  in_progress: { label: 'In Progress',        bg: 'bg-[#fffbeb] ring-1 ring-inset ring-[#fde68a]', text: 'text-[#d97706]', tone: 'amber' },
-  submitted:   { label: 'Evidence Submitted', bg: 'bg-[#eff6ff] ring-1 ring-inset ring-[#bfdbfe]', text: 'text-[#1d4ed8]', tone: 'blue'  },
+  in_progress: { label: 'In Progress',        bg: 'bg-[#faf3e0] ring-1 ring-inset ring-[#ebdcc0]', text: 'text-[#1E1C10]', tone: 'navy'  },
+  submitted:   { label: 'Evidence Submitted', bg: 'bg-[#faf3e0] ring-1 ring-inset ring-[#ebdcc0]', text: 'text-[#1E1C10]', tone: 'navy'  },
   complete:    { label: 'Complete / Closed',  bg: 'bg-[#ecfdf5] ring-1 ring-inset ring-[#a7f3d0]', text: 'text-[#10b981]', tone: 'green' },
   na:          { label: 'N/A',                bg: 'bg-[#faf3e0] ring-1 ring-inset ring-[#ebdcc0]', text: 'text-[#74777C]', tone: 'navy'  },
 };
+// A missed deadline outranks the stage the item reached: the chip turns red
+// while its label still says how far the work got. Complete and N/A are never late.
+const LATE_META = { bg: 'bg-[#fee2e2] ring-1 ring-inset ring-[#fecaca]', text: 'text-[#dc2626]', tone: 'red' };
+const statusMeta = i => {
+  const m = STATUS_META[i.status];
+  return m && i.is_overdue && i.status !== 'complete' && i.status !== 'na' ? { ...m, ...LATE_META } : m;
+};
 const STATUS_ORDER = ['not_started', 'in_progress', 'submitted', 'complete', 'na'];
 const PRIORITIES = { high: 'High', medium: 'Medium', low: 'Low' };
+// The share of items expected to be closed out. A completion figure is measured
+// against this, so its colour follows the number instead of being fixed green.
 
 // Each kind of document gets its own colour so the list reads at a glance.
 const TYPE_STYLE = {
@@ -585,8 +597,11 @@ function RevisionModal({ register, onClose, onSaved }) {
     setBusy(false);
   }
 
+  // What the reissue does to a line is information, not a verdict: an added
+  // item is neither good nor bad news, so it reads as a label. Only a reworded
+  // requirement asks the reader to go and check something.
   const TAG = {
-    new:     ['New',      'bg-[#ecfdf5] text-[#10b981] ring-[#a7f3d0]', '#10b981'],
+    new:     ['New',      'bg-[#eff6ff] text-[#1d4ed8] ring-[#bfdbfe]', '#2563eb'],
     changed: ['Reworded', 'bg-[#fffbeb] text-[#d97706] ring-[#fde68a]', '#f59e0b'],
     carried: ['Unchanged', 'bg-[#faf3e0] text-[#1E1C10] ring-[#ebdcc0]', '#152238'],
   };
@@ -652,10 +667,12 @@ function RevisionModal({ register, onClose, onSaved }) {
         <>
           <div className="px-6 py-4 space-y-4">
             <div className="grid grid-cols-2 sm:grid-cols-4 divide-x divide-[#ebdcc0] rounded-lg border border-[#ebdcc0] bg-[#efe8d5]">
-              {[['Added', count('new'), 'text-[#10b981]'],
+              {/* A diff, not a scorecard: added is neutral information, and the
+                  two that ask the reader to check something read as warnings. */}
+              {[['Added', count('new'), 'text-[#1d4ed8]'],
                 ['Reworded', count('changed'), 'text-[#d97706]'],
                 ['Unchanged', count('carried'), 'text-[#1E1C10]'],
-                ['Dropped', removed.length, 'text-[#dc2626]']].map(([label, n, cls]) => (
+                ['Dropped', removed.length, 'text-[#d97706]']].map(([label, n, cls]) => (
                 <div key={label} className="px-4 py-3.5 min-w-0">
                   <p className={`text-[26px] font-semibold leading-none tracking-[-0.02em] tabular-nums ${cls}`}>{n}</p>
                   <p className="text-[11px] font-medium text-[#8c826e] uppercase tracking-[0.08em] truncate mt-1.5">{label}</p>
@@ -701,13 +718,15 @@ function RevisionModal({ register, onClose, onSaved }) {
               </table>
             </div>
 
+            {/* Worth checking before confirming, but nothing is lost: red is
+                kept for a missed deadline, so this reads as a warning. */}
             {removed.length > 0 && (
-              <div className="rounded-xl border border-[#fecaca] bg-[#fee2e2] px-4 py-3">
-                <p className="text-xs font-semibold text-[#dc2626] mb-1 tabular-nums">
+              <div className="rounded-xl border border-[#fde68a] bg-[#fffbeb] px-4 py-3">
+                <p className="text-xs font-semibold text-[#d97706] mb-1 tabular-nums">
                   {removed.length} item{removed.length !== 1 ? 's' : ''} in {register.revision || 'the current issue'} not
                   carried into this one
                 </p>
-                <p className="text-[11px] text-[#dc2626]/90 leading-relaxed">
+                <p className="text-[11px] text-[#d97706]/90 leading-relaxed">
                   {removed.slice(0, 6).map(o => [o.reference, o.title].filter(Boolean).join(' — ')).join(' · ')}
                   {removed.length > 6 ? ` · +${removed.length - 6} more` : ''}
                 </p>
@@ -771,7 +790,8 @@ function HistoryModal({ register, onClose, onOpen }) {
                 <span className="text-[13px] font-semibold text-[#152238]">{r.revision || `Issue ${idx + 1}`}</span>
                 {r.archived
                   ? <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium ring-1 ring-inset bg-[#faf3e0] text-[#1E1C10] ring-[#ebdcc0]"><span className="h-1.5 w-1.5 rounded-full bg-[#152238]" />Superseded</span>
-                  : <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium ring-1 ring-inset bg-[#ecfdf5] text-[#10b981] ring-[#a7f3d0]"><span className="h-1.5 w-1.5 rounded-full bg-[#10b981]" />Current</span>}
+                  /* Which issue is live is a label, not an achievement */
+                  : <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium ring-1 ring-inset bg-[#eff6ff] text-[#1d4ed8] ring-[#bfdbfe]"><span className="h-1.5 w-1.5 rounded-full bg-[#2563eb]" />Current</span>}
                 <span className="text-xs text-[#74777C] tabular-nums">{r.issued_date ? fmtDate(r.issued_date) : 'no issue date'}</span>
               </div>
               <div className="flex items-center gap-3">
@@ -784,11 +804,11 @@ function HistoryModal({ register, onClose, onOpen }) {
             </div>
             {idx > 0 && (
               <div className="mt-2 space-y-1 text-[11px] leading-relaxed">
-                <p><span className="font-semibold text-[#10b981] tabular-nums">{r.added.length} added</span>
+                <p><span className="font-semibold text-[#1d4ed8] tabular-nums">{r.added.length} added</span>
                   {r.added.length > 0 && <span className="text-[#74777C]"> — {names(r.added.slice(0, 4))}{r.added.length > 4 ? ` · +${r.added.length - 4}` : ''}</span>}</p>
                 <p><span className="font-semibold text-[#d97706] tabular-nums">{r.changed.length} reworded</span>
                   {r.changed.length > 0 && <span className="text-[#74777C]"> — {names(r.changed.slice(0, 4))}{r.changed.length > 4 ? ` · +${r.changed.length - 4}` : ''}</span>}</p>
-                <p><span className="font-semibold text-[#dc2626] tabular-nums">{r.removed.length} dropped</span>
+                <p><span className="font-semibold text-[#d97706] tabular-nums">{r.removed.length} dropped</span>
                   {r.removed.length > 0 && <span className="text-[#74777C]"> — {names(r.removed.slice(0, 4))}{r.removed.length > 4 ? ` · +${r.removed.length - 4}` : ''}</span>}</p>
                 <p className="text-[#74777C] tabular-nums">{r.carried} carried over unchanged</p>
               </div>
@@ -1151,7 +1171,7 @@ export default function EsgChecklist({ user }) {
                     {i.title}
                     {/* What the revision that produced this issue did to the item */}
                     {i.revision_change === 'new' && (
-                      <span className="ml-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium ring-1 ring-inset bg-[#ecfdf5] text-[#10b981] ring-[#a7f3d0] align-middle"><span className="h-1.5 w-1.5 rounded-full bg-[#10b981]" />New this revision</span>
+                      <span className="ml-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium ring-1 ring-inset bg-[#eff6ff] text-[#1d4ed8] ring-[#bfdbfe] align-middle"><span className="h-1.5 w-1.5 rounded-full bg-[#2563eb]" />New this revision</span>
                     )}
                     {i.revision_change === 'changed' && (
                       <span className="ml-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium ring-1 ring-inset bg-[#fffbeb] text-[#d97706] ring-[#fde68a] align-middle"><span className="h-1.5 w-1.5 rounded-full bg-[#f59e0b]" />Reworded</span>
@@ -1219,10 +1239,10 @@ export default function EsgChecklist({ user }) {
                 <td className="px-4 py-3 whitespace-nowrap align-top">
                   {rw(i) ? (
                     <select value={i.status} onChange={e => patchItem(i.id, { status: e.target.value })}
-                      className={`px-2.5 py-1 rounded-full text-[11.5px] font-medium border-0 cursor-pointer ${STATUS_META[i.status]?.bg} ${STATUS_META[i.status]?.text}`}>
+                      className={`px-2.5 py-1 rounded-full text-[11.5px] font-medium border-0 cursor-pointer ${statusMeta(i)?.bg} ${statusMeta(i)?.text}`}>
                       {STATUS_ORDER.map(s => <option key={s} value={s}>{STATUS_META[s].label}</option>)}
                     </select>
-                  ) : <Badge meta={STATUS_META[i.status]} />}
+                  ) : <Badge meta={statusMeta(i)} />}
                 </td>
                 <td className="px-4 py-3 whitespace-nowrap align-top">
                   {rw(i) && (
@@ -1330,7 +1350,7 @@ export default function EsgChecklist({ user }) {
                           {v.pct}% · {v.total}
                         </span>
                         {!v.archived && (
-                          <span className={`ml-1.5 px-1 py-0.5 rounded text-[9px] ${on ? 'bg-white/20' : 'bg-[#ecfdf5] text-[#10b981]'}`}>
+                          <span className={`ml-1.5 px-1 py-0.5 rounded text-[9px] ${on ? 'bg-white/20' : 'bg-[#eff6ff] text-[#1d4ed8]'}`}>
                             current
                           </span>
                         )}
@@ -1357,15 +1377,17 @@ export default function EsgChecklist({ user }) {
                 </div>
               )}
 
-              {/* Unlocked older version: editable again, and one click to re-freeze */}
+              {/* Unlocked older version: editable again, and one click to re-freeze.
+                  Editing an issue that has already been replaced is a state to be
+                  careful in, not a success, so it warns instead of reassuring. */}
               {!openRegister.archived && supersededBy(openRegister) && (
-                <div className="px-6 py-3 bg-[#ecfdf5] border-b border-[#a7f3d0] flex flex-wrap items-center gap-3">
-                  <span className="text-xs font-semibold text-[#10b981]">
+                <div className="px-6 py-3 bg-[#fffbeb] border-b border-[#fde68a] flex flex-wrap items-center gap-3">
+                  <span className="text-xs font-semibold text-[#d97706]">
                     Unlocked — you are editing an earlier version, replaced by {supersededBy(openRegister).revision || supersededBy(openRegister).name}.
                   </span>
                   {canEdit && (
                     <button onClick={() => toggleLock(openRegister)}
-                      className="ml-auto rounded-lg border border-[#a7f3d0] bg-white px-3 py-1.5 text-xs font-semibold text-[#10b981] shadow-sm transition hover:bg-[#ecfdf5]">
+                      className="ml-auto rounded-lg border border-[#d9ccb2] bg-white px-3 py-1.5 text-xs font-semibold text-[#1E1C10] shadow-sm transition hover:bg-[#faf3e0]">
                       Lock it again
                     </button>
                   )}
@@ -1374,7 +1396,9 @@ export default function EsgChecklist({ user }) {
               <div className="px-6 py-4 border-b" style={{ borderColor: C.line2 }}>
                 <Bar pct={openRegister.pct} />
                 <div className="flex gap-4 mt-2.5 text-[12px] tabular-nums" style={{ color: C.muted }}>
-                  <span><b style={{ color: C.navy }}>{openRegister.complete}</b> complete</span>
+                  {/* Closing items out is the good outcome; a zero has nothing
+                      good in it yet, so it stays neutral. */}
+                  <span><b style={{ color: openRegister.complete > 0 ? '#10b981' : C.navy }}>{openRegister.complete}</b> complete</span>
                   <span><b style={{ color: C.navy }}>{openRegister.inProgress}</b> in progress</span>
                   <span><b style={{ color: C.navy }}>{openRegister.notStarted}</b> not started</span>
                   {openRegister.overdue > 0 && (
@@ -1572,7 +1596,8 @@ export default function EsgChecklist({ user }) {
               <CardHead title={`${items.length} item${items.length !== 1 ? 's' : ''} across every document`}
                 right={totals.overdue > 0
                   ? <Pill tone="red">{totals.overdue} overdue</Pill>
-                  : <Pill tone="green">nothing overdue</Pill>} />
+                  /* Nothing overdue is only good news once there are items that could be late */
+                  : <Pill tone={totals.total > 0 ? 'green' : 'navy'}>nothing overdue</Pill>} />
               <ItemTable rows={items} showRegister />
             </Card>
           </div>
@@ -1606,7 +1631,9 @@ export default function EsgChecklist({ user }) {
                       </td>
                       <td className="px-4 py-3 text-[13px] font-semibold tabular-nums" style={{ color: C.navy }}>{w.open}</td>
                       <td className="px-4 py-3 text-[13px] font-semibold tabular-nums" style={{ color: w.overdue ? '#dc2626' : C.faint }}>{w.overdue}</td>
-                      <td className="px-4 py-3 text-[13px] font-semibold tabular-nums text-[#10b981]">{w.complete}</td>
+                      {/* Green has to be earned: nobody with nothing closed out gets it */}
+                      <td className="px-4 py-3 text-[13px] font-semibold tabular-nums"
+                        style={{ color: w.complete ? '#10b981' : C.faint }}>{w.complete}</td>
                       <td className="px-4 py-3 text-[13px] tabular-nums" style={{ color: C.muted }}>{w.total}</td>
                       <td className="px-4 py-3">
                         <Btn tone="sand"
@@ -1628,11 +1655,18 @@ export default function EsgChecklist({ user }) {
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-5">
               <Stat label="Total Items" value={totals.total} tone="navy" icon={ICON.doc}
                 sub={`Across ${registers.length} ESAP / RFI`} />
-              <Stat label="Complete" value={`${overallPct}%`} tone="green" icon={ICON.check}
+              {/* A completion figure is measured against the target, so the number
+                  picks the colour instead of it being green whatever it says. With
+                  no items loaded there is nothing to measure: the tile is a dash in
+                  neutral navy rather than a 0% scored as amber against the target. */}
+              <Stat label="Complete" value={totals.total ? `${overallPct}%` : null} icon={ICON.check}
+                tone={!totals.total ? 'navy' : overallPct >= BAR_TARGET ? 'green' : 'amber'}
                 sub={`${totals.complete} of ${totals.total} closed out`} />
-              <Stat label="Overdue" value={totals.overdue} tone="red" icon={ICON.shield}
+              {/* A clock for the deadline that was missed, not a shield: a shield
+                  reads as protection on the one tile that is a breach. */}
+              <Stat label="Overdue" value={totals.overdue} tone="red" icon={ICON.clock}
                 sub="Past their agreed deadline" />
-              <Stat label="Due in 30 Days" value={dueSoon} tone="amber" icon={ICON.clock}
+              <Stat label="Due in 30 Days" value={dueSoon} tone="amber" icon={ICON.speaker}
                 sub="Coming up, not yet late" />
             </div>
 

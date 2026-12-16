@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import api from '../../api';
+import { TONE } from '../../components/ui';
 
 export default function ResolvingSolutions({ user }) {
   const [grievances, setGrievances] = useState([]);
@@ -31,6 +32,14 @@ export default function ResolvingSolutions({ user }) {
 
   const withSolution    = grievances.filter(g => g.resolving_solution).length;
   const withoutSolution = grievances.filter(g => !g.resolving_solution).length;
+
+  // Every grievance on this page is already closed, so a missing resolving
+  // solution is not work in progress -- it is a closed record with its
+  // mandatory field empty, the same gap the tracker marks in red when a
+  // closing form is absent. And with nothing closed yet there is nothing to
+  // judge: both tiles fall back to neutral rather than showing a green zero.
+  const documentedTone = withSolution    > 0 ? TONE.green : TONE.navy;
+  const pendingTone    = withoutSolution > 0 ? TONE.red   : TONE.navy;
 
   return (
     <div className="min-h-screen" style={{ background: '#faf3e0' }}>
@@ -79,17 +88,17 @@ export default function ResolvingSolutions({ user }) {
             </div>
           </div>
           <div className="overflow-hidden">
-            <div className="h-1 bg-[#10b981]" />
+            <div className="h-1" style={{ background: documentedTone.accent }} />
             <div className="px-4 py-3.5">
               <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#8c826e] mb-1.5">With Solution Documented</p>
-              <p className="text-[26px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[#10b981]">{withSolution}</p>
+              <p className="text-[26px] font-semibold leading-none tracking-[-0.02em] tabular-nums" style={{ color: documentedTone.value }}>{withSolution}</p>
             </div>
           </div>
           <div className="overflow-hidden">
-            <div className="h-1 bg-[#f59e0b]" />
+            <div className="h-1" style={{ background: pendingTone.accent }} />
             <div className="px-4 py-3.5">
               <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#8c826e] mb-1.5">Solution Pending</p>
-              <p className="text-[26px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-[#d97706]">{withoutSolution}</p>
+              <p className="text-[26px] font-semibold leading-none tracking-[-0.02em] tabular-nums" style={{ color: pendingTone.value }}>{withoutSolution}</p>
             </div>
           </div>
         </div>
@@ -125,7 +134,7 @@ export default function ResolvingSolutions({ user }) {
                     <td className="px-4 py-3 text-[13px] text-[#1E1C10] max-w-[420px] min-w-[280px]">
                       {g.resolving_solution
                         ? <span className="whitespace-pre-wrap leading-relaxed">{g.resolving_solution}</span>
-                        : <span className="italic text-[#d97706]">Not documented</span>
+                        : <span className="italic text-[#dc2626]">Not documented</span>
                       }
                     </td>
                     <td className="px-4 py-3">
@@ -160,12 +169,12 @@ export default function ResolvingSolutions({ user }) {
 
             {/* Resolving Solution highlight */}
             <div className="px-6 pt-5">
-              <div className={`rounded-xl p-4 mb-4 ${selected.resolving_solution ? 'bg-[#ecfdf5] border border-[#a7f3d0]' : 'bg-[#fffbeb] border border-[#fde68a]'}`}>
-                <p className={`text-[11px] font-semibold uppercase tracking-[0.08em] mb-2 ${selected.resolving_solution ? 'text-[#10b981]' : 'text-[#d97706]'}`}>
+              <div className={`rounded-xl p-4 mb-4 ${selected.resolving_solution ? 'bg-[#ecfdf5] border border-[#a7f3d0]' : 'bg-[#fee2e2] border border-[#fecaca]'}`}>
+                <p className={`text-[11px] font-semibold uppercase tracking-[0.08em] mb-2 ${selected.resolving_solution ? 'text-[#10b981]' : 'text-[#dc2626]'}`}>
                   {selected.resolving_solution ? 'Resolving Solution' : 'Resolving Solution — Not Documented'}
                 </p>
                 <p className="text-[13px] text-[#1E1C10] leading-relaxed whitespace-pre-wrap">
-                  {selected.resolving_solution || <em className="text-[#d97706]">No resolving solution was recorded for this grievance.</em>}
+                  {selected.resolving_solution || <em className="text-[#dc2626]">No resolving solution was recorded for this grievance.</em>}
                 </p>
               </div>
             </div>

@@ -34,22 +34,26 @@ function status(p, raw) {
   const v = Number(raw);
   if (!Number.isFinite(v)) return 'text';
   const { min, max } = bounds(p);
+  // Sans limite, rien ne juge ce chiffre : il reste neutre, jamais vert.
+  if (min == null && max == null) return 'nolimit';
   if (max != null && v > max) return 'over';
   if (min != null && v < min) return 'under';
   return 'ok';
 }
 
 /* Une cellule doit se lire sans la legende : vide est neutre, une valeur dans
-   la limite est noire et appuyee, au-dessus de la limite se remplit en rouge,
-   en dessous d'un minimum en ambre, et un texte libre reste gris. Pas de vert
-   sur 'ok' : status() renvoie aussi 'ok' quand le parametre n'a aucune limite,
-   et un chiffre que rien ne juge ne doit pas se lire comme un chiffre valide. */
+   la limite est verte, au-dessus d'un maximum comme en dessous d'un minimum
+   se remplit en rouge (les deux sont hors limite, et le bandeau les compte
+   ensemble), et un texte libre reste gris. Un parametre sans aucune limite
+   donne 'nolimit' : la valeur reste navy, jamais verte, car un chiffre que
+   rien ne mesure ne doit pas se lire comme un chiffre valide. */
 const CELL = {
-  empty: 'border-[#ebdcc0] bg-white text-[#1E1C10]',
-  ok:    'border-[#d9ccb2] bg-white text-[#1E1C10] font-semibold',
-  over:  'border-[#fecaca] bg-[#fee2e2] text-[#dc2626] font-semibold',
-  under: 'border-[#fde68a] bg-[#fffbeb] text-[#d97706] font-semibold',
-  text:  'border-[#ebdcc0] bg-[#faf3e0] text-[#74777C]',
+  empty:   'border-[#ebdcc0] bg-white text-[#1E1C10]',
+  nolimit: 'border-[#d9ccb2] bg-white text-[#1E1C10] font-semibold',
+  ok:      'border-[#a7f3d0] bg-[#ecfdf5] text-[#10b981] font-semibold',
+  over:    'border-[#fecaca] bg-[#fee2e2] text-[#dc2626] font-semibold',
+  under:   'border-[#fecaca] bg-[#fee2e2] text-[#dc2626] font-semibold',
+  text:    'border-[#ebdcc0] bg-[#faf3e0] text-[#74777C]',
 };
 
 export default function EnvCampaignGrid({ domain, projects }) {

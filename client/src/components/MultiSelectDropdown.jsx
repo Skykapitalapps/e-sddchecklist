@@ -81,9 +81,13 @@ export default function MultiSelectDropdown({
                 ))}
               </div>
             ))}
+            {/* Un-ticking a filter is neutral and reversible: it destroys
+                nothing and nothing has gone wrong. Red made it read as a
+                danger, so it uses the navy ink and the sand hover the rest of
+                this menu already uses. */}
             {picked.length > 0 && (
               <button type="button" onClick={() => onChange([])}
-                className="w-full mt-1.5 px-3 py-1.5 text-[12px] font-semibold text-[#dc2626] transition hover:bg-[#fee2e2] rounded-md text-left">
+                className="w-full mt-1.5 px-3 py-1.5 text-[12px] font-semibold text-[#152238] transition hover:bg-[#faf3e0] rounded-md text-left">
                 Clear selection
               </button>
             )}
