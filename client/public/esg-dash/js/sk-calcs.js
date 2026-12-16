@@ -785,6 +785,25 @@ dash.calc('environment_sites', {
   },
 });
 
+// La limite se redige a partir de ce qui existe vraiment. Interpoler un
+// limit_max absent donnait "5 - null" a l'ecran pour l'oxygene dissous,
+// qui est un plancher et n'a pas de plafond ; une unite absente donnait
+// "<= 45 null" sur toute la nappe et le bruit.
+const limitText = (r) => {
+  const u = r.unit ? ' ' + r.unit : '';
+  const lo = r.limit_min === null || r.limit_min === undefined ? null : r.limit_min;
+  const hi = r.limit_max === null || r.limit_max === undefined ? null : r.limit_max;
+  if (lo !== null && hi !== null) return lo + '\u2013' + hi + u;
+  if (hi !== null) return '\u2264 ' + hi + u;
+  if (lo !== null) return '\u2265 ' + lo + u;
+  return null;
+};
+
+// Une baseline que personne n'a jugee n'est pas une baseline fiable : elle
+// est non evaluee. Les faire tomber sur 'yes' affichait six parametres sans
+// aucun chiffre de reference comme credibles.
+const trustText = (c) => (c === 'No' ? 'no' : c === 'Doubtful' ? 'doubtful' : c === 'Yes' ? 'yes' : 'not assessed');
+
 dash.calc('monitoring', {
   title: 'Environment: monitoring campaigns (KPI 123)',
   description: 'Readings outside their limit values in each monitoring campaign up to the end of the period, for the filters. The last campaign is marked latest, the one before it before.',
@@ -794,11 +813,15 @@ dash.calc('monitoring', {
     if (!cur) return [];
     const { org, site } = dash.params();
     const end = new Date(Date.UTC(+cur.to.slice(0, 4), +cur.to.slice(5, 7), 0)).toISOString().slice(0, 10);
-    const rs = readings.filter((r) => orgOk(r) && siteOk(r) && r.campaign_date <= end);
+    // La garde sur campaign_date etait implicite : null <= date est faux par
+    // coercition, ce qui ecartait la baseline par accident plutot que par regle.
+    const rs = readings.filter((r) => orgOk(r) && siteOk(r) && r.campaign_date && r.campaign_date <= end);
     const outside = (r) => (r.limit_max !== null && +r.value > +r.limit_max) || (r.limit_min !== null && +r.value < +r.limit_min);
     const camps = d3.groups(rs, (r) => r.campaign_date).sort((a, b) => d3.ascending(a[0], b[0]));
     return camps.map(([date, g], i) => ({
-      campaign_date: date, readings: g.length, exceedances: g.filter(outside).length,
+      // Seules les mesures qui ont une limite entrent au denominateur, sinon
+      // le taux de depassement se dilue dans des mesures inscorables.
+      campaign_date: date, readings: g.filter((r) => r.scorable !== false).length, exceedances: g.filter(outside).length,
       latest: i === camps.length - 1 ? 'yes' : i === camps.length - 2 ? 'before' : 'no',
     }));
   },
@@ -813,12 +836,15 @@ dash.calc('monitoring_exceedances', {
     if (!cur) return [];
     const { org, site } = dash.params();
     const end = new Date(Date.UTC(+cur.to.slice(0, 4), +cur.to.slice(5, 7), 0)).toISOString().slice(0, 10);
-    const rs = readings.filter((r) => orgOk(r) && siteOk(r) && r.campaign_date <= end);
+    const rs = readings.filter((r) => orgOk(r) && siteOk(r) && r.campaign_date && r.campaign_date <= end);
     const latest = d3.max(rs, (r) => r.campaign_date);
     const outside = (r) => (r.limit_max !== null && +r.value > +r.limit_max) || (r.limit_min !== null && +r.value < +r.limit_min);
     return rs.filter((r) => r.campaign_date === latest && outside(r)).map((r) => ({
-      key: r.station + ' · ' + r.parameter, parameter: r.parameter, station: r.station, value: +r.value,
-      limit: r.limit_min !== null ? `${r.limit_min}–${r.limit_max} ${r.unit}` : `≤ ${r.limit_max} ${r.unit}`, unit: r.unit,
+      // Le domaine entre dans la cle : les deux profondeurs de sol echantillonnent
+      // les memes stations pour des parametres homonymes, et une ligne ecrasait l'autre.
+      key: (r.domain || '') + ' · ' + r.station + ' · ' + r.parameter,
+      parameter: r.parameter, station: r.station, domain: r.domain || null, value: +r.value,
+      limit: limitText(r), unit: r.unit,
     }));
   },
 });
@@ -847,7 +873,14 @@ dash.calc('monitoring_vs_baseline', {
       // Sans baseline chiffree il n'y a rien a comparer : direction reste vide
       // plutot que de prendre "inside" par defaut, qui serait une affirmation.
       let direction = null;
-      if (bmin !== null && bmax !== null && mean !== undefined) {
+      // Un ecart de plus de cent fois entre la mesure et l'etendue de reference
+      // n'est pas un changement de l'environnement, c'est un desaccord d'unite.
+      // Le CO est etiquete µg/m3 et saisi en mg/m3 : sans cette garde il se lit
+      // "below" a chaque campagne, soit un air mille fois plus pur qu'avant
+      // travaux. On prefere ne rien affirmer plutot que d'affirmer cela.
+      const scaleOff = bmin !== null && bmax !== null && mean !== undefined && mean !== 0
+        && (mean > bmax * 100 || mean * 100 < bmin);
+      if (bmin !== null && bmax !== null && mean !== undefined && !scaleOff) {
         direction = mean > bmax ? 'above' : mean < bmin ? 'below' : 'inside';
       }
       return {
@@ -862,9 +895,11 @@ dash.calc('monitoring_vs_baseline', {
         baseline_avg: first.baseline_avg,
         baseline_max: bmax,
         direction,
+        // Rendu visible plutot que tu, pour que la case vide s'explique.
+        unit_mismatch: scaleOff ? 'yes' : null,
         exceedances: g.filter(outside).length,
-        limit: first.limit_min !== null ? `${first.limit_min}–${first.limit_max}` : (first.limit_max !== null ? `≤ ${first.limit_max}` : null),
-        baseline_trusted: first.baseline_confidence === 'No' ? 'no' : (first.baseline_confidence === 'Doubtful' ? 'doubtful' : 'yes'),
+        limit: limitText(first),
+        baseline_trusted: trustText(first.baseline_confidence),
       };
     }).sort((a, b) => d3.descending(a.exceedances, b.exceedances) || d3.ascending(a.parameter, b.parameter));
   },
@@ -887,22 +922,22 @@ dash.calc('env_baseline', {
       const first = g[0];
       const parameter = first.parameter;
       const vals = g.map((r) => +r.value).filter((v) => Number.isFinite(v));
-      const trusted = first.baseline_confidence === 'No' ? 'no'
-        : (first.baseline_confidence === 'Doubtful' ? 'doubtful' : 'yes');
+      const trusted = trustText(first.baseline_confidence);
       return {
         key: (first.domain || '') + ' / ' + parameter,
         parameter,
         unit: first.unit || null,
         domain: first.domain || null,
-        stations: g.length,
+        // Stations distinctes, pas nombre de relevés : les deux coincident
+        // aujourd'hui parce que l'ESIA a mesure chaque parametre une fois par
+        // station, et cesseront de coincider des le premier doublon.
+        stations: new Set(g.map((r) => r.station).filter(Boolean)).size || null,
         // Mesure si elle existe, sinon la valeur du fichier. Jamais zero par defaut.
         range: vals.length
           ? (Math.round(d3.min(vals) * 1000) / 1000) + ' - ' + (Math.round(d3.max(vals) * 1000) / 1000)
           : null,
         baseline_avg: first.baseline_avg === undefined ? null : first.baseline_avg,
-        limit: first.limit_min !== null && first.limit_min !== undefined
-          ? first.limit_min + ' - ' + first.limit_max
-          : (first.limit_max !== null && first.limit_max !== undefined ? '<= ' + first.limit_max : null),
+        limit: limitText(first),
         trusted,
       };
     }).sort((a, b) => d3.ascending(RANK[a.trusted], RANK[b.trusted])
@@ -921,6 +956,9 @@ dash.calc('env_baseline_domains', {
     return d3.groups(rs, (r) => r.domain || 'unassigned').map(([domain, g]) => {
       const params = d3.groups(g, (r) => r.parameter);
       const conf = (name) => params.filter(([, p]) => p[0].baseline_confidence === name).length;
+      // Un parametre que le fichier n'a jamais juge ne tombe plus dans la colonne
+      // propre : il a sa propre colonne, sinon il se lit comme fiable.
+      const unassessed = params.filter(([, p]) => !p[0].baseline_confidence).length;
       return {
         key: domain,
         domain,
@@ -929,6 +967,7 @@ dash.calc('env_baseline_domains', {
         readings: g.length,
         doubtful: conf('Doubtful'),
         not_credible: conf('No'),
+        unassessed,
       };
     }).sort((a, b) => d3.descending(a.not_credible, b.not_credible) || d3.ascending(a.domain, b.domain));
   },
@@ -1458,7 +1497,7 @@ dash.calc('monitoring_sites', {
     if (!cur) return [];
     const { org } = dash.params();
     const end = new Date(Date.UTC(+cur.to.slice(0, 4), +cur.to.slice(5, 7), 0)).toISOString().slice(0, 10);
-    const rs = readings.filter((r) => orgOk(r) && siteOk(r) && r.campaign_date <= end);
+    const rs = readings.filter((r) => orgOk(r) && siteOk(r) && r.campaign_date && r.campaign_date <= end);
     const latest = d3.max(rs, (r) => r.campaign_date);
     const outside = (r) => (r.limit_max !== null && +r.value > +r.limit_max) || (r.limit_min !== null && +r.value < +r.limit_min);
     return sites.filter((s) => !org || s.org === org).map((s) => ({ site: s.site, site_name: s.site_name, exceedances: rs.filter((r) => r.site === s.site && r.campaign_date === latest && outside(r)).length }));

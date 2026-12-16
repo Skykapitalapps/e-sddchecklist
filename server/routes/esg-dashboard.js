@@ -280,7 +280,12 @@ function buildFeed(grievances, projects, asOf, registers = [], items = [], check
       const ceil  = param.limit_max ?? null;
       const floor = param.limit_min ?? null;
       const legacy = param.limit_value ?? null;
-      if (ceil === null && floor === null && legacy === null) return null;
+      // Une mesure sans limite n'est ni conforme ni non conforme, donc elle ne
+      // compte pas dans les depassements. Elle reste pourtant une mesure : la
+      // jeter ici privait les cartes baseline de 459 des 950 relevés, et les
+      // deux sols affichaient "non credible : 0" alors que le fichier ESIA en
+      // signale un dans chacun. On la marque au lieu de la supprimer.
+      const scorable = ceil !== null || floor !== null || legacy !== null;
       // Same org/site derivation as the grievances above, so one site filter
       // covers both registers.
       const project = projectById.get(sample.project_id);
@@ -296,6 +301,7 @@ function buildFeed(grievances, projects, asOf, registers = [], items = [], check
         // through so the data is there, but with no campaign_date, which is
         // what keeps them out of the period window the exceedance KPI counts.
         is_baseline: isBaseline,
+        scorable,
         campaign_date: isBaseline ? null : (sample.campaign_date || asDate(sample.period)),
         domain: sample.domain || null,
         station: sample.station || null,

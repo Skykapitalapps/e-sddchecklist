@@ -69,8 +69,19 @@ async function resolveWorkspace(req) {
     }
   }
 
+  // The first workspace is looked up on EVERY request, not only when the token
+  // carries none. applyWorkspace compares the caller's id against it to decide
+  // whether rows that predate the migration -- workspace_id NULL -- are let
+  // through, and that comparison is synchronous. Resolving it only for
+  // token-less callers left defaultWorkspaceId null in any process that never
+  // served one, so the comparison fell to the strict branch and filtered every
+  // pre-migration row out. The whole environment module is pre-migration, so it
+  // emptied or filled itself depending on which request happened to warm the
+  // process first. One cached lookup per process buys determinism.
+  const first = await firstWorkspaceId();
+
   // Older accounts and tokens predate workspaces; they belong to the first one.
-  if (!id) id = await firstWorkspaceId();
+  if (!id) id = first;
 
   // The owner pilots other clients from the admin panel. Only the owner, and
   // only when asked for by header -- never inferred from a body or a query.
