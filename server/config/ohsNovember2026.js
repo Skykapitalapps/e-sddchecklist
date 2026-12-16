@@ -88,6 +88,38 @@
 // delete this file rather than adding a third month to it by hand.
 // ---------------------------------------------------------------------------
 
+//
+// Lagga Yard, ajoute le 2026-12-16.
+//
+// Source : medical-lagga-yard-2026-10.pdf, le rapport mensuel par chantier
+// remis par le proprietaire. ATTENTION : la page de titre de ce document porte
+// "OCTOBER MONTHLY REPORT", et ses chiffres sont deja enregistres a l identique
+// dans ohsOctober2026.js, ou ils proviennent du rapport consolide tous sites
+// (110 consultations, 0 majeure, 13 mineures, 0 deces, 2 referes).
+//
+// Le proprietaire a ete averti de cette duplication et a confirme le
+// 2026-12-16 que le releve est le meme pour les deux mois. Ces 110
+// consultations comptent donc deux fois dans l historique, une fois par mois,
+// et ce n est pas une erreur de saisie : c est une decision documentee.
+// Si l ERP devient lisible, c est lui qui tranche.
+//
+// Lagga etait jusqu ici "ambulance_only" en novembre : seule la verification
+// ambulance avait ete remise. Les 51 points de checklist et le 0 defaut qui y
+// figuraient deja concordent avec la phrase du rapport ("ambulance is in good
+// shape and all checklist in order") et n ont pas ete modifies. La plaque reste
+// nulle : ce document ne la donne pas, meme si octobre la connait.
+//
+// Les departements totalisent 110, exactement les consultations, comme le veut
+// la regle du mois. Les pathologies totalisent 119 : une consultation porte
+// souvent deux diagnostics. Octobre est a 95,4 % des consultations et novembre
+// a 102,1 %, donc 108 % est dans la plage. Ne jamais afficher les pathologies
+// en pourcentage des consultations.
+//
+// Deux libelles ont ete rattaches a une ligne existante plutot que dupliques :
+//   "Hypertension"   -> HYPERTENSION  (meme mot, casse differente)
+//   "Cost controlll" -> Cost Control  (faute de frappe a trois L dans la source)
+// Nouveaux libelles : New JCB, Cost Control, Hypoglycemia.
+//
 const OHS_MONTH = [
   {
     site: "AGBARA-YARD",
@@ -331,12 +363,12 @@ const OHS_MONTH = [
     site: "LAGGA-YARD",
     site_name: "Lagga Yard",
     month: "2026-11",
-    ohs_status: "ambulance_only",
-    ohs_consultations: null,
-    ohs_major_injuries: null,
-    ohs_minor_injuries: null,
-    ohs_fatalities: null,
-    ohs_referrals: null,
+    ohs_status: "approved",
+    ohs_consultations: 110,
+    ohs_major_injuries: 0,
+    ohs_minor_injuries: 13,
+    ohs_fatalities: 0,
+    ohs_referrals: 2,
     ohs_ambulance_items_nok: 0,
     ohs_ambulance_items_total: 51,
     ambulance_plate: null
@@ -345,7 +377,7 @@ const OHS_MONTH = [
 
 const OHS_MONTH_TOTALS = {
   month: "2026-11",
-  reporting_sites: 17,
+  reporting_sites: 18,
   occupational_diseases: 0,
   // Stated company-wide by both sources, and equal to the sum of the per-yard
   // rows below. Kept because October has no per-yard ambulance total of its
@@ -360,30 +392,30 @@ const OHS_MONTH_TOTALS = {
 };
 
 const OHS_DEPARTMENTS = [
-  { month: "2026-11", name: "CRCP", cases: 210 },
-  { month: "2026-11", name: "Construction", cases: 167 },
-  { month: "2026-11", name: "Recycler", cases: 5 },
-  { month: "2026-11", name: "Laboratory", cases: 112 },
-  { month: "2026-11", name: "Batching Plant", cases: 185 },
-  { month: "2026-11", name: "Administration", cases: 176 },
-  { month: "2026-11", name: "Quantity Survey", cases: 30 },
+  { month: "2026-11", name: "CRCP", cases: 213 },
+  { month: "2026-11", name: "Construction", cases: 169 },
+  { month: "2026-11", name: "Recycler", cases: 11 },
+  { month: "2026-11", name: "Laboratory", cases: 139 },
+  { month: "2026-11", name: "Batching Plant", cases: 197 },
+  { month: "2026-11", name: "Administration", cases: 184 },
+  { month: "2026-11", name: "Quantity Survey", cases: 32 },
   { month: "2026-11", name: "Light Vehicle", cases: 94 },
   { month: "2026-11", name: "Electrical", cases: 49 },
-  { month: "2026-11", name: "Plant", cases: 310 },
-  { month: "2026-11", name: "Survey", cases: 161 },
-  { month: "2026-11", name: "Safety", cases: 196 },
-  { month: "2026-11", name: "Earth Moving", cases: 101 },
-  { month: "2026-11", name: "Store", cases: 112 },
-  { month: "2026-11", name: "Steel/Rebar", cases: 244 },
-  { month: "2026-11", name: "Security", cases: 82 },
+  { month: "2026-11", name: "Plant", cases: 319 },
+  { month: "2026-11", name: "Survey", cases: 162 },
+  { month: "2026-11", name: "Safety", cases: 198 },
+  { month: "2026-11", name: "Earth Moving", cases: 111 },
+  { month: "2026-11", name: "Store", cases: 118 },
+  { month: "2026-11", name: "Steel/Rebar", cases: 248 },
+  { month: "2026-11", name: "Security", cases: 84 },
   { month: "2026-11", name: "Welding/Fabrication", cases: 254 },
   { month: "2026-11", name: "Carpenter", cases: 166 },
-  { month: "2026-11", name: "Dredging", cases: 149 },
+  { month: "2026-11", name: "Dredging", cases: 150 },
   { month: "2026-11", name: "Mason", cases: 100 },
   { month: "2026-11", name: "Concrete/Precast", cases: 73 },
   { month: "2026-11", name: "Driver", cases: 70 },
   { month: "2026-11", name: "Labour", cases: 60 },
-  { month: "2026-11", name: "Workshop", cases: 41 },
+  { month: "2026-11", name: "Workshop", cases: 49 },
   { month: "2026-11", name: "Engineer", cases: 37 },
   { month: "2026-11", name: "Asphalt", cases: 32 },
   { month: "2026-11", name: "Iron bending", cases: 30 },
@@ -421,37 +453,39 @@ const OHS_DEPARTMENTS = [
   { month: "2026-11", name: "MULTIROAD Workers", cases: 1 },
   { month: "2026-11", name: "Contech", cases: 1 },
   { month: "2026-11", name: "Project Manager", cases: 1 },
-  { month: "2026-11", name: "Acc", cases: 1 }
+  { month: "2026-11", name: "Acc", cases: 1 },
+  { month: "2026-11", name: "New JCB", cases: 5 },
+  { month: "2026-11", name: "Cost Control", cases: 2 },
 ];
 
 const OHS_CONDITIONS = [
-  { month: "2026-11", name: "Upper respiratory tract infection (URTI)", cases: 475 },
-  { month: "2026-11", name: "Body pains", cases: 767 },
-  { month: "2026-11", name: "Malaria / Enteric Fever", cases: 980 },
-  { month: "2026-11", name: "Gastroenteritis", cases: 153 },
-  { month: "2026-11", name: "Peptic ulcer disease", cases: 224 },
-  { month: "2026-11", name: "HYPERTENSION", cases: 183 },
+  { month: "2026-11", name: "Upper respiratory tract infection (URTI)", cases: 493 },
+  { month: "2026-11", name: "Body pains", cases: 775 },
+  { month: "2026-11", name: "Malaria / Enteric Fever", cases: 1027 },
+  { month: "2026-11", name: "Gastroenteritis", cases: 157 },
+  { month: "2026-11", name: "Peptic ulcer disease", cases: 234 },
+  { month: "2026-11", name: "HYPERTENSION", cases: 190 },
   { month: "2026-11", name: "Minor injury", cases: 109 },
   { month: "2026-11", name: "Headache/Stress", cases: 73 },
   { month: "2026-11", name: "Eye irritation", cases: 52 },
   { month: "2026-11", name: "SKIN RASHES/SKIN REACTION/ALLERGY", cases: 51 },
   { month: "2026-11", name: "Routine check up", cases: 50 },
-  { month: "2026-11", name: "Dermatitis", cases: 43 },
+  { month: "2026-11", name: "Dermatitis", cases: 46 },
   { month: "2026-11", name: "BP check", cases: 36 },
   { month: "2026-11", name: "Arthritis", cases: 36 },
   { month: "2026-11", name: "Routine blood pressure check", cases: 27 },
   { month: "2026-11", name: "Referral", cases: 23 },
-  { month: "2026-11", name: "Diabetes mellitus", cases: 20 },
+  { month: "2026-11", name: "Diabetes mellitus", cases: 21 },
   { month: "2026-11", name: "Allergic/skin Reaction Reactions", cases: 19 },
-  { month: "2026-11", name: "Conjunctivitis", cases: 16 },
+  { month: "2026-11", name: "Conjunctivitis", cases: 21 },
   { month: "2026-11", name: "Skin infection", cases: 14 },
   { month: "2026-11", name: "Urinary tract infection", cases: 14 },
-  { month: "2026-11", name: "Otitis media", cases: 13 },
+  { month: "2026-11", name: "Otitis media", cases: 15 },
   { month: "2026-11", name: "Allergy, Eye Irritation & Skin Infection", cases: 11 },
   { month: "2026-11", name: "Pneumonia(LRTI)", cases: 11 },
   { month: "2026-11", name: "Skin reaction", cases: 10 },
   { month: "2026-11", name: "Vital sign", cases: 10 },
-  { month: "2026-11", name: "Minor injuries", cases: 9 },
+  { month: "2026-11", name: "Minor injuries", cases: 22 },
   { month: "2026-11", name: "Malaise", cases: 9 },
   { month: "2026-11", name: "Routine FBS check", cases: 8 },
   { month: "2026-11", name: "Headache", cases: 8 },
@@ -486,7 +520,8 @@ const OHS_CONDITIONS = [
   { month: "2026-11", name: "Tooth ache", cases: 1 },
   { month: "2026-11", name: "Witlow", cases: 1 },
   { month: "2026-11", name: "? Lumbar Spondylosis", cases: 1 },
-  { month: "2026-11", name: "Hydrocele", cases: 1 }
+  { month: "2026-11", name: "Hydrocele", cases: 1 },
+  { month: "2026-11", name: "Hypoglycemia", cases: 1 },
 ];
 
 module.exports = { OHS_MONTH, OHS_MONTH_TOTALS, OHS_DEPARTMENTS, OHS_CONDITIONS };
