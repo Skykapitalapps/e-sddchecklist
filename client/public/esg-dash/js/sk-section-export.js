@@ -259,30 +259,6 @@
     return row;
   };
 
-  // Le graphique passe AVANT le tableau: on lit la forme, puis on verifie
-  // le chiffre. Les parts restent dans le tableau, ou elles se comparent
-  // ligne a ligne.
-  const splitTable = (title, list, total, note, chart) => {
-    const b = block(title, note);
-    if (!list.length) {
-      b.append(el('p', 'sk-sec-empty', 'The register holds no breakdown for the yards in this section.'));
-      return b;
-    }
-    if (chart) {
-      const fig = figure(chart.kind, {
-        items: list,
-        total,
-        width: CHART_W,
-        max: chart.max,
-        restLabel: chart.rest,
-        label: title + ', across the yards of this section',
-      });
-      if (fig) b.append(fig);
-    }
-    b.append(table(['', 'People', 'Share'],
-      list.map((r) => [r.name, num(r.headcount), pct(r.headcount, total)])));
-    return b;
-  };
 
   /* ----------------------------------------------------------- l historique
      hr_sites est le seul releve mensuel qui nomme un chantier, et il ne
@@ -328,13 +304,38 @@
      Un chantier choisi seul n en couvre donc aucune, et le bloc le dit
      plutot que d emprunter le total de la section au-dessus de lui: ce
      total-la n est pas celui de la selection. */
+  /* ------------------------------------------- pourquoi il n y a rien ici
+     Doleances et releves environnementaux sont enregistres contre une
+     SOUS-SECTION de la route, jamais contre un chantier. Filtrer un
+     chantier n en atteint donc aucun -- ce qui est correct, et ce que le
+     document disait. Mais "la selection n en atteint aucun" se lit comme
+     une panne. Il manquait la phrase suivante: celle qui dit quoi
+     selectionner pour les voir. */
+  const whyEmpty = (m, what) => {
+    const head = what + ' are logged against a sub-section of the road, not against '
+      + 'a yard.';
+    if (m.kind !== 'site') {
+      return head + ' This report covers \u201c' + m.label + '\u201d, and the register '
+        + 'holds none against it for the period. The wider road\u2019s count is not '
+        + 'shown: it would not be this selection\u2019s.';
+    }
+    // Un chantier a ete choisi. S il porte une section, la nommer: c est
+    // l action que le lecteur doit faire, et lui seul peut la faire.
+    const row = rowsOf('erp_sites').filter((r) => r.site_name === m.label)[0]
+      || rowsOf('erp_sites').filter((r) => r.site === m.code)[0] || null;
+    const sec = row && row.section ? row.section : null;
+    return head + ' You have selected the yard \u201c' + m.label + '\u201d, so there is '
+      + 'nothing to show here.'
+      + (sec
+        ? ' This yard sits on section \u201c' + sec + '\u201d \u2014 select that section '
+          + 'in the filter above to see ' + what.toLowerCase() + '.'
+        : ' This yard is not attached to a section yet, so no section filter reaches '
+          + 'its ' + what.toLowerCase() + ' either.');
+  };
   const buildGrievances = (m) => {
     const g = (typeof SK.sectionGrievances === 'function') ? SK.sectionGrievances(m) : null;
     if (!g) {
-      return block('Community grievances',
-        'Grievances are logged against a sub-section of the road rather than against a '
-        + 'yard, and the current selection reaches none of them. Nothing is shown here: '
-        + 'the count for the wider road would not be this selection\u2019s.');
+      return block('Community grievances', whyEmpty(m, 'Grievances'));
     }
 
     const b = block('Community grievances',
@@ -387,9 +388,7 @@
   const buildEnv = (m) => {
     const e = (typeof SK.sectionEnv === 'function') ? SK.sectionEnv(m) : null;
     if (!e) {
-      return block('Environmental monitoring',
-        'Monitoring campaigns are recorded against a sub-section of the road rather than '
-        + 'against a yard, and the current selection reaches none of them.');
+      return block('Environmental monitoring', whyEmpty(m, 'Environmental readings'));
     }
 
     const b = block('Environmental monitoring', e.campaigns.length
@@ -446,6 +445,10 @@
     return b;
   };
 
+  /* ------------------------------------------------------------ couverture
+     Une page d identite, et rien de plus. L effectif par chantier vivait ici
+     et vit desormais sous Workforce, ou il est a cote des ventilations qu il
+     explique: le donner deux fois faisait lire deux fois le meme tableau. */
   const buildCover = (m, wf) => {
     const cover = el('section', 'sk-cover sk-sec-cover');
     const head = el('div', 'sk-cover-head');
@@ -465,72 +468,243 @@
     };
     pair('Client', CLIENT);
     pair('Period', m.period || DASH);
-    pair('Yards in this section', String(m.yards.length));
+    pair(plural(m.yards.length, 'Yard', 'Yards') + ' covered', String(m.yards.length));
     pair('Prepared', stamp());
     cover.append(grid);
 
     cover.append(el('p', 'sk-sec-scopeline',
-      'Every figure in this document is computed from the yards listed below and from nothing '
-      + 'else. No company total appears anywhere in it.'));
+      'Every figure in this document is computed from the ' + m.yards.length + ' '
+      + plural(m.yards.length, 'yard', 'yards') + ' named below and from nothing else. '
+      + 'No company total appears anywhere in it.'));
 
-    cover.append(table(['Yard', 'People'],
-      (wf.perYard.length ? wf.perYard.map((r) => [r.site_name, num(r.headcount)])
-        : m.names.map((n) => [n, DASH]))));
+    cover.append(el('p', 'sk-sec-yardline', m.names.join(' \u00b7 ')));
 
     if (wf.missing.length) {
       cover.append(el('p', 'sk-sec-warn',
-        wf.missing.length + ' of this section\u2019s yards are not in the employee register, so the '
-        + 'workforce pages below cover the rest only: ' + wf.missing.join(', ') + '.'));
+        wf.missing.length + ' of these yards ' + plural(wf.missing.length, 'is', 'are')
+        + ' not in the employee register, so the workforce figures below cover the rest '
+        + 'only: ' + wf.missing.join(', ') + '.'));
     }
     return cover;
   };
 
+  /* ------------------------------------------------- le tableau de synthese
+     Les six ventilations tenaient chacune son propre tableau sous son propre
+     graphique: six fois le meme motif, et le lecteur devait tourner six pages
+     pour comparer deux chiffres. Elles tiennent maintenant dans un seul
+     tableau, une dimension apres l autre, la colonne de gauche n etant ecrite
+     qu a la premiere ligne de chaque groupe.
+
+     Une dimension qui ne somme pas a l effectif le dit sur une ligne a elle:
+     laisser l ecart implicite, c est demander au lecteur de faire la
+     soustraction, et c est exactement la ou une erreur passe inapercue. */
+  const SUMMARY_DIMS = [
+    ['Gender', 'gender', 0],
+    ['Nationality', 'nationality', 0],
+    ['Division', 'division', 0],
+    ['Employment type', 'labour', 0],
+    ['Grade', 'category', 0],
+    // Les metiers vont au-dela de trente lignes sur certaines sections: les
+    // huit premiers portent la forme, le reste est agrege d un compte exact.
+    ['Trades', 'department', 8],
+  ];
+
+  const summaryTable = (wf) => {
+    const total = wf.headcount;
+    const wrap = el('div', 'sk-sec-tablewrap');
+    const t = el('table', 'sk-table sk-sec-table sk-sec-summary');
+    const thead = el('thead');
+    const hr = el('tr');
+    ['Breakdown', 'Category', 'People', 'Share'].forEach((h, i) => {
+      hr.append(el('th', i > 1 ? 'sk-num' : null, h));
+    });
+    thead.append(hr);
+    t.append(thead);
+
+    const tb = el('tbody');
+    let any = false;
+
+    SUMMARY_DIMS.forEach(([title, key, cap_]) => {
+      const all = wf[key] || [];
+      if (!all.length) return;
+      any = true;
+
+      let rows = all;
+      if (cap_ && all.length > cap_) {
+        const kept = all.slice(0, cap_);
+        const rest = all.slice(cap_);
+        const restN = rest.reduce((a, r) => a + (+r.headcount || 0), 0);
+        rows = kept.concat([{
+          name: rest.length + ' other ' + plural(rest.length, 'trade', 'trades'),
+          headcount: restN,
+          rest: true,
+        }]);
+      }
+
+      // L ecart, s il y en a un. Il n est pas repartit ni arrondi: il est nomme.
+      const sum = all.reduce((a, r) => a + (+r.headcount || 0), 0);
+      if (total !== null && total !== undefined && sum !== total) {
+        rows = rows.concat([{
+          name: '(not accounted for)',
+          headcount: total - sum,
+          gap: true,
+        }]);
+      }
+
+      rows.forEach((r, i) => {
+        const tr = el('tr', i === 0 ? 'sk-sec-dimstart' : null);
+        tr.append(el('td', 'sk-sec-dim', i === 0 ? title : ''));
+        tr.append(el('td', r.gap ? 'sk-sec-gap' : (r.rest ? 'sk-sec-rest' : null), r.name));
+        tr.append(el('td', 'sk-num', num(r.headcount)));
+        tr.append(el('td', 'sk-num sk-sec-share', pct(r.headcount, total)));
+        tb.append(tr);
+      });
+    });
+
+    if (!any) return null;
+    t.append(tb);
+    wrap.append(t);
+    return wrap;
+  };
+
+  /* --------------------------------------------------------- l infirmerie
+     SK.sectionClinic ne rend que les cinq comptes du rapport. Le releve
+     mensuel en porte davantage -- l etat du rapport, et le controle du
+     materiel d ambulance -- et le proprietaire veut tout ce qu il a fourni,
+     alors ohs_month est relu ici pour les champs qui manquent.
+
+     Un deces ne se lit pas dans une cellule parmi trente. Quand il y en a
+     un, il est ecrit en toutes lettres sous le tableau, avec le chantier et
+     le mois. C est la seule ligne de ce document qui a le droit de crier. */
+  const buildHealth = (m, cl) => {
+    if (!cl) {
+      return block('Occupational health',
+        'No yard in this selection has a clinic record for the period.');
+    }
+
+    const want = {};
+    m.names.forEach((n) => { want[n] = true; });
+    const raw = rowsOf('ohs_month').filter((r) => want[r.site_name]);
+    const byName = {};
+    raw.forEach((r) => { byName[r.site_name] = r; });
+
+    // Materiel d ambulance: "2 / 18 missing" se lit, "2" tout seul non.
+    const kit = (r) => {
+      if (!r) return DASH;
+      const tot = r.ohs_ambulance_items_total;
+      if (tot === null || tot === undefined) return DASH;
+      const nok = r.ohs_ambulance_items_nok;
+      if (nok === null || nok === undefined) return num(tot) + ' checked';
+      return nok === 0 ? num(tot) + ' checked, all present'
+        : num(nok) + ' of ' + num(tot) + ' missing';
+    };
+
+    const note = cl.silent.length
+      ? cl.silent.length + ' of this selection\u2019s yards filed no clinic report for the '
+        + 'period (' + cl.silent.join(', ') + '), so their lines are blank rather than zero.'
+      : 'Every yard in this selection filed a clinic report for the period.';
+    const b = block('Occupational health', note);
+
+    b.append(table(
+      ['Yard', 'Consultations', 'Major', 'Minor', 'Fatalities', 'Referrals', 'Ambulance kit'],
+      cl.rows.map((r) => [
+        r.site_name,
+        num(r.ohs_consultations), num(r.ohs_major_injuries), num(r.ohs_minor_injuries),
+        num(r.ohs_fatalities), num(r.ohs_referrals), kit(byName[r.site_name]),
+      ]).concat([[
+        'Section total',
+        num(cl.consultations), num(cl.major), num(cl.minor),
+        num(cl.fatalities), num(cl.referrals), '',
+      ]]),
+      null,
+      // La derniere colonne porte du texte, pas un compte.
+      [1, 2, 3, 4, 5]));
+
+    // Qui a declare, et dans quel etat le rapport a ete rendu.
+    const states = {};
+    raw.forEach((r) => {
+      const k = r.ohs_status || 'not stated';
+      states[k] = (states[k] || 0) + 1;
+    });
+    const stateText = Object.keys(states).sort()
+      .map((k) => states[k] + ' ' + String(k).replace(/_/g, ' ')).join(', ');
+    b.append(facts([
+      ['Yards reporting', cl.reported + ' of ' + cl.rows.length],
+      ['Report status', stateText || DASH],
+    ]));
+
+    // Le deces, en clair.
+    const dead = cl.rows.filter((r) => (+r.ohs_fatalities || 0) > 0);
+    if (dead.length) {
+      const n = dead.reduce((a, r) => a + (+r.ohs_fatalities || 0), 0);
+      b.append(el('p', 'sk-sec-fatal',
+        n + ' ' + plural(n, 'death', 'deaths') + ' recorded in this selection: '
+        + dead.map((r) => num(r.ohs_fatalities) + ' at ' + r.site_name
+            + (r.month ? ' in ' + SK.format(r.month, 'month') : '')).join('; ')
+        + '.'));
+    }
+    return b;
+  };
+  /* ------------------------------------------------------------- le corps */
   const buildBody = (m, wf, cl) => {
     const frag = document.createDocumentFragment();
 
+    /* --- Workforce ------------------------------------------------------ */
     const w = block('Workforce',
       wf.snapshot ? 'Employee register, read on ' + SK.format(wf.snapshot, 'date') + '.' : null);
-    w.append(bigNumber(wf.headcount, wf.headcount === null
-      ? ' \u2014 no yard of this section is in the employee register'
-      : ' people across ' + wf.perYard.length + (wf.perYard.length === 1 ? ' yard' : ' yards')));
-    frag.append(w);
 
-    // Deux categories ou trois: une barre empilee se lit d un coup d oeil.
-    // Au-dela, c est un classement, et un classement se lit en barres
-    // rangees. Le nombre de categories decide, pas le gout du jour.
-    frag.append(splitTable('Gender', wf.gender, wf.headcount, null,
-      { kind: 'split', rest: 'other entries' }));
-    frag.append(splitTable('Nationality', wf.nationality, wf.headcount, null,
-      { kind: 'bars', max: 6, rest: 'other nationalities' }));
-    frag.append(splitTable('Division', wf.division, wf.headcount, null,
-      { kind: 'bars', max: 6, rest: 'other divisions' }));
-    frag.append(splitTable('Trades', wf.department, wf.headcount,
-      'Every trade the register records for this section, largest first.',
-      { kind: 'bars', max: 10, rest: 'other trades' }));
-    frag.append(splitTable('Employment type', wf.labour, wf.headcount, null,
-      { kind: 'split', rest: 'other types' }));
-    frag.append(splitTable('Grade', wf.category, wf.headcount, null,
-      { kind: 'bars', max: 6, rest: 'other grades' }));
-
-    frag.append(buildTrend(m));
-
-    if (cl) {
-      const note = cl.silent.length
-        ? cl.silent.length + ' of this section\u2019s yards filed no clinic report for the period ('
-          + cl.silent.join(', ') + '), so their lines are blank rather than zero.'
-        : 'Every yard in this section filed a clinic report for the period.';
-      const c = block('Occupational health', note);
-      c.append(table(['Yard', 'Consultations', 'Major', 'Minor', 'Fatalities', 'Referrals'],
-        cl.rows.map((r) => [r.site_name, num(r.ohs_consultations), num(r.ohs_major_injuries),
-          num(r.ohs_minor_injuries), num(r.ohs_fatalities), num(r.ohs_referrals)])
-          .concat([['Section total', num(cl.consultations), num(cl.major), num(cl.minor),
-            num(cl.fatalities), num(cl.referrals)]])));
-      frag.append(c);
-    } else {
-      frag.append(block('Occupational health',
-        'No yard in this section has a clinic record for the period.'));
+    // Le nom de ce que couvre le document, en grand. Un lecteur qui recoit
+    // ces pages seules doit savoir de quoi elles parlent sans remonter a la
+    // couverture.
+    w.append(el('p', 'sk-sec-title', m.label));
+    if (m.names.length > 1 || m.names[0] !== m.label) {
+      w.append(el('p', 'sk-sec-subtitle', m.names.join(', ')));
     }
 
+    const big = el('p', 'sk-sec-big');
+    big.append(el('span', 'sk-sec-bign', wf.headcount === null ? DASH : SK.format(wf.headcount, 'int')));
+    big.append(el('span', 'sk-sec-bigt', wf.headcount === null
+      ? ' \u2014 no yard of this selection is in the employee register'
+      : ' people across ' + wf.perYard.length + ' ' + plural(wf.perYard.length, 'yard', 'yards')));
+    w.append(big);
+    frag.append(w);
+
+    // L evolution vient tout de suite: un effectif se lit contre son mois
+    // precedent, pas vingt lignes plus bas.
+    frag.append(buildTrend(m));
+
+    if (wf.perYard.length) {
+      const y = block('By yard', null);
+      y.append(table(['Yard', 'People'],
+        wf.perYard.map((r) => [r.site_name, num(r.headcount)])));
+      frag.append(y);
+    }
+
+    const sum = summaryTable(wf);
+    if (sum) {
+      const s = block('Who they are',
+        'Every breakdown the employee register holds for these yards, in one table.');
+      s.append(sum);
+      frag.append(s);
+    }
+
+    // Trois graphiques, pas six. Les autres dimensions vivent dans le tableau
+    // ci-dessus et nulle part ailleurs: un chiffre donne une fois.
+    const charts = [
+      ['Gender', figure('split', { items: wf.gender, total: wf.headcount, width: CHART_W, restLabel: 'other entries', label: 'Gender across the yards of this selection' })],
+      ['Division', figure('bars', { items: wf.division, total: wf.headcount, width: CHART_W, max: 6, restLabel: 'other divisions', label: 'Division across the yards of this selection' })],
+      ['Trades', figure('bars', { items: wf.department, total: wf.headcount, width: CHART_W, max: 10, restLabel: 'other trades', label: 'Trades across the yards of this selection' })],
+    ].filter((c) => c[1]);
+    if (charts.length) {
+      const c = block('At a glance', null);
+      charts.forEach(([name, fig]) => { c.append(subhead(name)); c.append(fig); });
+      frag.append(c);
+    }
+
+    /* --- Occupational health -------------------------------------------- */
+    frag.append(buildHealth(m, cl));
+
+    /* --- Grievances, environment ---------------------------------------- */
     frag.append(buildGrievances(m));
     frag.append(buildEnv(m));
 

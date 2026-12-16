@@ -1330,3 +1330,57 @@ html.sk-printing .sk-printmap { display: block; }
   .sk .sk-sec-facts { break-inside: avoid; page-break-inside: avoid; }
   .sk .sk-sec-h3 { break-after: avoid; page-break-after: avoid; }
 }
+
+/* ------------------------------------------- Section report: la refonte
+   Le document portait six fois le meme motif -- un graphique puis un
+   tableau complet, pour chacune des six ventilations. C etait long et
+   redondant: le proprietaire l a refuse en disant simplement que ce
+   n etait pas propre. Les ventilations tiennent maintenant dans un seul
+   tableau, et trois graphiques seulement portent la forme. */
+
+/* Le nom de ce que couvre le document, en grand: ces pages circulent
+   seules, detachees de leur couverture. */
+.sk .sk-sec-title {
+  margin: 2px 0 0; font-size: 26px; font-weight: 700; letter-spacing: -0.02em;
+  line-height: 1.15; color: var(--sk-navy, #152238);
+}
+.sk .sk-sec-subtitle {
+  margin: 3px 0 0; font-size: 12px; line-height: 1.45; color: var(--sk-muted, #74777c);
+}
+.sk .sk-sec-yardline {
+  margin: 8px 0 0; font-size: 11.5px; line-height: 1.6; color: var(--sk-ink, #1e1c10);
+}
+
+/* Le tableau de synthese. La colonne de gauche n est ecrite qu a la
+   premiere ligne de chaque dimension; sans un filet au-dessus de cette
+   ligne, les groupes se confondent. */
+.sk .sk-sec-summary td, .sk .sk-sec-summary th { font-size: 11.5px; padding: 4px 8px; }
+.sk .sk-sec-summary tbody tr:last-child td { font-weight: inherit; }
+.sk .sk-sec-dimstart td { border-top: 1.5px solid var(--sk-navy, #152238); }
+.sk .sk-sec-summary tbody tr:first-child td { border-top: 0; }
+.sk .sk-sec-dim {
+  font-weight: 700; color: var(--sk-navy, #152238);
+  white-space: nowrap; width: 1%; vertical-align: top;
+}
+.sk .sk-sec-share { color: var(--sk-muted, #74777c); }
+/* L agregat et l ecart ne sont pas des categories du registre: ils se
+   lisent comme ce qu ils sont, une ligne de service. */
+.sk .sk-sec-rest { color: var(--sk-muted, #74777c); font-style: italic; }
+.sk .sk-sec-gap { color: #b45309; font-style: italic; }
+
+/* Un deces a le droit de crier: c est la seule ligne de ce document qui
+   doit arreter l oeil avant tout le reste. */
+.sk .sk-sec-fatal {
+  margin: 10px 0 0; padding: 9px 12px;
+  border-left: 3px solid #ef4444; background: #fef2f2;
+  font-size: 12px; font-weight: 600; line-height: 1.5; color: #991b1b;
+}
+
+@media print {
+  /* Le tableau de synthese court sur plusieurs pages: son en-tete doit
+     repasser, sinon une part trois pages plus loin ne se rattache a rien. */
+  .sk-sec-summary thead { display: table-header-group; }
+  .sk-sec-summary tr { break-inside: avoid; page-break-inside: avoid; }
+  .sk-sec-title { font-size: 20px; }
+  .sk-sec-fatal { break-inside: avoid; }
+}
