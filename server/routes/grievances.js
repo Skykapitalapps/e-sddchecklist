@@ -8,7 +8,18 @@ const { requireAuth, requireAdmin, requireModule } = require('../auth');
 const CAN_WRITE = new Set(['admin', 'submitter']);
 const canWrite = (req) => CAN_WRITE.has(req.user?.role);
 const { auditorScope, applyScope, isInScope } = require('../scope');
-const { BUCKET, ALLOWED_EXT, isIssuedPath } = require('../storage');
+const { BUCKET, ALLOWED_EXT, isIssuedPath, isSafeStoredPath, uploadProblem } = require('../storage');
+const { foreignRef } = require('../workspace');
+const { perUserLimit } = require('../limits');
+
+// A grievance's project and section are shown by name wherever it is read, so
+// both must be the caller's own -- another client's id would show its names.
+const GRV_REFS = { project_id: 'grv_projects', sub_section_id: 'grv_sub_sections' };
+const refMessage = field => (field === 'project_id' ? 'Unknown project.' : 'Unknown section.');
+
+// Signed upload URLs per signed-in user, as in files.js.
+const uploadLimit = perUserLimit({ windowMs: 60 * 60 * 1000, max: 200,
+  message: 'Too many uploads started in the last hour. Try again later.' });
 // One definition of the categories and the escalation ladder, shared with the
 // screens so the two can never disagree.
 const { toCanonical, NATURE_GROUPS } = require('../config/grievanceNatures');
@@ -278,6 +289,8 @@ router.post('/', async (req, res) => {
     // other role reaching this router could file a grievance -- 'viewer', a
     // read-across account, among them.
     if (!canWrite(req)) return res.status(403).json({ error: 'This account may not file a grievance.' });
+    const badRef = await foreignRef(req, req.body, GRV_REFS);
+    if (badRef) return res.status(400).json({ error: refMessage(badRef) });
     const refNo = await nextRefNo(req);
     const {
       date_of_receipt, date_of_registration, project_id, sub_section_id,
@@ -393,6 +406,8 @@ router.patch('/:id', async (req, res) => {
         'project_id', 'sub_section_id'];
       payload = {};
       for (const f of EDITABLE) if (req.body[f] !== undefined) payload[f] = req.body[f];
+      const badRef = await foreignRef(req, payload, GRV_REFS);
+      if (badRef) return res.status(400).json({ error: refMessage(badRef) });
 
       // An edit has to respect the list too. Six grievances reached the
       // database with made-up categories because only the create route
@@ -502,7 +517,7 @@ router.get('/:id/forms', async (req, res) => {
   }
 });
 
-router.post('/:id/forms/request-upload', async (req, res) => {
+router.post('/:id/forms/request-upload', uploadLimit, async (req, res) => {
   try {
     if (!canAttach(req)) return res.status(403).json({ error: 'Not allowed' });
     const g = await grievanceInScope(req, res);
@@ -541,6 +556,8 @@ router.post('/:id/forms/confirm-upload', async (req, res) => {
     if (!isIssuedPath(storedPath, `grievances/${g.id}`, ISSUED_FORM_NAME)) {
       return res.status(400).json({ error: 'That file does not belong to this grievance.' });
     }
+    const problem = await uploadProblem(supabase, storedPath);
+    if (problem) return res.status(400).json({ error: problem });
 
     const { data, error } = await req.db.from('files').insert({
       grievance_id: g.id,
@@ -565,6 +582,7 @@ router.get('/:id/forms/:fileId/download', async (req, res) => {
       .select('stored_path, filename').eq('id', req.params.fileId)
       .eq('grievance_id', req.params.id).single();
     if (!file) return res.status(404).json({ error: 'File not found' });
+    if (!isSafeStoredPath(file.stored_path)) return res.status(400).json({ error: 'This file record is not valid.' });
 
     const { data, error } = await supabase.storage
       .from(BUCKET).createSignedUrl(file.stored_path, 300);
@@ -586,7 +604,7 @@ router.delete('/:id/forms/:fileId', async (req, res) => {
       .eq('grievance_id', req.params.id).single();
     if (!file) return res.status(404).json({ error: 'File not found' });
 
-    await supabase.storage.from(BUCKET).remove([file.stored_path]);
+    if (isSafeStoredPath(file.stored_path)) await supabase.storage.from(BUCKET).remove([file.stored_path]);
     const { error } = await req.db.from('files').delete().eq('id', file.id);
     if (error) throw error;
     res.json({ success: true });

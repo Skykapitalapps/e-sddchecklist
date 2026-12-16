@@ -123,7 +123,7 @@ INSERT INTO esg_categories (name, sort_order) VALUES
   ('Management Plan / Policy', 3),
   ('ESIA / Study / Permit', 4),
   ('Other', 9)
-ON CONFLICT (name) DO NOTHING;
+ON CONFLICT DO NOTHING;  -- no target: the unique index is per workspace since add-session-security.sql
 
 -- ---------------------------------------------------------------- check it --
 -- Should list: register_id, project_id, sub_section_id, title, assigned_to,

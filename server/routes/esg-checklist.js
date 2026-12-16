@@ -7,6 +7,21 @@
 const express = require('express');
 const supabase = require('../db');
 const { requireAuth, requireAdmin, requireModule } = require('../auth');
+const { foreignRef } = require('../workspace');
+
+// Ids a register or item stores and that GET then shows by name (through a
+// PostgREST embed that the workspace filter does not reach). Each must be the
+// caller's own, or a read would show another client's project, section or
+// ESAP name.
+const PLACE_REFS = { project_id: 'grv_projects', sub_section_id: 'grv_sub_sections' };
+const ITEM_REFS  = { register_id: 'esg_registers', ...PLACE_REFS };
+const REF_LABEL  = { project_id: 'project', sub_section_id: 'section', register_id: 'ESAP' };
+async function refuseForeign(req, res, payload, refs) {
+  const bad = await foreignRef(req, payload, refs);
+  if (!bad) return false;
+  res.status(400).json({ error: `Unknown ${REF_LABEL[bad] || bad}.` });
+  return true;
+}
 const router = express.Router();
 
 router.use(requireAuth);
@@ -132,6 +147,7 @@ router.post('/registers', requireEditor, async (req, res) => {
       created_by:     req.user.username,
       ...registerFields(req.body),
     };
+    if (await refuseForeign(req, res, payload, PLACE_REFS)) return;
     const { data, error } = await req.db.from('esg_registers').insert(payload).select().single();
     if (error) throw error;
     res.status(201).json({ ...data, owners: [], ...summarise([]) });
@@ -156,6 +172,7 @@ router.patch('/registers/:id', requireEditor, async (req, res) => {
     if (req.body.status !== undefined && ['active', 'closed'].includes(req.body.status)) {
       payload.status = req.body.status;
     }
+    if (await refuseForeign(req, res, payload, PLACE_REFS)) return;
     const { data, error } = await req.db.from('esg_registers')
       .update(payload).eq('id', req.params.id).select().single();
     if (error) throw error;
@@ -549,6 +566,7 @@ router.post('/items', requireEditor, async (req, res) => {
     const payload = itemPayload(req.body);
     if (!payload.title)      return res.status(400).json({ error: 'Item title is required.' });
     if (!payload.project_id) return res.status(400).json({ error: 'Please choose a project.' });
+    if (await refuseForeign(req, res, payload, ITEM_REFS)) return;
     payload.created_by = req.user.username;
 
     const { data, error } = await req.db.from('esg_checklist_items').insert(payload).select().single();
@@ -585,6 +603,10 @@ router.post('/registers/:id/items', requireEditor, async (req, res) => {
     }).filter(r => r.title);
 
     if (!rows.length) return res.status(400).json({ error: 'Every item needs a title.' });
+    // A pasted list may name its own sections; each must be the caller's.
+    for (const sub of new Set(rows.map(r => r.sub_section_id).filter(v => v != null))) {
+      if (await refuseForeign(req, res, { sub_section_id: sub }, PLACE_REFS)) return;
+    }
 
     const { data, error } = await req.db.from('esg_checklist_items').insert(rows).select();
     if (error) throw error;
@@ -619,6 +641,7 @@ router.patch('/items/:id', requireEditor, async (req, res) => {
       // Stamp (or clear) the completion date as the status moves in and out of complete
       payload.completed_at = req.body.status === 'complete' ? new Date().toISOString() : null;
     }
+    if (await refuseForeign(req, res, payload, ITEM_REFS)) return;
 
     const { data, error } = await req.db.from('esg_checklist_items')
       .update(payload).eq('id', req.params.id).select().single();

@@ -31,6 +31,9 @@ create table if not exists public.esg_activities (
                     'consultation', 'awareness', 'training', 'donation',
                     'disclosure', 'grievance_outreach', 'other')),
   created_by      text,
+  -- Which client the row belongs to; server/workspace.js scopes every query
+  -- on it. Without it every workspace saw every other workspace's activities.
+  workspace_id    int,
   created_at      timestamptz not null default now(),
   updated_at      timestamptz
 );

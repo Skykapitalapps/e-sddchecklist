@@ -2,6 +2,12 @@ const express = require('express');
 const supabase = require('../db');
 const { requireAuth, requireAdmin, requireModule } = require('../auth');
 const { auditorScope, applyScope } = require('../scope');
+const { foreignRef } = require('../workspace');
+
+// Project and section are shown by name when the log is read: both must be
+// the caller's own.
+const REFS = { project_id: 'grv_projects', sub_section_id: 'grv_sub_sections' };
+const refMessage = field => (field === 'project_id' ? 'Unknown project.' : 'Unknown section.');
 const router = express.Router();
 
 router.use(requireAuth);
@@ -54,6 +60,8 @@ router.post('/', requireAdmin, async (req, res) => {
     title = (title || '').trim();
     if (!activity_date || !title)
       return res.status(400).json({ error: 'Date and activity title are required.' });
+    const badRef = await foreignRef(req, req.body, REFS);
+    if (badRef) return res.status(400).json({ error: refMessage(badRef) });
 
     const payload = {
       activity_date,
@@ -81,6 +89,8 @@ router.patch('/:id', requireAdmin, async (req, res) => {
     const allowed = ['activity_date', 'project_id', 'sub_section_id', 'community_name', 'title', 'description', 'participants', 'conducted_by'];
     const payload = { updated_at: new Date().toISOString() };
     for (const k of allowed) if (req.body[k] !== undefined) payload[k] = req.body[k];
+    const badRef = await foreignRef(req, payload, REFS);
+    if (badRef) return res.status(400).json({ error: refMessage(badRef) });
     const { data, error } = await req.db
       .from('esg_activities').update(payload).eq('id', req.params.id).select().single();
     if (error) throw error;
