@@ -23,7 +23,9 @@ const allowedOrigin = process.env.FRONTEND_URL || 'https://e-sddchecklist.vercel
 // served from the user's own machine make authenticated calls against the live
 // API; VERCEL is set on every Vercel runtime, so this never applies there.
 const IS_DEPLOYED = !!process.env.VERCEL;
-const LOCAL_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
+// The trailing slash is optional because on Windows the React dev server's proxy
+// rewrites Origin to its target as "http://127.0.0.1:3001/", slash included.
+const LOCAL_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?\/?$/;
 const originAllowed = (origin) => origin === allowedOrigin
   || (!IS_DEPLOYED && LOCAL_ORIGIN.test(origin));
 
