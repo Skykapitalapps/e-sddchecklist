@@ -837,9 +837,10 @@ dash.calc('monitoring_vs_baseline', {
     const latest = d3.max(rs, (r) => r.campaign_date);
     const now = rs.filter((r) => r.campaign_date === latest);
 
-    return d3.groups(now, (r) => r.parameter).map(([parameter, g]) => {
+    return d3.groups(now, (r) => (r.domain || '') + String.fromCharCode(31) + r.parameter).map(([, g]) => {
       const mean = d3.mean(g, (r) => +r.value);
       const first = g[0];
+      const parameter = first.parameter;
       const bmin = first.baseline_min, bmax = first.baseline_max;
       const outside = (r) => (r.limit_max !== null && +r.value > +r.limit_max)
                           || (r.limit_min !== null && +r.value < +r.limit_min);
@@ -850,7 +851,7 @@ dash.calc('monitoring_vs_baseline', {
         direction = mean > bmax ? 'above' : mean < bmin ? 'below' : 'inside';
       }
       return {
-        key: parameter,
+        key: (first.domain || '') + ' / ' + parameter,
         parameter,
         unit: first.unit || null,
         domain: first.domain || null,
@@ -866,6 +867,70 @@ dash.calc('monitoring_vs_baseline', {
         baseline_trusted: first.baseline_confidence === 'No' ? 'no' : (first.baseline_confidence === 'Doubtful' ? 'doubtful' : 'yes'),
       };
     }).sort((a, b) => d3.descending(a.exceedances, b.exceedances) || d3.ascending(a.parameter, b.parameter));
+  },
+});
+
+/* ------------------------------------------------------------------ environment: the ESIA reference */
+// Les trois cartes de campagne ne s'allument qu'une fois un trimestre saisi.
+// La baseline, elle, est deja la : 950 mesures qui ne s'affichaient nulle part.
+// C'est la reference contre laquelle tout le suivi sera lu, donc elle se montre,
+// y compris la ou le fichier ESIA juge lui-meme sa propre mesure non credible.
+dash.calc('env_baseline', {
+  title: 'Environment: the ESIA baseline, parameter by parameter',
+  description: 'The state the ESIA recorded before works began: the range measured across its stations, the regulatory limit that applies, and whether the ESIA file itself judges that baseline credible. A parameter whose baseline is not credible is kept and flagged rather than dropped, because a reading compared against a wrong reference reads as a change that never happened.',
+  inputs: ['dd_env_monitoring'],
+  fn: (readings) => {
+    const rs = (readings || []).filter((r) => orgOk(r) && siteOk(r) && r.is_baseline);
+    if (!rs.length) return [];
+    const RANK = { no: 0, doubtful: 1, yes: 2 };
+    return d3.groups(rs, (r) => (r.domain || '') + String.fromCharCode(31) + r.parameter).map(([, g]) => {
+      const first = g[0];
+      const parameter = first.parameter;
+      const vals = g.map((r) => +r.value).filter((v) => Number.isFinite(v));
+      const trusted = first.baseline_confidence === 'No' ? 'no'
+        : (first.baseline_confidence === 'Doubtful' ? 'doubtful' : 'yes');
+      return {
+        key: (first.domain || '') + ' / ' + parameter,
+        parameter,
+        unit: first.unit || null,
+        domain: first.domain || null,
+        stations: g.length,
+        // Mesure si elle existe, sinon la valeur du fichier. Jamais zero par defaut.
+        range: vals.length
+          ? (Math.round(d3.min(vals) * 1000) / 1000) + ' - ' + (Math.round(d3.max(vals) * 1000) / 1000)
+          : null,
+        baseline_avg: first.baseline_avg === undefined ? null : first.baseline_avg,
+        limit: first.limit_min !== null && first.limit_min !== undefined
+          ? first.limit_min + ' - ' + first.limit_max
+          : (first.limit_max !== null && first.limit_max !== undefined ? '<= ' + first.limit_max : null),
+        trusted,
+      };
+    }).sort((a, b) => d3.ascending(RANK[a.trusted], RANK[b.trusted])
+      || d3.ascending(a.domain || '', b.domain || '')
+      || d3.ascending(a.parameter, b.parameter));
+  },
+});
+
+dash.calc('env_baseline_domains', {
+  title: 'Environment: baseline coverage by domain',
+  description: 'How much of the ESIA baseline each environmental domain carries, and how many of its parameters rest on a baseline the ESIA file marks as doubtful or not credible. The unreliable count is what decides whether this quarter can be read against the reference at all.',
+  inputs: ['dd_env_monitoring'],
+  fn: (readings) => {
+    const rs = (readings || []).filter((r) => orgOk(r) && siteOk(r) && r.is_baseline);
+    if (!rs.length) return [];
+    return d3.groups(rs, (r) => r.domain || 'unassigned').map(([domain, g]) => {
+      const params = d3.groups(g, (r) => r.parameter);
+      const conf = (name) => params.filter(([, p]) => p[0].baseline_confidence === name).length;
+      return {
+        key: domain,
+        domain,
+        parameters: params.length,
+        stations: new Set(g.map((r) => r.station).filter(Boolean)).size || null,
+        readings: g.length,
+        doubtful: conf('Doubtful'),
+        not_credible: conf('No'),
+      };
+    }).sort((a, b) => d3.descending(a.not_credible, b.not_credible) || d3.ascending(a.domain, b.domain));
   },
 });
 
