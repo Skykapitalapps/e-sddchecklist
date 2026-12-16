@@ -18,7 +18,8 @@
   },
   "scripts": {
     "start": "react-scripts start",
-    "build": "react-scripts build"
+    "build": "react-scripts build",
+    "postbuild": "node scripts/strip-public-comments.js"
   },
   "proxy": "http://localhost:3001",
   "browserslist": {
