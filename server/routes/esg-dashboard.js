@@ -20,6 +20,7 @@ const OHS = require('../config/ohsOctober2026');
 const OHS_NOV = require('../config/ohsNovember2026');
 const WG = require('../config/workerGrievances');
 const HR = require('../config/hrMonthly');
+const ROADREG = require('../config/roadRegister');
 const HSE = require('../config/hseMonthly');
 const YARD = require('../config/yardPlaces');
 
@@ -395,6 +396,10 @@ function buildFeed(grievances, projects, asOf, registers = [], items = [], check
       // Environment are judged connected by that dataset, and an HR headcount
       // says nothing about either.
       ...HR.buildHrDatasets(),
+      // Le registre nominatif des deux routes, en agregats par chantier. Il
+      // porte ce que le releve mensuel ne ventile pas : genre, nationalite,
+      // division et metier par chantier, donc par section.
+      ...ROADREG.buildRoadDatasets(),
       hr_problems: HR.checkHrMonths(),
       // The weekly HSE reports, aggregated by month. Company totals, kept out
       // of erp_site_month for the same reason as the OHS and HR figures: that
