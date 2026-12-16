@@ -2163,6 +2163,12 @@ dash.calc('hr_now', {
       site_scoped: siteScoped,
       // A string, because `pick` matches on the rendered value.
       scoped: siteScoped ? 'yes' : 'no',
+      // Le verdict que lit `scopehide`. Des qu un site ou une section est
+      // choisi, tout ce que la source ne ventile pas -- genre, nationalite,
+      // divisions, qualite du registre -- cesse de pouvoir repondre, et sa
+      // carte quitte la page au lieu d afficher le total entreprise sous le
+      // nom du chantier. L effectif, lui, se ventile et reste.
+      company_scope_ok: siteScoped ? 'no' : 'yes',
       scope_label: siteScoped ? (sc.site_name || sc.org) : null,
       active_sites: siteScoped ? (sc.site_yards || 1) : (r.active_sites == null ? null : +r.active_sites),
       company_active_sites: r.active_sites == null ? null : +r.active_sites,
