@@ -1233,7 +1233,11 @@ html.sk-printing .sk-printmap { display: block; }
    trois documents qui se ressemblent se relisent mieux qu un troisieme qui
    aurait son propre style. */
 .sk .sk-sec-hidden { display: none !important; }
-.sk .sk-sec { display: block; }
+/* Pas de "display: block" ici: .sk-printonly cache ce document a l ecran et
+   la regle @media print le revele, exactement comme le rapport SMR. Le
+   forcer visible a l ecran le sortait sans les styles d impression -- et le
+   logo, dont la taille ne vit que dans @media print, remplissait la page. */
+.sk .sk-sec .sk-cover-logo { width: 62px; height: 62px; object-fit: contain; flex: none; }
 .sk .sk-sec-cover { break-after: page; }
 .sk .sk-sec-scopeline {
   margin: 14px 0 18px; padding: 10px 12px;
@@ -1252,18 +1256,77 @@ html.sk-printing .sk-printmap { display: block; }
   margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em;
   color: var(--sk-ink, #1e1c10);
 }
-.sk .sk-sec-note { margin: 3px 0 0; font-size: 11.5px; color: var(--sk-muted, #74777c); }
+.sk .sk-sec-note { margin: 3px 0 0; font-size: 11.5px; color: var(--color-fg-muted, #74777c); }
 .sk .sk-sec-empty { margin: 6px 0 0; font-size: 12px; color: var(--sk-faint, #8c826e); }
 .sk .sk-sec-big { margin: 4px 0 10px; }
 .sk .sk-sec-bign {
   font-size: 30px; font-weight: 700; letter-spacing: -0.02em;
   color: var(--sk-navy, #152238); font-variant-numeric: tabular-nums;
 }
-.sk .sk-sec-bigt { font-size: 13px; color: var(--sk-muted, #74777c); }
+.sk .sk-sec-bigt { font-size: 13px; color: var(--color-fg-muted, #74777c); }
 .sk .sk-sec-tablewrap { margin: 0; }
 .sk .sk-sec-table { width: 100%; }
 .sk .sk-sec-table td, .sk .sk-sec-table th { font-size: 12px; }
 .sk .sk-sec-table tbody tr:last-child td { font-weight: 600; }
 @media print {
   .sk .sk-sec-block { break-inside: avoid; }
+}
+
+/* ---- la ligne de chiffres -------------------------------------------- */
+/* Cinq chiffres cote a cote entre deux filets, et non cinq cartes: ce
+   document est une colonne de texte et de tableaux, et une grille de cartes
+   y ferait un tableau de bord -- exactement ce que cette page n est pas. */
+.sk .sk-sec-facts {
+  display: flex; flex-wrap: wrap; gap: 6px 26px;
+  margin: 2px 0 12px; padding: 8px 0;
+  border-top: 1px solid var(--sk-line, #ebdcc0);
+  border-bottom: 1px solid var(--sk-line, #ebdcc0);
+}
+.sk .sk-sec-fact { display: flex; flex-direction: column; gap: 1px; min-width: 72px; }
+.sk .sk-sec-factn {
+  font-size: 16px; font-weight: 700; line-height: 1.15;
+  color: var(--sk-navy, #152238); font-variant-numeric: tabular-nums;
+}
+.sk .sk-sec-factk {
+  font-size: 10px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--color-fg-muted, #74777c);
+}
+
+/* ---- les graphiques --------------------------------------------------- */
+/* Un intertitre ne finit jamais une page: il annonce le dessin qui le suit,
+   et seul tomberait sous les yeux d un lecteur qui a deja tourne la page. */
+.sk .sk-sec-h3 {
+  margin: 14px 0 6px; font-size: 11px; font-weight: 700;
+  letter-spacing: .07em; text-transform: uppercase;
+  color: var(--color-fg-muted, #74777c);
+  break-after: avoid; page-break-after: avoid;
+}
+.sk .sk-sec-figure { margin: 8px 0 10px; break-inside: avoid; page-break-inside: avoid; }
+.sk .sk-secchart {
+  display: block;
+  /* Les aplats sont de la peinture SVG et non un fond CSS, mais un
+     navigateur en economie d encre coupe parfois les deux: on le lui
+     interdit ici, sinon une barre imprimee blanche se lit comme une barre
+     absente, et une barre absente est le seul dessin que ce document
+     reserve a une valeur que personne n a declaree. */
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+@media screen {
+  /* Le dessin est dimensionne en pixels pour la page A4. A l ecran la
+     fenetre peut etre plus etroite: le viewBox le laisse se reduire, mais la
+     hauteur est ecrite dans l attribut style du <svg> et seul un !important
+     la relache. L impression, elle, garde ses pixels exacts. */
+  .sk .sk-sec-figure .sk-secchart { max-width: 100%; height: auto !important; }
+}
+
+/* Un tableau sans ligne de total ne met pas sa derniere ligne en gras: la
+   plus petite categorie du classement n est pas une conclusion. */
+.sk .sk-sec-table.sk-sec-plain tbody tr:last-child td { font-weight: inherit; }
+
+@media print {
+  /* Un graphique coupe en deux par un saut de page ne veut plus rien dire:
+     la moitie basse d une barre se lit comme une barre entiere. */
+  .sk .sk-sec-figure { break-inside: avoid; page-break-inside: avoid; }
+  .sk .sk-sec-facts { break-inside: avoid; page-break-inside: avoid; }
+  .sk .sk-sec-h3 { break-after: avoid; page-break-after: avoid; }
 }
