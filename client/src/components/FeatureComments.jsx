@@ -7,6 +7,9 @@ function fmt(iso) {
     d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 }
 
+// Mirrors READ_ONLY in server/auth.js.
+const READ_ONLY_ROLES = new Set(['auditor', 'esg_global', 'viewer']);
+
 // Reusable comment thread for a map feature (extraction site / road).
 export default function FeatureComments({ featureId, user, compact }) {
   const [comments, setComments] = useState([]);
@@ -50,7 +53,8 @@ export default function FeatureComments({ featureId, user, compact }) {
           );
         })}
       </div>
-      <div className="flex items-end gap-2 mt-2">
+      {/* Read-only roles may read the thread but not post; the API refuses them too. */}
+      {!READ_ONLY_ROLES.has(user?.role) && <div className="flex items-end gap-2 mt-2">
         <textarea value={text} onChange={e => setText(e.target.value)} rows={1}
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
           placeholder="Add a comment…"
@@ -59,7 +63,7 @@ export default function FeatureComments({ featureId, user, compact }) {
           className="px-3 py-1.5 bg-[#152238] text-white text-xs font-bold rounded-lg hover:bg-[#1d2e49] disabled:opacity-40">
           Send
         </button>
-      </div>
+      </div>}
     </div>
   );
 }

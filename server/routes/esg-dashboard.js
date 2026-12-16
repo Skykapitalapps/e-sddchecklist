@@ -23,6 +23,7 @@ const HR = require('../config/hrMonthly');
 const HSE = require('../config/hseMonthly');
 const YARD = require('../config/yardPlaces');
 
+const { geometryProblem } = require('../geometry');
 const router = express.Router();
 
 router.use(requireAuth);
@@ -100,6 +101,25 @@ async function selectAll(db, table, cols) {
     if (error) return { data: null, error };
     out.push(...(data || []));
     if ((data || []).length < PAGE) break;
+  }
+  return { data: out, error: null };
+}
+
+// The readings of the caller's own samples only. env_values has no workspace
+// column, so reading it whole paged through every client's readings on each
+// load, and they all counted against the 200,000-row cap above. Fetched in
+// chunks of sample ids, ordered so nothing is skipped.
+async function valuesForSamples(db, sampleIds) {
+  const out = [];
+  for (let i = 0; i < sampleIds.length; i += 200) {
+    const chunk = sampleIds.slice(i, i + 200);
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await db.from('env_values').select(ENV_VALUE_COLS)
+        .in('sample_id', chunk).order('id', { ascending: true }).range(from, from + PAGE - 1);
+      if (error) return { data: null, error };
+      out.push(...(data || []));
+      if ((data || []).length < PAGE) break;
+    }
   }
   return { data: out, error: null };
 }
@@ -426,7 +446,10 @@ router.get('/places', async (req, res) => {
     ]);
     if (aRes.error) throw aRes.error;
 
-    const rows = (aRes.data || []).filter(r => !YARD.FOREIGN_IDS.has(r.id));
+    // Skip any alignment whose stored shape is not a drawable line: one bad row
+    // used to blank the whole dashboard (PlacesMap iterates every coordinate).
+    const rows = (aRes.data || []).filter(r => !YARD.FOREIGN_IDS.has(r.id)
+      && !geometryProblem('road', r.coordinates));
     const alignments = rows.map(r => {
       const meta = YARD.ALIGNMENTS.find(a => a.id === r.id);
       const c = r.coordinates;
@@ -487,7 +510,7 @@ router.get('/places', async (req, res) => {
 
 router.get('/', async (req, res) => {
   try {
-    const [gRes, pRes, rRes, iRes, epRes, esRes, evRes] = await Promise.all([
+    const [gRes, pRes, rRes, iRes, epRes, esRes] = await Promise.all([
       req.db.from('grievances').select(GRIEVANCE_COLS),
       req.db.from('grv_projects').select('id, name, grv_sub_sections(id, name)'),
       // The obligations register. It fails soft: if the check-list migration
@@ -499,8 +522,9 @@ router.get('/', async (req, res) => {
       // tables the rest of the dashboard still renders.
       selectAll(req.db, 'env_parameters', ENV_PARAM_COLS),
       selectAll(req.db, 'env_samples', ENV_SAMPLE_COLS),
-      selectAll(req.db, 'env_values', ENV_VALUE_COLS),
     ]);
+    const evRes = esRes.error ? { data: null, error: esRes.error }
+      : await valuesForSamples(req.db, (esRes.data || []).map(s => s.id));
     if (gRes.error) throw gRes.error;
     if (pRes.error) throw pRes.error;
 

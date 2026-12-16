@@ -4,6 +4,18 @@ import { kml as kmlToGeoJSON } from '@tmcw/togeojson';
 import api from '../api';
 import FeatureComments from '../components/FeatureComments';
 
+// Mirrors server/geometry.js: [lng, lat] for points, a line or a list of
+// lines for roads, a ring or a list of rings for areas.
+const isPos = p => Array.isArray(p) && p.length >= 2
+  && Number.isFinite(p[0]) && Number.isFinite(p[1]);
+const isLine = (l, min) => Array.isArray(l) && l.length >= min && l.every(isPos);
+function isDrawable(f) {
+  const c = f?.coordinates;
+  if (f?.type === 'extraction' || f?.type === 'facility') return isPos(c);
+  const min = f?.type === 'facility_area' ? 3 : 2;
+  return isLine(c, min) || (Array.isArray(c) && c.length > 0 && c.every(l => isLine(l, min)));
+}
+
 // MapLibre is loaded from CDN in public/index.html (window.maplibregl) so that
 // Create React App's minifier never mangles MapLibre's web worker — bundling it
 // breaks GeoJSON tiling, which silently stops vector layers (roads) from drawing.
@@ -204,7 +216,10 @@ export default function MapPage({ user }) {
 
     try {
       const rFeat = await api.get('/map');
-      setFeatures(rFeat.data);
+      // Draw only features whose shape the map can render. One row with
+      // malformed coordinates used to throw mid-render and blank the page for
+      // everyone; the API now refuses such rows, and this skips any old one.
+      setFeatures((rFeat.data || []).filter(isDrawable));
       // Map projects = construction projects + any project already used by map features
       const featProjects = [...new Set(rFeat.data.map(f => f.project).filter(Boolean))];
       setProjects(prev => [...new Set([...prev, ...featProjects])]);
