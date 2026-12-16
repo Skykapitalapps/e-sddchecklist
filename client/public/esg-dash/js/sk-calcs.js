@@ -56,6 +56,12 @@ const sectionCoverage = (erpAll, keys) => {
 
 let SITE_KEY_CACHE = { site: undefined, org: undefined, keys: null };
 
+// La resolution de perimetre est exposee plus bas sous window.SK_SCOPE,
+// pour que les exports n en ecrivent pas une seconde. Deux resolutions qui
+// divergent, c est un document imprime qui contredit l ecran -- et c est
+// exactement ce qui est arrive: l export Section refaisait le calcul sans
+// verifier la route, donc "Kebbi Section 2" lui renvoyait les chantiers du
+// Lagos-Calabar et le document sortait vide.
 const siteKeys = () => {
   const { org, site } = dash.params();
   if (!site) return null;
@@ -2594,4 +2600,5 @@ dash.calc('hse_now', {
       manhours_conflict: all !== null && hitech !== null && all < hitech ? 'yes' : 'no',
     }];
   },
-});
+});
+if (typeof window !== 'undefined') window.SK_SCOPE = { siteKeys };

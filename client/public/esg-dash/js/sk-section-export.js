@@ -65,30 +65,21 @@
     const dd = rowsOf('dd_sites');
     const named = dd.find((r) => r.site === picked) || erp.find((r) => r.site === picked) || null;
 
-    // A rollup reaches every yard whose section starts with the same number on
-    // the same road; a sub-section reaches the yards the place map puts on it;
-    // a yard reaches itself.
-    let yards = [];
-    let kind = 'site';
-    const roll = /^ROLLUP:([^:]+):(\d+)$/.exec(picked);
-    if (roll) {
-      kind = 'rollup';
-      yards = erp.filter((r) => r.project === roll[1]
-        && /^\s*(\d+)/.test(String(r.section || ''))
-        && /^\s*(\d+)/.exec(String(r.section))[1] === roll[2]);
-    } else if (named && named.site_type === 'Project section') {
-      kind = 'section';
-      const want = String(named.site_name || '').match(/(\d+)\s*([a-z])?/i);
-      const key = want ? (want[1] + (want[2] || '')).toLowerCase() : null;
-      yards = erp.filter((r) => {
-        if (!r.section) return false;
-        const m = String(r.section).match(/(\d+)\s*([a-z])?/i);
-        return m && key && (m[1] + (m[2] || '')).toLowerCase() === key;
-      });
-    } else {
-      yards = erp.filter((r) => r.site === picked);
-    }
+    // Le perimetre vient de la resolution du tableau de bord, jamais d une
+    // seconde ecrite ici. Elle sait des choses que celle-ci ignorait: qu une
+    // section doit d abord s accorder avec sa ROUTE, sans quoi "Kebbi
+    // Section 2" du Sokoto-Badagry ramene les chantiers de la section 2 du
+    // Lagos-Calabar -- un document plein des mauvais chantiers, ou vide.
+    const resolved = (window.SK_SCOPE && window.SK_SCOPE.siteKeys)
+      ? window.SK_SCOPE.siteKeys() : null;
+    const yards = resolved ? erp.filter((r) => resolved.has(r.site)) : [];
 
+    // Le genre de selection, pour le titre et pour savoir si les doleances
+    // peuvent repondre: elles sont enregistrees par sous-section, pas par
+    // chantier.
+    const kind = /^ROLLUP:/.test(picked) ? 'rollup'
+      : (named && named.site_type === 'Project section') ? 'section'
+      : 'site';
     return {
       kind,
       code: picked,
@@ -365,6 +356,9 @@
 
   SK.exportSection = exportSection;
   SK.sectionModel = model;
+  // Expose comme SMR expose smrPrepare : permet d inspecter le document sans
+  // ouvrir une imprimante.
+  SK.sectionPrepare = prepare;
   // Exposes pour pouvoir verifier les chiffres sans ouvrir une imprimante :
   // c est la resolution du perimetre et l agregation qui portent le risque,
   // la mise en page n en porte aucun.

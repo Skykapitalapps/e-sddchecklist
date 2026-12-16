@@ -993,7 +993,7 @@ html.sk-printing .sk-printmap { display: block; }
   #dash-root { min-height: 0 !important; }
 
   /* Controls are not part of the document. */
-  .sk-top, .sk-tabs, .sk-ctrl, .sk-reset, #sk-export, #sk-export-smr,
+  .sk-top, .sk-tabs, .sk-ctrl, .sk-reset, #sk-export, #sk-export-smr, #sk-export-section,
   .sk-views, .sk-goto,
   .sk-tip, .sk-seg, .sk-banner-btn, .sk-when { display: none !important; }
 
@@ -1183,6 +1183,22 @@ html.sk-printing .sk-printmap { display: block; }
   html:has(.sk-smr) .sk-tabs,
   html:has(.sk-smr) .sk-ctrl,
   html:has(.sk-smr) .sk-cover { display: none !important; }
+
+  /* Le rapport de section prend la page entiere, comme le SMR: ni les
+     panneaux, ni les onglets, ni la barre de filtres, ni la couverture de
+     l export complet. Sans cette regle le document sortait noye dans le
+     reste de la page -- ou vide, quand le navigateur n avait plus rien a
+     mettre sur la premiere feuille. */
+  html:has(.sk-sec) .sk-panel,
+  html:has(.sk-sec) .sk-tabs,
+  html:has(.sk-sec) .sk-ctrl,
+  html:has(.sk-sec) .sk-filters,
+  html:has(.sk-sec) .sk-cover { display: none !important; }
+
+  /* Portrait: ce document est une colonne de tableaux et de graphiques,
+     pas une grille de cartes. */
+  @page sec { size: A4 portrait; margin: 12mm 10mm; }
+  .sk-sec { page: sec; display: block; }
 
   .sk-smr-head { margin-bottom: 11px; }
   /* The cover title is sized for a page of its own; here it sits above the
