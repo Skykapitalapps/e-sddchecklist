@@ -495,16 +495,16 @@ export default function GlobalDashboard({ user }) {
 
   return (
     <div className="min-h-screen" style={{ background: C.page }}>
-      <div className={`${GUTTER} pt-5 pb-3 flex flex-wrap items-center justify-between gap-3`}>
+      <div className={`${GUTTER} pt-6 pb-4 flex flex-wrap items-center justify-between gap-4`}>
         <div className="flex items-center gap-3 min-w-0">
           {/* Whose figures these are. The app is Skykapital's; the company
               being reported on is Hitech. */}
           <img src="/hitech-logo.png" alt="Hitech" width="42" height="42"
             className="flex-shrink-0 rounded-lg object-contain"
-            style={{ border: `1px solid ${C.line}`, background: '#fff' }} />
+            style={{ border: `1px solid ${C.line}`, background: C.white }} />
           <div className="min-w-0">
-            <h1 className="font-bold text-[22px] leading-tight" style={{ color: C.navy }}>Hitech Global ESG Dashboard</h1>
-            <p className="text-[12px] font-medium mt-0.5" style={{ color: C.muted }}>
+            <h1 className="font-semibold text-[22px] leading-tight tracking-[-0.02em]" style={{ color: C.ink }}>Hitech Global ESG Dashboard</h1>
+            <p className="text-[13px] mt-1" style={{ color: C.muted }}>
               Company-wide operational ESG — safety, health, environment, workforce and grievances
             </p>
           </div>
@@ -513,23 +513,21 @@ export default function GlobalDashboard({ user }) {
           {/* Which figures are real, said in one line beside the title rather
               than in a banner across the page. */}
           {live && (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold"
+            <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium ring-1 ring-inset bg-[#ecfdf5] text-[#10b981] ring-[#a7f3d0]"
               title={`${count} grievances from this tracker, as at ${feed.as_of}. `
                 + `Sites: all ${feed.erp_sites?.length} Hitech sites`
                 + (feed.sites_complete === false
                   ? ` (about ${Math.max(0, (feed.sites_estimated_total || 0) - (feed.erp_sites?.length || 0))} more were cut off the recording)`
                   : '')
                 + '. Health and Workforce are typed in monthly from the ERP\'s own reports. '
-                + 'Safety and Environment stay empty until the ERP itself is connected.'}
-              style={{ background: '#ecfdf5', color: '#10b981', border: '1px solid #a7f3d0' }}>
-              <span className="w-1.5 h-1.5 rounded-full" style={{ background: '#10b981' }} />
+                + 'Safety and Environment stay empty until the ERP itself is connected.'}>
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#10b981]" />
               Grievances live · Health &amp; Workforce monthly · ERP not connected
             </span>
           )}
           {feedState === 'sample' && (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold"
-              style={{ background: '#fee2e2', color: '#dc2626', border: '1px solid #fecaca' }}>
-              <span className="w-1.5 h-1.5 rounded-full" style={{ background: '#ef4444' }} />
+            <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium ring-1 ring-inset bg-[#fee2e2] text-[#dc2626] ring-[#fecaca]">
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#ef4444]" />
               Sample data — the register could not be read
             </span>
           )}
@@ -554,8 +552,8 @@ export default function GlobalDashboard({ user }) {
           scrolls. The controls stay in the frame: two sets of dropdowns over one
           piece of state is one more place for them to disagree. */}
       <div className="sticky z-30 border-b" style={{ top: navH, background: C.white, borderColor: C.line }}>
-        <div className={`${GUTTER} py-2 flex flex-wrap items-center gap-x-3 gap-y-2`}>
-          <span className="text-[11px] font-bold uppercase tracking-wider flex-shrink-0" style={{ color: C.faint }}>
+        <div className={`${GUTTER} py-2.5 flex flex-wrap items-center gap-x-3 gap-y-2`}>
+          <span className="text-[11px] font-medium uppercase tracking-[0.08em] flex-shrink-0" style={{ color: C.faint }}>
             Showing
           </span>
           {scope.org || scope.site ? (
@@ -564,9 +562,9 @@ export default function GlobalDashboard({ user }) {
               {scope.site && <Pill tone="blue">{scope.site}</Pill>}
             </span>
           ) : (
-            <span className="text-[12.5px]" style={{ color: C.muted }}>every organisation, every site</span>
+            <span className="text-[13px]" style={{ color: C.muted }}>every organisation, every site</span>
           )}
-          <Pill tone="navy">
+          <Pill tone="navy" className="tabular-nums">
             {(scope.periodName || PERIOD_LABEL[scope.period] || scope.period || 'YTD')
               + (scope.window && scope.window !== scope.periodName ? ' \u00b7 ' + scope.window : '')}
           </Pill>
@@ -590,10 +588,10 @@ export default function GlobalDashboard({ user }) {
       {tab === OVERVIEW && (() => {
         const f = frameFilter ? JSON.parse(frameFilter) : { org: '', site: '' };
         return (
-          <div className={`${GUTTER} pt-1 pb-5`}>
-            <div className="mb-3">
-              <h2 className="text-[15px] font-bold" style={{ color: C.navy }}>Where the work is</h2>
-              <p className="text-[12px] mt-0.5" style={{ color: C.muted }}>
+          <div className={`${GUTTER} pt-1 pb-6`}>
+            <div className="mb-4">
+              <h2 className="text-[19px] font-semibold tracking-[-0.01em]" style={{ color: C.ink }}>Where the work is</h2>
+              <p className="text-[13px] mt-1" style={{ color: C.muted }}>
                 The two alignments as surveyed, and the yards that report against them. Click a yard or a
                 road to filter every figure below.
               </p>

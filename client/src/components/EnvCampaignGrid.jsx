@@ -39,12 +39,17 @@ function status(p, raw) {
   return 'ok';
 }
 
+/* Une cellule doit se lire sans la legende : vide est neutre, une valeur dans
+   la limite est noire et appuyee, au-dessus de la limite se remplit en rouge,
+   en dessous d'un minimum en ambre, et un texte libre reste gris. Pas de vert
+   sur 'ok' : status() renvoie aussi 'ok' quand le parametre n'a aucune limite,
+   et un chiffre que rien ne juge ne doit pas se lire comme un chiffre valide. */
 const CELL = {
-  empty: 'bg-white border-gray-200',
-  ok:    'bg-white border-gray-200',
-  over:  'bg-red-50 border-red-300 text-red-700 font-semibold',
-  under: 'bg-amber-50 border-amber-300 text-amber-700 font-semibold',
-  text:  'bg-gray-50 border-gray-200 text-gray-600',
+  empty: 'border-[#ebdcc0] bg-white text-[#1E1C10]',
+  ok:    'border-[#d9ccb2] bg-white text-[#1E1C10] font-semibold',
+  over:  'border-[#fecaca] bg-[#fee2e2] text-[#dc2626] font-semibold',
+  under: 'border-[#fde68a] bg-[#fffbeb] text-[#d97706] font-semibold',
+  text:  'border-[#ebdcc0] bg-[#faf3e0] text-[#74777C]',
 };
 
 export default function EnvCampaignGrid({ domain, projects }) {
@@ -130,60 +135,67 @@ export default function EnvCampaignGrid({ domain, projects }) {
     }
   }
 
-  const sel = 'border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white';
+  // Le libelle est en petites capitales ; le controle qu'il entoure remet la
+  // casse et l'interlettrage a zero, sinon il herite des capitales du libelle.
+  const sel = 'rounded-lg border border-[#d9ccb2] bg-white px-3 py-2 text-[13px] font-medium normal-case tracking-normal text-[#1E1C10] shadow-sm focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10';
+  const lab = 'text-[11px] font-medium uppercase tracking-[0.08em] text-[#8c826e]';
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-end gap-3 bg-white border border-gray-200 rounded-xl p-4">
-        <label className="text-xs text-gray-500">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-end gap-4 rounded-xl border border-[#ebdcc0] bg-white p-6 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_1px_3px_rgba(16,24,40,0.06)]">
+        <label className={lab}>
           Trimestre
-          <select className={`${sel} block mt-1`} value={period} onChange={e => setPeriod(e.target.value)}>
+          <select className={`${sel} block mt-1.5`} value={period} onChange={e => setPeriod(e.target.value)}>
             <option value="">—</option>
             {quarterOptions().map(q => <option key={q} value={q}>{q}</option>)}
           </select>
         </label>
-        <label className="text-xs text-gray-500">
+        <label className={lab}>
           Projet
-          <select className={`${sel} block mt-1`} value={projectId}
+          <select className={`${sel} block mt-1.5`} value={projectId}
             onChange={e => { setProjectId(e.target.value); setSubId(''); }}>
             <option value="">—</option>
             {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </label>
-        <label className="text-xs text-gray-500">
+        <label className={lab}>
           Section
-          <select className={`${sel} block mt-1`} value={subId} onChange={e => setSubId(e.target.value)}>
+          <select className={`${sel} block mt-1.5`} value={subId} onChange={e => setSubId(e.target.value)}>
             <option value="">—</option>
             {subSections.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
         </label>
 
-        <div className="ml-auto flex items-center gap-3 text-xs text-gray-500">
-          <span>{filled} valeur(s)</span>
-          {breaches > 0 && <span className="text-red-600 font-semibold">{breaches} hors limite</span>}
+        <div className="ml-auto flex items-center gap-2.5">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#faf3e0] px-2.5 py-1 text-[11.5px] font-medium text-[#1E1C10] ring-1 ring-inset ring-[#ebdcc0] tabular-nums">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#8c826e]" />
+            {filled} valeur(s)</span>
+          {breaches > 0 && <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fee2e2] px-2.5 py-1 text-[11.5px] font-semibold text-[#dc2626] ring-1 ring-inset ring-[#fecaca] tabular-nums">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#ef4444]" />
+            {breaches} hors limite</span>}
           <button type="button" onClick={save} disabled={saving || !period || !subId}
-            className="bg-[#152238] text-white rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-40">
+            className="rounded-lg bg-[#152238] px-3.5 py-2 text-[13px] font-semibold text-white shadow-sm transition hover:bg-[#1d2e49] disabled:opacity-40">
             {saving ? 'Enregistrement…' : 'Enregistrer'}
           </button>
         </div>
       </div>
 
-      {msg && <p className="text-sm px-1 text-gray-700">{msg}</p>}
+      {msg && <p className="rounded-xl border border-[#ebdcc0] bg-[#efe8d5] px-4 py-3.5 text-[13px] font-medium text-[#1E1C10]">{msg}</p>}
 
-      {!subId && <p className="text-sm text-gray-500 px-1">Choisir un trimestre et une section.</p>}
+      {!subId && <p className="rounded-xl border border-[#ebdcc0] bg-white px-6 py-12 text-center text-[13px] text-[#74777C] shadow-[0_1px_2px_rgba(16,24,40,0.04),0_1px_3px_rgba(16,24,40,0.06)]">Choisir un trimestre et une section.</p>}
 
       {subId && !loading && rows.length === 0 && (
-        <p className="text-sm text-gray-500 px-1">
+        <p className="rounded-xl border border-[#ebdcc0] bg-white px-6 py-12 text-center text-[13px] text-[#74777C] shadow-[0_1px_2px_rgba(16,24,40,0.04),0_1px_3px_rgba(16,24,40,0.06)]">
           Aucun point de mesure pour cette section. Les points viennent de la baseline ESIA.
         </p>
       )}
 
       {rows.length > 0 && (
-        <div className="overflow-auto border border-gray-200 rounded-xl bg-white">
+        <div className="overflow-auto max-h-[70vh] rounded-xl border border-[#ebdcc0] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04),0_1px_3px_rgba(16,24,40,0.06)]">
           <table className="text-xs border-collapse">
             <thead>
-              <tr className="bg-gray-50">
-                <th className="sticky left-0 bg-gray-50 text-left px-3 py-2 border-b border-gray-200 min-w-[180px]">
+              <tr className="bg-[#faf3e0]">
+                <th className="sticky left-0 top-0 z-30 bg-[#faf3e0] text-left px-4 py-2.5 border-b border-r border-[#ebdcc0] shadow-[inset_0_-1px_0_#ebdcc0,inset_-1px_0_0_#ebdcc0] min-w-[180px] text-[11px] font-semibold uppercase tracking-[0.06em] text-[#74777C] align-bottom">
                   Point de mesure
                 </th>
                 {parameters.map(p => {
@@ -192,18 +204,26 @@ export default function EnvCampaignGrid({ domain, projects }) {
                   const base = p.baseline_min != null && p.baseline_max != null
                     ? `${p.baseline_min}–${p.baseline_max}` : '—';
                   return (
-                    <th key={p.id} className="px-2 py-2 border-b border-l border-gray-200 font-semibold text-center min-w-[92px] align-bottom">
-                      <div className="text-[#152238]">{p.name}</div>
-                      {p.unit && <div className="font-normal text-gray-400">{p.unit}</div>}
-                      <div className="font-normal text-gray-500 mt-1">{lim}</div>
-                      <div className="font-normal text-gray-400">
+                    <th key={p.id} className="sticky top-0 z-20 bg-[#faf3e0] px-2 py-2.5 border-b border-l border-[#ebdcc0] shadow-[inset_0_-1px_0_#ebdcc0] font-semibold text-center min-w-[92px] align-bottom">
+                      <div className="text-[11.5px] font-semibold text-[#1E1C10]">{p.name}</div>
+                      {p.unit && <div className="text-[10.5px] font-normal text-[#8c826e]">{p.unit}</div>}
+                      <div className="mt-1.5 text-[10.5px] font-medium text-[#74777C] tabular-nums">{lim}</div>
+                      {/* Une baseline douteuse ou non credible ne doit jamais
+                          se lire comme une mesure ordinaire : elle passe en
+                          ambre, et barree en rouge quand le fichier la rejette. */}
+                      <div className={`mt-1 text-[10.5px] tabular-nums ${
+                        p.baseline_confidence === 'No'
+                          ? 'inline-block rounded px-1.5 py-0.5 font-semibold text-[#dc2626] bg-[#fee2e2] ring-1 ring-inset ring-[#fecaca] line-through decoration-[#ef4444]'
+                          : p.baseline_confidence === 'Doubtful'
+                            ? 'inline-block rounded px-1.5 py-0.5 font-semibold text-[#d97706] bg-[#fffbeb] ring-1 ring-inset ring-[#fde68a]'
+                            : 'font-normal text-[#8c826e]'}`}>
                         ESIA {base}
                         {/* Huit paramètres portent une baseline que le fichier
                             juge non crédible. Comparer à celle-ci induirait en
                             erreur, donc on le dit en toutes lettres. */}
                         {p.baseline_confidence === 'No' && (
                           <span title="Baseline jugée non crédible dans le fichier ESIA"
-                            className="ml-1 text-amber-600 font-semibold">!</span>
+                            className="ml-1 inline-block h-3.5 w-3.5 rounded-full bg-[#ef4444] text-[9px] font-bold leading-[14px] text-white no-underline align-middle">!</span>
                         )}
                       </div>
                     </th>
@@ -213,18 +233,18 @@ export default function EnvCampaignGrid({ domain, projects }) {
             </thead>
             <tbody>
               {rows.map(st => (
-                <tr key={st}>
-                  <td className="sticky left-0 bg-white px-3 py-1.5 border-b border-gray-100 font-medium text-[#152238] whitespace-nowrap">
+                <tr key={st} className="bg-white transition-colors hover:bg-[#efe8d5]">
+                  <td className="sticky left-0 z-10 bg-inherit px-4 py-1.5 border-b border-r border-[#e5dcbf] shadow-[inset_-1px_0_0_#e5dcbf] text-[12px] font-medium text-[#1E1C10] whitespace-nowrap">
                     {st}
                   </td>
                   {parameters.map(p => {
                     const v = cells[st]?.[p.id] ?? '';
                     return (
-                      <td key={p.id} className="border-b border-l border-gray-100 p-0">
+                      <td key={p.id} className="border-b border-l border-[#e5dcbf] p-1">
                         <input
                           value={v}
                           onChange={e => set(st, p.id, e.target.value)}
-                          className={`w-full px-2 py-1.5 text-center outline-none border ${CELL[status(p, v)]}`}
+                          className={`w-full rounded-md border px-2 py-1.5 text-right text-[12px] tabular-nums shadow-sm outline-none transition focus:border-[#152238] focus:ring-2 focus:ring-[#152238]/10 ${CELL[status(p, v)]}`}
                         />
                       </td>
                     );
@@ -239,7 +259,7 @@ export default function EnvCampaignGrid({ domain, projects }) {
       {rows.length > 0 && (
         <button type="button"
           onClick={() => { const n = window.prompt('Nom du nouveau point de mesure'); if (n) setExtra(x => [...x, n.trim()]); }}
-          className="text-xs text-gray-500 underline px-1">
+          className="rounded-lg border border-[#d9ccb2] bg-white px-3.5 py-2 text-[13px] font-semibold text-[#1E1C10] shadow-sm transition hover:bg-[#faf3e0]">
           Ajouter un point de mesure
         </button>
       )}

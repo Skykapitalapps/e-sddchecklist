@@ -1,30 +1,30 @@
 /* Skykapital global ESG dashboard, styled after the E&S DD Tracker. Every rule is scoped to .sk. */
 #dash-root { --dash-gutter: 0; }
 .sk {
-  /* The DD Tracker palette, sampled from its screen. The page keeps this light look in every viewer theme. */
+  /* White page, cool greys, brand navy. The page keeps this light look in every viewer theme. */
   color-scheme: light;
-  --color-fg: #1a2236; --color-fg-muted: #6b7180; --color-bg: #ffffff; --color-panel: #ffffff; --color-border-line: #e7dcc3;
-  --color-ok: #3f9e6e; --color-warn: #c67c2e; --color-bad: #c33d31;
-  --cds-text-secondary: #6b7180; --cds-chart-grid: #f0e9d9; --cds-chart-axis: #d9ccb0; --cds-chart-reference: #8a8f9c;
-  --cds-chart-muted: #ddd5c3; --cds-chart-status-critical: #d5544b;
-  --cds-surface-popover: #ffffff; --cds-border: #e7dcc3; --cds-shadow-popover: 0 8px 24px rgba(26, 34, 54, .14);
-  --sk-navy: #1a2236;
-  --sk-ink: #1a2236;
-  --sk-red: #d5544b; --sk-green: #60b586; --sk-blue: #3a54d0; --sk-amber: #e3a13c; --sk-orange: #c67c2e;
-  --sk-purple: #7656d6; --sk-teal: #2e9a92; --sk-pink: #d14d8a; --sk-brown: #8b4a1c; --sk-slate: #6b7180; --sk-ochre: #c98a2b;
-  --sk-red-num: #c33d31; --sk-amber-num: #c67c2e; --sk-green-num: #4fa877;
-  --sk-muted: #ddd5c3;
-  --sk-reference: #8a8f9c;
-  --sk-canvas: #fdf9ed;
+  --color-fg: #1E1C10; --color-fg-muted: #74777C; --color-bg: #ffffff; --color-panel: #ffffff; --color-border-line: #ebdcc0;
+  --color-ok: #10b981; --color-warn: #d97706; --color-bad: #dc2626;
+  --cds-text-secondary: #74777C; --cds-chart-grid: #e5dcbf; --cds-chart-axis: #ebdcc0; --cds-chart-reference: #8c826e;
+  --cds-chart-muted: #ebdcc0; --cds-chart-status-critical: #ef4444;
+  --cds-surface-popover: #ffffff; --cds-border: #ebdcc0; --cds-shadow-popover: 0 12px 24px -6px rgba(16, 24, 40, .12), 0 4px 8px -4px rgba(16, 24, 40, .06);
+  --sk-navy: #152238;
+  --sk-ink: #152238;
+  --sk-red: #ef4444; --sk-green: #10b981; --sk-blue: #2563eb; --sk-amber: #f59e0b; --sk-orange: #ef6820;
+  --sk-purple: #7a5af8; --sk-teal: #15b79e; --sk-pink: #ee46bc; --sk-brown: #d97706; --sk-slate: #74777C; --sk-ochre: #dc6803;
+  --sk-red-num: #dc2626; --sk-amber-num: #d97706; --sk-green-num: #10b981;
+  --sk-muted: #ebdcc0;
+  --sk-reference: #8c826e;
+  --sk-canvas: #faf3e0;
   --sk-card: #ffffff;
-  --sk-line: #e7dcc3;
-  --sk-thead: #f8f3e2;
-  --sk-shadow: 0 1px 2px rgba(26, 34, 54, .05);
+  --sk-line: #ebdcc0;
+  --sk-thead: #faf3e0;
+  --sk-shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 1px 3px rgba(16, 24, 40, .06);
   --sk-radius: 10px;
   font-family: var(--font-anthropic-sans); color: var(--color-fg); font-size: 14px; line-height: 1.45;
   background: var(--sk-canvas); min-height: 100%; padding-bottom: 32px;
 }
-.sk .dash-select { background-color: #ffffff; color: #1a2236; border-color: #e7dcc3; }
+.sk .dash-select { background-color: #ffffff; color: #1E1C10; border-color: #d9ccb2; }
 .sk *, .sk *::before, .sk *::after { box-sizing: border-box; }
 .sk [hidden] { display: none !important; }
 .sk-ic { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; display: block; }
@@ -41,11 +41,11 @@
 .sk-top-right { display: flex; gap: 8px; flex-wrap: wrap; }
 .sk-top-pill { display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; border-radius: 999px; font-size: 12px; font-weight: 600; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .18); color: #fff; }
 .sk-top-pill .sk-ic { width: 15px; height: 15px; }
-.sk-top-sample { background: rgba(232, 137, 12, .18); border-color: rgba(232, 137, 12, .55); color: #ffd8a8; }
+.sk-top-sample { background: rgba(247, 144, 9, .18); border-color: rgba(247, 144, 9, .55); color: #fde68a; }
 
 /* Alert banner */
 .sk-banner { --acc: var(--sk-amber); margin-top: 18px; display: flex; align-items: center; gap: 12px; padding: 11px 14px; border-radius: var(--sk-radius); border: 1px solid color-mix(in srgb, var(--acc) 40%, transparent); background: color-mix(in srgb, var(--acc) 9%, var(--sk-card)); }
-.sk-banner.sk-t-bad { --acc: var(--sk-red); background: #fbf2f2; border-color: #f1cfcb; }
+.sk-banner.sk-t-bad { --acc: var(--sk-red); background: var(--sk-red-bg); border-color: var(--sk-red-ring); }
 .sk-banner.sk-t-ok { --acc: var(--sk-green); }
 .sk-banner-ic { color: var(--acc); }
 .sk-banner-text { margin: 0; flex: 1; font-size: 13.5px; }
@@ -79,10 +79,10 @@
 .sk-tab:hover { color: var(--color-fg); background: color-mix(in srgb, var(--color-fg) 5%, transparent); }
 .sk-tab[aria-selected="true"] { background: var(--sk-navy); color: #fff; }
 .sk-tab:focus-visible, .sk-seg-btn:focus-visible, .sk-reset:focus-visible, .sk-banner-btn:focus-visible, .sk-goto:focus-visible { outline: 2px solid var(--sk-blue); outline-offset: 2px; }
-.sk-badge { display: inline-grid; place-items: center; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px; font-size: 11px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--sk-amber); background: color-mix(in srgb, var(--sk-amber) 16%, transparent); }
-.sk-badge.sk-t-bad { color: #fff; background: var(--sk-red); }
+.sk-badge { display: inline-grid; place-items: center; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px; font-size: 11px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--sk-amber-num); background: var(--sk-amber-bg); box-shadow: inset 0 0 0 1px var(--sk-amber-ring); }
+.sk-badge.sk-t-bad { color: #fff; background: var(--sk-red-num); box-shadow: none; }
 .sk-badge.sk-t-none { display: none; }
-.sk-tab[aria-selected="true"] .sk-badge:not(.sk-t-bad) { color: #fff; background: rgba(255, 255, 255, .2); }
+.sk-tab[aria-selected="true"] .sk-badge:not(.sk-t-bad) { color: #fff; background: rgba(255, 255, 255, .2); box-shadow: none; }
 
 /* Sections */
 .sk-panel { padding-top: 6px; }
@@ -116,12 +116,12 @@
 .sk-kpi-sub b { color: var(--color-fg); font-weight: 700; font-variant-numeric: tabular-nums; }
 .sk-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--acc); transform: translateY(-1px); }
 .sk-move { font-weight: 700; font-variant-numeric: tabular-nums; }
-.sk-good, .sk-good b { color: var(--sk-green) !important; }
-.sk-bad, .sk-bad b { color: var(--sk-red) !important; }
-.sk-chip { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; line-height: 1.6; white-space: nowrap; }
-.sk-chip-ok { color: var(--sk-green); background: color-mix(in srgb, var(--sk-green) 13%, transparent); }
-.sk-chip-watch { color: var(--sk-amber); background: color-mix(in srgb, var(--sk-amber) 15%, transparent); }
-.sk-chip-bad { color: var(--sk-red); background: color-mix(in srgb, var(--sk-red) 13%, transparent); }
+.sk-good, .sk-good b { color: var(--sk-green-num) !important; }
+.sk-bad, .sk-bad b { color: var(--sk-red-num) !important; }
+.sk-chip { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600; line-height: 1.6; white-space: nowrap; box-shadow: inset 0 0 0 1px var(--sk-line); }
+.sk-chip-ok { color: var(--sk-green-num); background: var(--sk-green-bg); box-shadow: inset 0 0 0 1px var(--sk-green-ring); }
+.sk-chip-watch { color: var(--sk-amber-num); background: var(--sk-amber-bg); box-shadow: inset 0 0 0 1px var(--sk-amber-ring); }
+.sk-chip-bad { color: var(--sk-red-num); background: var(--sk-red-bg); box-shadow: inset 0 0 0 1px var(--sk-red-ring); }
 
 /* Cards, charts */
 .sk-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 14px; margin-top: 14px; }
@@ -132,8 +132,8 @@
 .sk-card-ic .sk-ic { width: 16px; height: 16px; }
 .sk-h3 { margin: 0; font-size: 15px; font-weight: 750; line-height: 1.3; }
 .sk-card-head .sk-note { margin-top: 2px; }
-.sk-count-badge { display: inline-flex; align-items: center; margin-left: 8px; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 800; color: #fff; background: var(--sk-red); vertical-align: 2px; white-space: nowrap; }
-.sk-count-badge.sk-amber { background: var(--sk-amber); }
+.sk-count-badge { display: inline-flex; align-items: center; margin-left: 8px; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 800; color: #fff; background: var(--sk-red-num); vertical-align: 2px; white-space: nowrap; }
+.sk-count-badge.sk-amber { background: var(--sk-amber-num); }
 .sk-count-badge.sk-muted { background: var(--color-fg-muted); }
 .sk-plot { position: relative; min-height: 220px; margin-top: 12px; touch-action: pan-y; }
 .sk-plot.sk-plot-auto { min-height: 140px; }
@@ -157,19 +157,19 @@
 .sk-tip-row span { flex: 1; color: var(--cds-text-secondary); }
 .sk-tip-row b { font-weight: 700; font-variant-numeric: tabular-nums; }
 .sk-empty, .sk-failed { margin: 10px 0 0; font-size: 12.5px; color: var(--color-fg-muted); }
-.sk-failed { color: var(--sk-red); }
+.sk-failed { color: var(--sk-red-num); }
 
 /* Needs attention */
 .sk-alerts { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .sk-alert { --acc: var(--sk-slate); display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--sk-line); border-left: 3px solid var(--acc); border-radius: 10px; background: var(--sk-card); }
-.sk-alert.sk-sev-critical { --acc: var(--sk-red); } .sk-alert.sk-sev-high { --acc: var(--sk-orange); }
-.sk-alert.sk-sev-medium { --acc: var(--sk-amber); } .sk-alert.sk-sev-low { --acc: var(--sk-slate); }
+.sk-alert.sk-sev-critical { --acc: var(--sk-red); --acc-num: var(--sk-red-num); } .sk-alert.sk-sev-high { --acc: var(--sk-orange); --acc-num: #b93815; }
+.sk-alert.sk-sev-medium { --acc: var(--sk-amber); --acc-num: var(--sk-amber-num); } .sk-alert.sk-sev-low { --acc: var(--sk-slate); --acc-num: var(--sk-text); }
 .sk-alert-ic { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; color: var(--acc); background: color-mix(in srgb, var(--acc) 11%, transparent); }
 .sk-alert-ic .sk-ic { width: 17px; height: 17px; }
 .sk-alert-body { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .sk-alert-text { font-size: 13px; font-weight: 600; line-height: 1.35; }
-.sk-sevpill { align-self: flex-start; font-size: 10px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: var(--acc); }
-.sk-alert-n { font-size: 22px; font-weight: 800; color: var(--acc); font-variant-numeric: tabular-nums; }
+.sk-sevpill { align-self: flex-start; font-size: 10px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: var(--acc-num, var(--acc)); }
+.sk-alert-n { font-size: 22px; font-weight: 800; color: var(--acc-num, var(--acc)); font-variant-numeric: tabular-nums; }
 .sk-goto { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; color: var(--color-fg-muted); border: 1px solid var(--sk-line); text-decoration: none; }
 .sk-goto:hover { color: var(--color-fg); border-color: var(--color-fg-muted); }
 .sk-goto .sk-ic { width: 15px; height: 15px; }
@@ -208,21 +208,21 @@
 .sk-cell-ic .sk-ic { width: 15px; height: 15px; }
 .sk-cell-main { font-weight: 650; line-height: 1.3; }
 .sk-cell-sub { font-size: 11.5px; color: var(--color-fg-muted); line-height: 1.35; margin-top: 1px; }
-.sk-pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; white-space: nowrap; color: var(--sk-slate); background: color-mix(in srgb, var(--sk-slate) 12%, transparent); }
-.sk-pill-red { color: var(--sk-red); background: color-mix(in srgb, var(--sk-red) 12%, transparent); }
-.sk-pill-amber { color: var(--sk-amber); background: color-mix(in srgb, var(--sk-amber) 15%, transparent); }
-.sk-pill-green { color: var(--sk-green); background: color-mix(in srgb, var(--sk-green) 13%, transparent); }
-.sk-pill-blue { color: var(--sk-blue); background: color-mix(in srgb, var(--sk-blue) 10%, transparent); border: 1px solid color-mix(in srgb, var(--sk-blue) 35%, transparent); }
-.sk-pill-purple { color: var(--sk-purple); background: color-mix(in srgb, var(--sk-purple) 10%, transparent); border: 1px solid color-mix(in srgb, var(--sk-purple) 35%, transparent); }
-.sk-pill-outline { background: none; border: 1px solid var(--sk-line); }
-.sk-overdue { color: var(--sk-red); font-weight: 650; white-space: nowrap; }
+.sk-pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; color: var(--sk-text); background: var(--sk-sand); box-shadow: inset 0 0 0 1px var(--sk-line); }
+.sk-pill-red { color: var(--sk-red-num); background: var(--sk-red-bg); box-shadow: inset 0 0 0 1px var(--sk-red-ring); }
+.sk-pill-amber { color: var(--sk-amber-num); background: var(--sk-amber-bg); box-shadow: inset 0 0 0 1px var(--sk-amber-ring); }
+.sk-pill-green { color: var(--sk-green-num); background: var(--sk-green-bg); box-shadow: inset 0 0 0 1px var(--sk-green-ring); }
+.sk-pill-blue { color: var(--sk-blue-num); background: var(--sk-blue-bg); box-shadow: inset 0 0 0 1px var(--sk-blue-ring); }
+.sk-pill-purple { color: #5925dc; background: #f4f3ff; box-shadow: inset 0 0 0 1px #d9d6fe; }
+.sk-pill-outline { color: var(--color-fg-muted); background: none; box-shadow: inset 0 0 0 1px var(--sk-line); }
+.sk-overdue { color: var(--sk-red-num); font-weight: 650; white-space: nowrap; }
 .sk-cellbar { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
-.sk-minibar { width: 64px; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--color-fg) 9%, transparent); overflow: hidden; flex: none; }
+.sk-minibar { width: 64px; height: 6px; border-radius: 3px; background: var(--sk-sand-2); overflow: hidden; flex: none; }
 .sk-minibar i { display: block; height: 100%; border-radius: 3px; background: var(--sk-blue); }
 .sk-muted0 { color: var(--color-fg-muted); }
-.sk-cell-bad { color: var(--sk-red); font-weight: 700; }
-.sk-cell-warn { color: var(--sk-amber); font-weight: 700; }
-.sk-cell-good { color: var(--sk-green); }
+.sk-cell-bad { color: var(--sk-red-num); font-weight: 700; }
+.sk-cell-warn { color: var(--sk-amber-num); font-weight: 700; }
+.sk-cell-good { color: var(--sk-green-num); }
 
 /* Footer */
 .sk-foot { margin-top: 30px; display: flex; flex-direction: column; gap: 8px; }
@@ -256,7 +256,7 @@
 .sk-legend { gap: 6px 16px; }
 .sk-legend .sk-sw { width: 18px; height: 18px; border-radius: 5px; display: inline-grid; place-items: center; color: #ffffff; }
 .sk-legend .sk-sw .sk-ic { width: 12px; height: 12px; stroke-width: 2.2; }
-.sk-legend li[data-color="muted"] .sk-sw { color: #6b7180; }
+.sk-legend li[data-color="muted"] .sk-sw { color: #74777C; }
 .sk-tsw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; flex: none; }
 .sk-th { display: inline-flex; align-items: center; gap: 5px; }
 .sk-th .sk-ic { width: 13px; height: 13px; stroke-width: 2; opacity: .8; }
@@ -264,8 +264,9 @@
 .sk-date { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; color: var(--color-fg); }
 .sk-date .sk-ic-xs { color: var(--color-fg-muted); }
 .sk-date.sk-overdue, .sk-date.sk-overdue .sk-ic-xs { color: var(--sk-red-num); }
+.sk-date { color: var(--sk-text); }
 .sk-keypill { display: inline-flex; align-items: center; gap: 5px; margin-right: 6px; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 800;
-  letter-spacing: .05em; text-transform: uppercase; color: var(--sk-blue); background: color-mix(in srgb, var(--sk-blue) 10%, #ffffff); vertical-align: 1px; }
+  letter-spacing: .05em; text-transform: uppercase; color: var(--sk-blue-num, var(--sk-blue)); background: var(--sk-blue-bg, #eff6ff); box-shadow: inset 0 0 0 1px var(--sk-blue-ring, #bfdbfe); vertical-align: 1px; }
 .sk-keypill .sk-ic { width: 13px; height: 13px; }
 .sk-note-ic { display: flex; align-items: flex-start; gap: 7px; }
 .sk-note-ic .sk-ic { width: 15px; height: 15px; margin-top: 1px; color: var(--sk-blue); }
@@ -282,14 +283,14 @@
 .sk-ctrl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .sk-fld { display: flex; align-items: center; gap: 6px; padding-left: 9px; border-radius: 8px; background: #fff; color: var(--color-fg-muted); }
 .sk-fld .sk-ic { width: 15px; height: 15px; }
-.sk-fld .dash-select { min-width: 150px; max-width: 230px; border: 0; background-color: #fff; color: #1a2236; }
+.sk-fld .dash-select { min-width: 150px; max-width: 230px; border: 0; background-color: #fff; color: #1E1C10; }
 /* The period picker carries what each period holds after the name, so it gets
    a little more room -- the name stays readable even when the hint clips. */
 #sk-f-when .dash-select { min-width: 196px; max-width: 290px; }
 /* A period no register reaches is listed and choosable, but not presented as
    an equal: a reader asking about it should get the answer that nothing was
    reported, rather than find the month missing from the list. */
-.sk-opt-empty { color: #8a8f98; }
+.sk-opt-empty { color: #8c826e; }
 .sk-seg { display: flex; gap: 2px; padding: 3px; border-radius: 9px; background: rgba(255, 255, 255, .1); }
 .sk-seg-btn { appearance: none; border: 0; background: none; font: inherit; font-size: 12.5px; font-weight: 650; color: rgba(255, 255, 255, .78); padding: 6px 11px; border-radius: 7px; cursor: pointer; }
 .sk-seg-btn:hover { color: #fff; }
@@ -302,7 +303,7 @@
 .sk-when .sk-ic { width: 14px; height: 14px; }
 .sk-when b { color: var(--color-fg); }
 .sk-dotsep { width: 3px; height: 3px; border-radius: 50%; background: currentColor; opacity: .6; }
-.sk-sample { font-size: 10.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--sk-amber-num); background: #fbf0dc; border: 1px solid #f1d9a9; border-radius: 999px; padding: 1px 8px; }
+.sk-sample { font-size: 10.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--sk-amber-num); background: var(--sk-amber-bg, #fffbeb); border: 1px solid var(--sk-amber-ring, #fde68a); border-radius: 999px; padding: 1px 8px; }
 
 
 .sk-tabs { margin-top: 12px; }
@@ -327,7 +328,7 @@
 .sk-view:focus-visible, .sk-legend li:focus-visible { outline: 2px solid var(--sk-blue); outline-offset: 2px; }
 .sk-legend { margin: 10px 0 0; gap: 6px 8px; }
 .sk-legend li { cursor: pointer; user-select: none; padding: 3px 9px 3px 6px; border-radius: 999px; border: 1px solid var(--sk-line); background: #fff; color: var(--color-fg); font-weight: 600; font-size: 11.5px; }
-.sk-legend li:hover { border-color: #cdbf9f; }
+.sk-legend li:hover { border-color: var(--sk-ctrl); background: var(--sk-hover, #efe8d5); }
 .sk-legend li .sk-sw { width: 10px; height: 10px; border-radius: 3px; }
 .sk-legend li.is-off { opacity: .45; text-decoration: line-through; }
 .sk-plot { min-height: 210px; margin-top: 10px; }
@@ -357,8 +358,8 @@
 .sk-pstat { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .sk-pstat b { font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--color-fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sk-pstat small { font-size: 10.5px; color: var(--color-fg-muted); line-height: 1.25; }
-.sk-card-ic.sk-card-ic-red { color: var(--sk-red-num); background: #fbf2f2; border-color: #f1cfcb; }
-.sk-count-badge { margin-left: 4px; display: inline-grid; place-items: center; min-width: 22px; height: 20px; padding: 0 7px; border-radius: 999px; font-size: 11.5px; font-weight: 800; color: #fff; background: var(--sk-red); vertical-align: 1px; }
+.sk-card-ic.sk-card-ic-red { color: var(--sk-red-num); background: var(--sk-red-bg); border-color: var(--sk-red-ring); }
+.sk-count-badge { margin-left: 4px; display: inline-grid; place-items: center; min-width: 22px; height: 20px; padding: 0 7px; border-radius: 999px; font-size: 11.5px; font-weight: 800; color: #fff; background: var(--sk-red-num); vertical-align: 1px; font-variant-numeric: tabular-nums; }
 .sk-vs-label { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600; color: var(--color-fg-muted); }
 .sk-legend-static li { cursor: default; }
 #ov-attention .sk-alerts { max-height: 470px; overflow: auto; }
@@ -371,7 +372,7 @@
 .sk-heatmap tbody tr.is-dim { opacity: .45; }
 .sk-heatmap tbody tr.is-sel td:first-child { box-shadow: inset 3px 0 0 var(--sk-navy); }
 .sk-heat { text-align: center !important; font-variant-numeric: tabular-nums; border-left: 1px solid #fff; }
-.sk-heat-zero { color: #6aa883; background: #f1f8f3; }
+.sk-heat-zero { color: var(--sk-green-num); background: var(--sk-green-bg); }
 .sk-heatmap th.sk-num { text-align: center; }
 .sk-heatmap th.sk-num .sk-th { justify-content: center; }
 
@@ -400,34 +401,42 @@
    shade off the real one. These are the real values.
    =========================================================================== */
 .sk {
-  --color-fg: #1e1c10;              /* body text  (C.ink)   */
-  --color-fg-muted: #74777c;        /* secondary  (C.muted) */
+  --color-fg: #1E1C10;              /* heading and body ink  (C.ink)   */
+  --color-fg-muted: #74777C;        /* secondary text        (C.muted) */
   --color-border-line: #ebdcc0;
-  --cds-text-secondary: #74777c;
+  --cds-text-secondary: #74777C;
   --cds-border: #ebdcc0;
-  --cds-chart-grid: #ebdcc0;
-  --cds-chart-axis: #d9ccb2;
+  --cds-chart-grid: #e5dcbf;
+  --cds-chart-axis: #ebdcc0;
 
   --sk-navy: #152238;
-  --sk-ink: #152238;                /* headings and figures carry the navy */
-  --sk-canvas: #fff9ec;
-  --sk-card: #ffffff;
-  --sk-line: #ebdcc0;
-  --sk-line-2: #e5dcbf;             /* inner dividers, and the figure cards */
-  --sk-sand: #faf3e0;
-  --sk-sand-2: #efe8d5;
-  --sk-thead: #faf3e0;
-  --sk-ctrl: #d9ccb2;
-  --sk-faint: #8c826e;
+  --sk-ink: #152238;                /* headings carry the navy */
+  --sk-canvas: #faf3e0;             /* page background */
+  --sk-card: #ffffff;               /* card / panel */
+  --sk-line: #ebdcc0;               /* card border */
+  --sk-line-2: #e5dcbf;             /* inner dividers */
+  --sk-sand: #faf3e0;               /* inset surface (name kept: the JS reads it) */
+  --sk-sand-2: #e5dcbf;
+  --sk-thead: #faf3e0;              /* table header */
+  --sk-hover: #efe8d5;              /* row and control hover */
+  --sk-ctrl: #d9ccb2;               /* control border */
+  --sk-faint: #8c826e;              /* faint text, footnotes */
+  --sk-text: #1E1C10;               /* normal text */
 
-  /* TONE from ui.jsx: accent for stripes and dots, -num for the figure */
+  /* TONE: the bright value is the dot and the stripe, -num is the text */
   --sk-red: #ef4444;    --sk-red-num: #dc2626;
   --sk-amber: #f59e0b;  --sk-amber-num: #d97706;
   --sk-green: #10b981;  --sk-green-num: #10b981;
-  --sk-blue: #2563eb;
+  --sk-blue: #2563eb;   --sk-blue-num: #1d4ed8;
+
+  /* Tinted surfaces and rings for the four status ramps */
+  --sk-red-bg: #fee2e2;    --sk-red-ring: #fecaca;
+  --sk-amber-bg: #fffbeb;  --sk-amber-ring: #fde68a;
+  --sk-green-bg: #ecfdf5;  --sk-green-ring: #a7f3d0;
+  --sk-blue-bg: #eff6ff;   --sk-blue-ring: #bfdbfe;
 
   --sk-radius: 12px;                /* rounded-xl, as every Card in the app */
-  --sk-shadow: none;                /* the app outlines its cards, never shadows them */
+  --sk-shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 1px 3px rgba(16, 24, 40, .06);
 }
 
 /* Figure cards, as <Stat>: a 4px stripe in the tone, a warm hairline, a 28px
@@ -464,7 +473,7 @@
 
 /* Tabs, as <Tabs>: white tray, warm hairline, navy pill on the open one */
 .sk-tabs { border-radius: 8px; padding: 4px; border-color: var(--sk-line); }
-.sk-tab { border-radius: 6px; font-size: 13px; font-weight: 500; color: #44474b; padding: 7px 14px; }
+.sk-tab { border-radius: 6px; font-size: 13px; font-weight: 500; color: var(--sk-text); padding: 7px 14px; }
 .sk-tab[aria-selected="true"] { font-weight: 600; }
 
 /* Tables, as <Th> and the rows under it */
@@ -476,14 +485,19 @@
   border-bottom: 1px solid var(--sk-line);
 }
 .sk-table tbody td { border-color: var(--sk-line-2); }
-.sk-table tbody tr:hover { background: color-mix(in srgb, var(--sk-sand) 50%, #fff); }
+.sk-table tbody tr:hover { background: var(--sk-hover); }
 
-/* Controls, sand-tinted so a control reads as a control */
+/* Controls: white field, grey hairline, navy focus -- a control reads as a control */
 .sk .dash-select, .sk-seg {
-  background-color: var(--sk-sand); border-color: var(--sk-ctrl); color: var(--color-fg);
-  border-radius: 6px;
+  background-color: var(--sk-card); border-color: var(--sk-ctrl); color: var(--sk-text);
+  border-radius: 8px;
 }
-.sk-seg-btn[aria-pressed="true"] { background: var(--sk-navy); color: #fff; }
+.sk .dash-select:hover { border-color: var(--color-fg-muted); }
+.sk .dash-select:focus-visible { border-color: var(--sk-navy); outline: none; box-shadow: 0 0 0 3px rgba(21, 34, 56, .1); }
+/* The tray is light, so its unpressed buttons are read in ink, not in white. */
+.sk-seg-btn { color: var(--sk-text); }
+.sk-seg-btn:hover { color: var(--sk-navy); }
+.sk-seg-btn[aria-pressed="true"], .sk-seg-btn[aria-pressed="true"]:hover { background: var(--sk-navy); color: #fff; }
 
 /* The pillar header put the name and its status chip on one line with the
    name free to shrink to nothing, so at five pillars across a wide screen
@@ -518,7 +532,7 @@
 /* The period buttons were drawn white for the dark band, which left them
    invisible once the strip went white. Back to the app's Segmented look. */
 .in-app .sk-seg-btn {
-  color: #44474b;
+  color: var(--sk-text);
   border-color: var(--sk-ctrl);
   background: var(--sk-card);
 }
@@ -536,7 +550,7 @@
 /* "No data" — a tab with nothing measured in it. Neutral, so it reads as an
    absence rather than as a pass; and the flag count beside the tab name is
    dropped, since a zero there would say "nothing wrong" just as loudly. */
-.sk-chip-empty { color: var(--sk-faint); background: var(--sk-sand-2); }
+.sk-chip-empty { color: var(--color-fg-muted); background: var(--sk-sand); box-shadow: inset 0 0 0 1px var(--sk-line); }
 .sk-badge.sk-t-empty { display: none; }
 .sk-pillar.sk-t-empty { --acc: var(--sk-ctrl); }
 
@@ -725,6 +739,159 @@
 .sk-statgrid .sk-pstat b { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .sk-statgrid .sk-pstat small { color: var(--color-fg-muted); font-size: 11px; line-height: 1.3; }
 
+/* ===========================================================================
+   White, cool greys, brand navy -- the shared design system.
+
+   Last screen block, so every rule above it is settled before these land. Four
+   deliberate moves, in the order the system states them: numbers are tabular,
+   a band of figures is one divided strip rather than a row of boxes, every
+   status carries a coloured dot, and nothing is crammed.
+   =========================================================================== */
+
+/* The page itself. The runtime stylesheet paints the document a cream that
+   would otherwise show at the edges and behind the shimmer. */
+#dash-root { background: var(--sk-canvas, #faf3e0); }
+.sk .dash-skeleton::after {
+  background: linear-gradient(90deg, #e5dcbf 0%, #faf3e0 50%, #e5dcbf 100%);
+  background-size: 200% 100%;
+}
+
+/* ---- 1. NUMBERS ARE TABULAR -------------------------------------------
+   Without it a column shifts on every refresh, which reads as noise. Most
+   figures already opt in; these are the ones that did not. */
+.sk-table, .sk-table td, .sk-table th,
+.sk-kpi-value, .sk-kpi-sub, .sk-pillar-val, .sk-pstat b, .sk-alert-n,
+.sk-bigstat-n, .sk-cov-value, .sk-heat, .sk-badge, .sk-count-badge,
+.sk-chip, .sk-pill, .sk-keypill, .sk-hot, .sk-ptarget, .sk-when b,
+.sk-split-keys b, .sk-split-keys small, .sk-move, .sk-unit, .sk-date {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- 2. FEWER FRAMES ---------------------------------------------------
+   A band of figure cards was sixty-five separate boxes, each with its own
+   hairline and its own shadow. One outlined strip, split by dividers, says
+   the same thing with a tenth of the ink.
+
+   The dividers are drawn by each cell rather than by a gap over a tinted
+   wrapper: the grid auto-fills, so a part-full last row would otherwise show
+   its empty tracks as a block of divider colour. A cell paints a line to its
+   right and below; the ones on the outer edges fall on the wrapper's border
+   and are clipped away by its overflow. */
+.sk-kpis {
+  gap: 0;
+  background: var(--sk-card);
+  border: 1px solid var(--sk-line);
+  border-radius: var(--sk-radius);
+  overflow: hidden;
+  box-shadow: var(--sk-shadow);
+}
+.sk-kpi {
+  border: 0;
+  /* Colour on a figure card has to mean something. The stripe is the status
+     channel, so with no tone to report it is the neutral hairline; the card's
+     own accent keeps the icon badge, which is small enough to read as a label
+     rather than as an alarm. A band of eleven hues said nothing at all. */
+  border-top: 3px solid var(--sk-line);
+  border-radius: 0;
+  background: var(--sk-card);
+  box-shadow: 1px 0 0 var(--sk-line-2), 0 1px 0 var(--sk-line-2);
+  padding: 16px 18px 15px;
+}
+.sk-kpi.sk-t-ok { border-top-color: var(--sk-green); }
+.sk-kpi.sk-t-watch { border-top-color: var(--sk-amber); }
+.sk-kpi.sk-t-bad { border-top-color: var(--sk-red); }
+.sk-kpi:hover { background: var(--sk-hover); }
+
+/* The figure is ink. The tone is carried by the stripe and the icon badge,
+   and only a watch or an alarm tints the number itself -- sixty-five figures
+   in eleven colours was the single noisiest thing on the page. */
+.sk-kpi-value { color: var(--color-fg); font-weight: 700; letter-spacing: -.02em; }
+.sk-kpi.sk-t-watch .sk-kpi-value { color: var(--sk-amber-num); }
+.sk-kpi.sk-t-bad .sk-kpi-value { color: var(--sk-red-num); }
+.sk-kpi-label { color: var(--color-fg-muted); font-weight: 600; letter-spacing: .07em; }
+.sk-kpi-sub { color: var(--color-fg-muted); }
+.sk-unit { color: var(--sk-faint); }
+/* The sub-line opens with a dot. Grey, because the trend beside it already
+   carries the colour -- and gone entirely while that trend is still hidden,
+   rather than left sitting in the corner of the cell with nothing to open. */
+.sk-kpi-sub::before { background: var(--sk-ctrl); }
+.sk-kpi-sub:has(.sk-move):not(:has([data-value]:not([hidden])))::before { display: none; }
+
+/* ---- 3. STATUS READS AT A GLANCE --------------------------------------
+   A dot before the label, in the bright tone, with the text in the dark one.
+   Only where there is no icon already: several of these chips carry one, and
+   a dot beside it would be the same word said twice. */
+.sk-chip:not(:has(.sk-ic))::before,
+.sk-pill:not(:has(.sk-ic))::before,
+.sk-sevpill::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 999px;
+  background: currentColor;
+  display: inline-block;
+}
+/* Each of these matches the rule above it in specificity, so the bright tone
+   wins over the currentColor default rather than losing to it on source order. */
+.sk-sevpill { display: inline-flex; align-items: center; }
+.sk-sevpill::before { background: var(--acc, var(--color-fg-muted)); }
+.sk-chip.sk-chip-ok::before { background: var(--sk-green); }
+.sk-chip.sk-chip-watch::before { background: var(--sk-amber); }
+.sk-chip.sk-chip-bad::before { background: var(--sk-red); }
+.sk-chip.sk-chip-empty::before { background: var(--sk-faint); }
+.sk-pill.sk-pill-red::before { background: var(--sk-red); }
+.sk-pill.sk-pill-amber::before { background: var(--sk-amber); }
+.sk-pill.sk-pill-green::before { background: var(--sk-green); }
+.sk-pill.sk-pill-blue::before { background: var(--sk-blue); }
+.sk-pill.sk-pill-purple::before { background: #7a5af8; }
+.sk-pill.sk-pill-outline::before { background: var(--sk-ctrl); }
+
+/* ---- 4. BREATHING ROOM ------------------------------------------------- */
+.sk-card { padding: 24px; box-shadow: var(--sk-shadow); }
+.sk-grid, .sk-grid2, .sk-two { gap: 20px; margin-top: 20px; }
+.sk-pillars { gap: 20px; }
+.sk-block { margin-top: 20px; }
+.sk-kpis + .sk-label, .sk-grid + .sk-label { margin-top: 30px; }
+.sk-chart-head { gap: 10px 14px; }
+.sk-plot { margin-top: 14px; }
+.sk-tablebox { margin-top: 16px; }
+.sk-table tbody td { color: var(--sk-text); padding: 11px 16px; }
+/* The row carries the hover, not the cell -- otherwise the cell's own tint
+   paints over it. The heatmap is left out: there the cell colour is the data. */
+.sk-table:not(.sk-heatmap) tbody tr:hover td { background: transparent; }
+@media (max-width: 560px) {
+  .sk-card { padding: 16px; }
+  .sk-kpi { padding: 14px; }
+  .sk-grid, .sk-grid2, .sk-two, .sk-pillars { gap: 14px; }
+}
+
+/* The rest of the surfaces, now that the palette underneath them is cool. */
+.sk-card { border-color: var(--sk-line); }
+.sk-pillar { border-color: var(--sk-line); box-shadow: var(--sk-shadow); }
+.sk-pillar:hover { box-shadow: 0 8px 20px -4px rgba(16, 24, 40, .1), 0 2px 6px -2px rgba(16, 24, 40, .05); }
+.sk-alert { border-color: var(--sk-line); background: var(--sk-card); }
+.sk-alert:hover { background: var(--sk-hover); }
+.sk-alert-text { color: var(--color-fg); }
+.sk-goto { border-color: var(--sk-ctrl); }
+.sk-goto:hover { background: var(--sk-hover); }
+.sk-scroll { border-color: var(--sk-line); }
+.sk-hot, .sk-ptarget { background: var(--sk-sand); border-color: var(--sk-line); color: var(--color-fg-muted); }
+.sk-views { background: var(--sk-sand); border-color: var(--sk-line); }
+.sk-cell-ic { color: var(--color-fg-muted); background: var(--sk-sand); border-color: var(--sk-line); }
+.sk-scopenote { background: var(--sk-blue-bg); border-color: var(--sk-blue-ring); color: var(--sk-text); }
+.sk-scopenote .sk-ic { color: var(--sk-blue-num); }
+.sk-split-track { background: var(--sk-sand-2); border-color: var(--sk-line); }
+.sk-cov-track { background: var(--sk-sand-2); }
+.sk-sw { background: var(--sk-muted); }
+.sk-note, .sk-cardnote, .sk-prov, .sk-subhead { color: var(--color-fg-muted); }
+.sk-cardnote { color: var(--sk-faint); }
+.sk-foot details { border-color: var(--sk-line); }
+.sk-tip { border-color: var(--sk-line); border-radius: 8px; }
+.sk-heat { border-left-color: var(--sk-card); }
+.sk-h2, .sk-h3 { letter-spacing: -.01em; }
+
 /* ---------------------------------------------------------------- print map
    The map section the app injects into the Overview panel for the PDF. Hidden
    on screen, where the live MapLibre map is rendered by the app instead; this
@@ -772,28 +939,28 @@ html.sk-printing .sk-printmap { display: block; }
      alone; that is the bug this replaced. */
   .sk-printmap { display: block; break-before: page; page-break-before: always; }
   .sk-printmap h3 { font-size: 13px; margin: 0 0 2px; color: #152238; }
-  .sk-printmap-note { font-size: 9px; color: #475569; margin: 0 0 6px; max-width: 170mm; }
+  .sk-printmap-note { font-size: 9px; color: #74777C; margin: 0 0 6px; max-width: 170mm; }
   .sk-printmap-box { border: 1px solid #cbd5e1; border-radius: 4px; overflow: hidden; }
   .sk-printmap-key {
     list-style: none; margin: 6px 0 0; padding: 0;
-    display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 9px; color: #334155;
+    display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 9px; color: #1E1C10;
   }
   .sk-printmap-key i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
   .sk-printmap-key .sk-pm-surveyed { background: #047857; }
   .sk-printmap-key .sk-pm-geocoded { background: #fff; border: 2px solid #1d4ed8; }
   .sk-printmap-key .sk-pm-corridor { background: #b45309; }
   .sk-printmap-key .sk-pm-unplaced { background: #94a3b8; }
-  .sk-printmap-off { font-size: 9px; color: #475569; margin: 5px 0 0; max-width: 250mm; }
+  .sk-printmap-off { font-size: 9px; color: #74777C; margin: 5px 0 0; max-width: 250mm; }
 
   /* The numbered key. Columns rather than one long list, so fifty-one names fit
      under the map instead of pushing it onto a second page. */
   .sk-printmap-index {
     list-style: none; margin: 6px 0 0; padding: 0;
     columns: 5; column-gap: 10mm;
-    font-size: 8.5px; line-height: 1.5; color: #1e293b;
+    font-size: 8.5px; line-height: 1.5; color: #1E1C10;
   }
   .sk-printmap-index li { break-inside: avoid; }
-  .sk-printmap-index a { color: #1e293b; text-decoration: none; }
+  .sk-printmap-index a { color: #1E1C10; text-decoration: none; }
   .sk-printmap-index b { color: #1d4ed8; font-weight: 700; }
   .sk-printmap-index i {
     display: inline-block; width: 6px; height: 6px; border-radius: 50%;
@@ -838,8 +1005,9 @@ html.sk-printing .sk-printmap { display: block; }
   }
   .sk-plot { min-height: 0 !important; }
 
-  /* Ink the paper does not need. */
-  .sk-card, .sk-kpi, .sk-alert { box-shadow: none !important; }
+  /* Ink the paper does not need. The figure cards are left out on purpose:
+     their box-shadow is what draws the dividers inside the strip. */
+  .sk-card, .sk-kpis, .sk-alert, .sk-pillar { box-shadow: none !important; }
   .sk-legend li { border-color: var(--sk-line) !important; }
 
   /* Wide tables have to fit the page. On screen they scroll sideways; on
@@ -883,8 +1051,10 @@ html.sk-printing .sk-printmap { display: block; }
     margin-top: 8px !important;
   }
   /* Seven to a row rather than six: Safety alone carries twenty-five KPI
-     cards across four bands, and the seventh column is a whole row saved. */
-  .sk-kpis { grid-template-columns: repeat(7, minmax(0, 1fr)) !important; gap: 6px !important; }
+     cards across four bands, and the seventh column is a whole row saved.
+     The band is one divided strip on paper too, so the gap stays shut --
+     a 6px gap would leave the cells' divider lines floating clear of them. */
+  .sk-kpis { grid-template-columns: repeat(7, minmax(0, 1fr)) !important; gap: 0 !important; }
   /* Five pillars, one row: at the page width they otherwise fall 4 + 1 and
      leave a hole on the first page of the report. */
   .sk-pillars { gap: 7px !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }

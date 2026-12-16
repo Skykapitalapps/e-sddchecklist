@@ -308,12 +308,12 @@ export default function MapPage({ user }) {
         if (modeRef.current !== 'view') return;
         const p = e.features[0].properties;
         const pctTxt = p.pct === '' || p.pct == null
-          ? '<span style="color:#888">not linked to a construction section</span>'
+          ? '<span style="color:#8c826e">not linked to a construction section</span>'
           : `<b>${esc(p.link)}</b> — <span style="color:${progressColor(Number(p.pct))};font-weight:700">${esc(p.pct)}% complete</span>`;
         new maplibregl.Popup({ offset: 8, closeButton: true })
           .setLngLat(e.lngLat)
-          .setHTML(`<div style="font-family:system-ui;font-size:12px;min-width:160px">
-              <div style="font-weight:700;color:#152238;margin-bottom:3px">${esc(p.name)}</div>
+          .setHTML(`<div style="font-family:system-ui;font-size:12px;min-width:160px;color:#1E1C10">
+              <div style="font-weight:600;color:#1E1C10;margin-bottom:3px">${esc(p.name)}</div>
               <div style="font-size:11px">${pctTxt}</div>
             </div>`)
           .addTo(map);
@@ -336,10 +336,10 @@ export default function MapPage({ user }) {
         const p = e.features[0].properties;
         new maplibregl.Popup({ offset: 8, closeButton: true })
           .setLngLat(e.lngLat)
-          .setHTML(`<div style="font-family:system-ui;font-size:12px;min-width:150px">
-              <div style="font-weight:700;color:#152238">${esc(p.name)}</div>
+          .setHTML(`<div style="font-family:system-ui;font-size:12px;min-width:150px;color:#1E1C10">
+              <div style="font-weight:600;color:#1E1C10">${esc(p.name)}</div>
               <div style="font-size:11px;color:${esc(p.color)};font-weight:600">${esc(p.category)}</div>
-              ${p.notes ? `<div style="font-size:11px;color:#555;margin-top:3px">${esc(p.notes)}</div>` : ''}
+              ${p.notes ? `<div style="font-size:11px;color:#74777C;margin-top:3px">${esc(p.notes)}</div>` : ''}
             </div>`)
           .addTo(map);
       });
@@ -444,12 +444,12 @@ export default function MapPage({ user }) {
         ${shape}
         <span style="margin-top:3px;font-size:10px;font-weight:700;color:#fff;background:rgba(26,60,94,.85);padding:1px 5px;border-radius:4px;white-space:nowrap">${esc(f.name)}</span>`;
       const popup = new maplibregl.Popup({ offset: 24, closeButton: true }).setHTML(
-        `<div style="font-family:system-ui;font-size:12px;min-width:140px">
-           <div style="font-weight:700;color:#152238;margin-bottom:2px">${esc(f.name)}</div>
-           ${f.category ? `<div style="color:#e63946;font-weight:600;font-size:11px">${esc(f.category)}</div>` : ''}
-           ${f.notes ? `<div style="color:#555;margin-top:4px">${esc(f.notes)}</div>` : ''}
-           <div style="color:#999;margin-top:4px;font-size:10px">${f.coordinates[1].toFixed(5)}, ${f.coordinates[0].toFixed(5)}</div>
-           ${f.created_at ? `<div style="color:#999;margin-top:2px;font-size:10px">📅 Added ${esc(fmtDate(f.created_at))}${f.created_by ? ` · ${esc(f.created_by)}` : ''}</div>` : ''}
+        `<div style="font-family:system-ui;font-size:12px;min-width:140px;color:#1E1C10">
+           <div style="font-weight:600;color:#1E1C10;margin-bottom:2px">${esc(f.name)}</div>
+           ${f.category ? `<div style="color:#dc2626;font-weight:600;font-size:11px">${esc(f.category)}</div>` : ''}
+           ${f.notes ? `<div style="color:#74777C;margin-top:4px">${esc(f.notes)}</div>` : ''}
+           <div style="color:#8c826e;margin-top:4px;font-size:10px;font-variant-numeric:tabular-nums">${f.coordinates[1].toFixed(5)}, ${f.coordinates[0].toFixed(5)}</div>
+           ${f.created_at ? `<div style="color:#8c826e;margin-top:2px;font-size:10px">📅 Added ${esc(fmtDate(f.created_at))}${f.created_by ? ` · ${esc(f.created_by)}` : ''}</div>` : ''}
          </div>`
       );
       const marker = new maplibregl.Marker({ element: el, anchor: 'bottom' })
@@ -741,19 +741,19 @@ export default function MapPage({ user }) {
   const facilityRows = features.filter(f => isFacility(f));
 
   return (
-    <div className="h-[calc(100vh-64px)] flex flex-col bg-[#fff9ec]">
+    <div className="h-[calc(100vh-64px)] flex flex-col bg-[#faf3e0]">
       {/* ── Tab bar ── */}
-      <div className="flex items-center gap-1 px-4 py-2 bg-white border-b border-[#ebdcc0] flex-shrink-0">
+      <div className="flex items-center gap-1.5 px-5 py-2.5 bg-white border-b border-[#ebdcc0] flex-shrink-0">
         <button onClick={() => setView('map')}
-          className={`px-4 py-1.5 text-sm font-bold rounded-lg ${view === 'map' ? 'bg-[#152238] text-white' : 'text-slate-500 hover:bg-slate-50'}`}>
+          className={`px-3.5 py-1.5 text-[13px] font-semibold rounded-lg transition ${view === 'map' ? 'bg-[#152238] text-white shadow-sm' : 'text-[#74777C] hover:bg-[#faf3e0]'}`}>
           🗺️ Map
         </button>
         <button onClick={() => setView('table')}
-          className={`px-4 py-1.5 text-sm font-bold rounded-lg ${view === 'table' ? 'bg-[#152238] text-white' : 'text-slate-500 hover:bg-slate-50'}`}>
+          className={`px-3.5 py-1.5 text-[13px] font-semibold rounded-lg transition tabular-nums ${view === 'table' ? 'bg-[#152238] text-white shadow-sm' : 'text-[#74777C] hover:bg-[#faf3e0]'}`}>
           📋 Extraction Sites{extractionRows.length ? ` (${extractionRows.length})` : ''}
         </button>
         <button onClick={() => setView('facilities')}
-          className={`px-4 py-1.5 text-sm font-bold rounded-lg ${view === 'facilities' ? 'bg-[#152238] text-white' : 'text-slate-500 hover:bg-slate-50'}`}>
+          className={`px-3.5 py-1.5 text-[13px] font-semibold rounded-lg transition tabular-nums ${view === 'facilities' ? 'bg-[#152238] text-white shadow-sm' : 'text-[#74777C] hover:bg-[#faf3e0]'}`}>
           🏗️ Facilities{facilityRows.length ? ` (${facilityRows.length})` : ''}
         </button>
       </div>
@@ -761,44 +761,44 @@ export default function MapPage({ user }) {
       {/* ── Facilities table view ── */}
       <div className={`flex-1 overflow-auto p-6 ${view === 'facilities' ? 'block' : 'hidden'}`}>
         <div className="max-w-5xl mx-auto">
-          <h2 className="text-xl font-black text-[#152238] mb-1">Facilities</h2>
-          <p className="text-sm text-slate-500 mb-3">{facilityRows.length} facilit{facilityRows.length !== 1 ? 'ies' : 'y'} · 📍 locate · ✕ delete</p>
-          <div className="flex flex-wrap gap-3 mb-4 text-xs text-slate-600">
+          <h2 className="text-[19px] font-semibold tracking-[-0.01em] text-[#1E1C10] mb-1">Facilities</h2>
+          <p className="text-[13px] text-[#74777C] mb-4 tabular-nums">{facilityRows.length} facilit{facilityRows.length !== 1 ? 'ies' : 'y'} · 📍 locate · ✕ delete</p>
+          <div className="flex flex-wrap gap-x-4 gap-y-2 mb-5 text-[12px] text-[#74777C]">
             {FACILITY_TYPES.map(t => (
-              <span key={t} className="inline-flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm" style={{ background: FACILITY_COLORS[t] }} />{t}</span>
+              <span key={t} className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: FACILITY_COLORS[t] }} />{t}</span>
             ))}
           </div>
           {facilityRows.length === 0 ? (
-            <div className="bg-white border border-[#ebdcc0] rounded-xl p-10 text-center text-slate-400">
+            <div className="rounded-xl border border-[#ebdcc0] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04),0_1px_3px_rgba(16,24,40,0.06)] p-12 text-center text-[13px] text-[#74777C]">
               No facilities yet. On the Map tab use <b>🏗️ Facility pin</b> or <b>▱ Facility area</b>.
             </div>
           ) : (
-            <div className="bg-white border border-[#ebdcc0] rounded-xl overflow-hidden shadow-sm">
-              <table className="min-w-full text-sm">
+            <div className="overflow-hidden rounded-xl border border-[#ebdcc0] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04),0_1px_3px_rgba(16,24,40,0.06)]">
+              <table className="min-w-full text-[13px]">
                 <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-left">
+                  <tr className="border-b border-[#ebdcc0] bg-[#faf3e0] text-left">
                     {['Name', 'Type', 'Project', 'Shape', 'Notes', 'Added', ''].map(h => (
-                      <th key={h} className="px-4 py-3 text-[11px] font-bold text-slate-500 uppercase tracking-wider">{h}</th>
+                      <th key={h} className="px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#74777C]">{h}</th>
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-50">
+                <tbody className="divide-y divide-[#e5dcbf]">
                   {facilityRows.map(f => (
-                    <tr key={f.id} className="hover:bg-amber-50/30">
-                      <td className="px-4 py-3 font-semibold text-slate-800">
+                    <tr key={f.id} className="transition hover:bg-[#efe8d5]">
+                      <td className="px-4 py-3 text-[13px] font-medium text-[#1E1C10]">
                         <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: featureColor(f) }} />{f.name}</span>
                       </td>
-                      <td className="px-4 py-3"><span className="px-2 py-0.5 text-xs font-semibold rounded-full text-white" style={{ background: FACILITY_COLORS[f.category] || '#6b7280' }}>{f.category || '—'}</span></td>
-                      <td className="px-4 py-3 text-slate-600">{f.project}</td>
-                      <td className="px-4 py-3 text-slate-500">{f.type === 'facility_area' ? '▱ area' : '📍 pin'}</td>
-                      <td className="px-4 py-3 text-slate-500 max-w-[220px]">{f.notes || <span className="text-slate-300">—</span>}</td>
-                      <td className="px-4 py-3 text-slate-400 text-xs whitespace-nowrap">{fmtDate(f.created_at)}</td>
+                      <td className="px-4 py-3"><span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium" style={{ background: `${FACILITY_COLORS[f.category] || '#6b7280'}14`, color: '#1E1C10', boxShadow: `inset 0 0 0 1px ${FACILITY_COLORS[f.category] || '#6b7280'}40` }}><span className="h-1.5 w-1.5 rounded-full" style={{ background: FACILITY_COLORS[f.category] || '#6b7280' }} />{f.category || '—'}</span></td>
+                      <td className="px-4 py-3 text-[13px] text-[#1E1C10]">{f.project}</td>
+                      <td className="px-4 py-3 text-[13px] text-[#74777C]">{f.type === 'facility_area' ? '▱ area' : '📍 pin'}</td>
+                      <td className="px-4 py-3 text-[13px] text-[#74777C] max-w-[220px]">{f.notes || <span className="text-[#d9ccb2]">—</span>}</td>
+                      <td className="px-4 py-3 text-[12px] text-[#8c826e] whitespace-nowrap tabular-nums">{fmtDate(f.created_at)}</td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <button onClick={() => { setView('map'); setTimeout(() => flyTo(f), 100); }}
-                          className="px-2 py-1 text-xs font-semibold text-[#152238] hover:bg-blue-50 rounded mr-1" title="Locate on map">📍</button>
+                          className="rounded-md px-2 py-1 text-[12px] font-semibold text-[#1E1C10] transition hover:bg-[#e5dcbf] mr-1" title="Locate on map">📍</button>
                         {canEdit && (
                           <button onClick={() => deleteFeature(f)}
-                            className="px-2 py-1 text-xs font-semibold text-red-500 hover:bg-red-50 rounded" title="Delete">✕</button>
+                            className="rounded-md px-2 py-1 text-[12px] font-semibold text-[#dc2626] transition hover:bg-[#fee2e2]" title="Delete">✕</button>
                         )}
                       </td>
                     </tr>
@@ -813,54 +813,54 @@ export default function MapPage({ user }) {
       {/* ── Extraction table view ── */}
       <div className={`flex-1 overflow-auto p-6 ${view === 'table' ? 'block' : 'hidden'}`}>
         <div className="max-w-5xl mx-auto">
-          <h2 className="text-xl font-black text-[#152238] mb-1">Extraction Sites</h2>
-          <p className="text-sm text-slate-500 mb-3">{extractionRows.length} site{extractionRows.length !== 1 ? 's' : ''} · click 📍 to locate on the map, ✕ to delete</p>
-          <div className="flex flex-wrap gap-3 mb-4 text-xs text-slate-600">
+          <h2 className="text-[19px] font-semibold tracking-[-0.01em] text-[#1E1C10] mb-1">Extraction Sites</h2>
+          <p className="text-[13px] text-[#74777C] mb-4 tabular-nums">{extractionRows.length} site{extractionRows.length !== 1 ? 's' : ''} · click 📍 to locate on the map, ✕ to delete</p>
+          <div className="flex flex-wrap gap-x-4 gap-y-2 mb-5 text-[12px] text-[#74777C]">
             {CATEGORIES.map(c => (
               <span key={c} className="inline-flex items-center gap-1.5">
-                <span className="w-3 h-3 rounded-full" style={{ background: CATEGORY_COLORS[c] }} />{c}
+                <span className="w-2.5 h-2.5 rounded-full" style={{ background: CATEGORY_COLORS[c] }} />{c}
               </span>
             ))}
           </div>
           {extractionRows.length === 0 ? (
-            <div className="bg-white border border-[#ebdcc0] rounded-xl p-10 text-center text-slate-400">
+            <div className="rounded-xl border border-[#ebdcc0] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04),0_1px_3px_rgba(16,24,40,0.06)] p-12 text-center text-[13px] text-[#74777C]">
               No extraction sites yet. Switch to the Map tab, click <b>📍 Extraction</b>, and place one.
             </div>
           ) : (
-            <div className="bg-white border border-[#ebdcc0] rounded-xl overflow-hidden shadow-sm">
-              <table className="min-w-full text-sm">
+            <div className="overflow-hidden rounded-xl border border-[#ebdcc0] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04),0_1px_3px_rgba(16,24,40,0.06)]">
+              <table className="min-w-full text-[13px]">
                 <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-left">
+                  <tr className="border-b border-[#ebdcc0] bg-[#faf3e0] text-left">
                     {['Site', 'Project', 'Category', 'Notes', 'Coordinates', 'Added', 'Comments', ''].map(h => (
-                      <th key={h} className="px-4 py-3 text-[11px] font-bold text-slate-500 uppercase tracking-wider">{h}</th>
+                      <th key={h} className="px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#74777C]">{h}</th>
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-50">
+                <tbody className="divide-y divide-[#e5dcbf]">
                   {extractionRows.map(f => (
-                    <tr key={f.id} className="hover:bg-amber-50/30">
-                      <td className="px-4 py-3 font-semibold text-slate-800">
+                    <tr key={f.id} className="transition hover:bg-[#efe8d5]">
+                      <td className="px-4 py-3 text-[13px] font-medium text-[#1E1C10]">
                         <span className="inline-flex items-center gap-1.5">
                           <span className="w-2.5 h-2.5 rounded-full" style={{ background: featureColor(f) }} />{f.name}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-slate-600">{f.project}</td>
+                      <td className="px-4 py-3 text-[13px] text-[#1E1C10]">{f.project}</td>
                       <td className="px-4 py-3">{f.category
-                        ? <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-xs font-semibold rounded-full text-white" style={{ background: CATEGORY_COLORS[f.category] || '#9ca3af' }}>{f.category}</span>
-                        : <span className="text-slate-300">—</span>}</td>
-                      <td className="px-4 py-3 text-slate-500 max-w-[220px]">{f.notes || <span className="text-slate-300">—</span>}</td>
-                      <td className="px-4 py-3 text-slate-500 font-mono text-xs whitespace-nowrap">{f.coordinates[1].toFixed(5)}, {f.coordinates[0].toFixed(5)}</td>
-                      <td className="px-4 py-3 text-slate-400 text-xs whitespace-nowrap">{fmtDate(f.created_at)}</td>
+                        ? <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium" style={{ background: `${CATEGORY_COLORS[f.category] || '#9ca3af'}14`, color: '#1E1C10', boxShadow: `inset 0 0 0 1px ${CATEGORY_COLORS[f.category] || '#9ca3af'}40` }}><span className="h-1.5 w-1.5 rounded-full" style={{ background: CATEGORY_COLORS[f.category] || '#9ca3af' }} />{f.category}</span>
+                        : <span className="text-[#d9ccb2]">—</span>}</td>
+                      <td className="px-4 py-3 text-[13px] text-[#74777C] max-w-[220px]">{f.notes || <span className="text-[#d9ccb2]">—</span>}</td>
+                      <td className="px-4 py-3 text-[12px] text-[#74777C] font-mono whitespace-nowrap tabular-nums">{f.coordinates[1].toFixed(5)}, {f.coordinates[0].toFixed(5)}</td>
+                      <td className="px-4 py-3 text-[12px] text-[#8c826e] whitespace-nowrap tabular-nums">{fmtDate(f.created_at)}</td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <button onClick={() => setCommentTarget(f)}
-                          className="px-2.5 py-1 text-xs font-semibold text-[#152238] bg-blue-50 hover:bg-blue-100 rounded-lg">💬 Comments</button>
+                          className="rounded-lg border border-[#d9ccb2] bg-white px-2.5 py-1 text-[12px] font-semibold text-[#1E1C10] shadow-sm transition hover:bg-[#faf3e0]">💬 Comments</button>
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <button onClick={() => { setView('map'); setTimeout(() => flyTo(f), 100); }}
-                          className="px-2 py-1 text-xs font-semibold text-[#152238] hover:bg-blue-50 rounded mr-1" title="Locate on map">📍</button>
+                          className="rounded-md px-2 py-1 text-[12px] font-semibold text-[#1E1C10] transition hover:bg-[#e5dcbf] mr-1" title="Locate on map">📍</button>
                         {canEdit && (
                           <button onClick={() => deleteFeature(f)}
-                            className="px-2 py-1 text-xs font-semibold text-red-500 hover:bg-red-50 rounded" title="Delete">✕</button>
+                            className="rounded-md px-2 py-1 text-[12px] font-semibold text-[#dc2626] transition hover:bg-[#fee2e2]" title="Delete">✕</button>
                         )}
                       </td>
                     </tr>
@@ -874,16 +874,16 @@ export default function MapPage({ user }) {
 
       {/* ── Comments modal ── */}
       {commentTarget && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setCommentTarget(null)}>
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-md p-5" onClick={e => e.stopPropagation()}>
-            <div className="flex items-start justify-between mb-1">
+        <div className="fixed inset-0 bg-[#1E1C10]/40 z-50 flex items-center justify-center p-4" onClick={() => setCommentTarget(null)}>
+          <div className="w-full max-w-md rounded-xl border border-[#ebdcc0] bg-white p-6 shadow-[0_20px_40px_-12px_rgba(16,24,40,0.25)]" onClick={e => e.stopPropagation()}>
+            <div className="flex items-start justify-between mb-2">
               <div>
-                <h3 className="text-base font-bold text-slate-900">{commentTarget.name}</h3>
-                <p className="text-xs" style={{ color: CATEGORY_COLORS[commentTarget.category] || '#64748b' }}>{commentTarget.category || 'Extraction site'}</p>
+                <h3 className="text-[16px] font-semibold tracking-[-0.01em] text-[#1E1C10]">{commentTarget.name}</h3>
+                <p className="text-[12px] font-medium mt-0.5" style={{ color: CATEGORY_COLORS[commentTarget.category] || '#74777C' }}>{commentTarget.category || 'Extraction site'}</p>
               </div>
-              <button onClick={() => setCommentTarget(null)} className="text-slate-400 hover:text-slate-600 text-lg leading-none">✕</button>
+              <button onClick={() => setCommentTarget(null)} className="text-[#8c826e] transition hover:text-[#1E1C10] text-lg leading-none">✕</button>
             </div>
-            {commentTarget.notes && <p className="text-xs text-slate-500 mb-3 bg-slate-50 rounded-lg px-3 py-2">{commentTarget.notes}</p>}
+            {commentTarget.notes && <p className="text-[12px] text-[#74777C] mb-4 bg-[#faf3e0] border border-[#e5dcbf] rounded-lg px-3 py-2">{commentTarget.notes}</p>}
             <FeatureComments featureId={commentTarget.id} user={user} />
           </div>
         </div>
@@ -893,262 +893,262 @@ export default function MapPage({ user }) {
       <div className={`flex-1 min-h-0 ${view === 'map' ? 'flex' : 'hidden'}`}>
       {/* ── Sidebar ── */}
       <div className="w-80 flex-shrink-0 bg-white border-r border-[#ebdcc0] flex flex-col overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-100">
-          <h1 className="text-lg font-black text-[#152238]">3D Site Map</h1>
-          <p className="text-xs text-slate-400 mt-0.5">Roads & extraction sites · tilt with right-drag</p>
+        <div className="px-5 py-4 border-b border-[#ebdcc0]">
+          <h1 className="text-[17px] font-semibold tracking-[-0.01em] text-[#1E1C10]">3D Site Map</h1>
+          <p className="text-[12px] text-[#74777C] mt-1">Roads & extraction sites · tilt with right-drag</p>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
+        <div className="flex-1 overflow-y-auto px-5 py-5 space-y-6">
           {/* Project picker */}
           <div>
-            <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Active project</label>
+            <label className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#8c826e] mb-2">Active project</label>
             <select value={selProject} onChange={e => setSelProject(e.target.value)}
-              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#152238]">
+              className="w-full rounded-lg border border-[#d9ccb2] bg-white px-3 py-2 text-[13px] font-medium text-[#1E1C10] shadow-sm focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10">
               {projects.map(p => <option key={p} value={p}>{p}</option>)}
             </select>
-            <div className="flex items-center gap-1.5 mt-1.5">
-              <span className="w-3 h-3 rounded-full" style={{ background: colorForProject(selProject, projects) }} />
-              <span className="text-xs text-slate-500">New features use this color</span>
+            <div className="flex items-center gap-1.5 mt-2">
+              <span className="w-2.5 h-2.5 rounded-full" style={{ background: colorForProject(selProject, projects) }} />
+              <span className="text-[12px] text-[#74777C]">New features use this color</span>
             </div>
             {canEdit && (addingProject ? (
               <div className="flex gap-1.5 mt-2">
                 <input autoFocus value={newProjName} onChange={e => setNewProjName(e.target.value)}
                   onKeyDown={e => { if (e.key === 'Enter') addProject(); if (e.key === 'Escape') { setAddingProject(false); setNewProjName(''); } }}
                   placeholder="e.g. Trans-Sahara"
-                  className="flex-1 px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-[#152238]" />
+                  className="flex-1 min-w-0 rounded-lg border border-[#d9ccb2] bg-white px-2.5 py-1.5 text-[12px] text-[#1E1C10] shadow-sm placeholder:text-[#8c826e] focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10" />
                 <button onClick={addProject} disabled={!newProjName.trim()}
-                  className="px-2.5 py-1.5 text-xs font-bold bg-[#152238] text-white rounded-lg disabled:opacity-40">Add</button>
+                  className="rounded-lg bg-[#152238] px-2.5 py-1.5 text-[12px] font-semibold text-white shadow-sm transition hover:bg-[#1d2e49] disabled:opacity-40">Add</button>
                 <button onClick={() => { setAddingProject(false); setNewProjName(''); }}
-                  className="px-2 py-1.5 text-xs font-semibold border border-slate-200 rounded-lg">✕</button>
+                  className="rounded-lg border border-[#d9ccb2] bg-white px-2 py-1.5 text-[12px] font-semibold text-[#1E1C10] shadow-sm transition hover:bg-[#faf3e0]">✕</button>
               </div>
             ) : (
               <button onClick={() => setAddingProject(true)}
-                className="mt-2 text-xs font-semibold text-[#152238] hover:underline">+ New project</button>
+                className="mt-2.5 text-[12px] font-semibold text-[#152238] hover:underline">+ New project</button>
             ))}
           </div>
 
           {/* Add tools */}
           {canEdit && (
             <div>
-              <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Add to map</label>
+              <label className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#8c826e] mb-2">Add to map</label>
               {mode === 'view' && (
                 <div className="space-y-2">
                   <div className="grid grid-cols-2 gap-2">
                     <button onClick={() => startMode('road')}
-                      className="px-3 py-2 text-xs font-bold bg-[#152238] text-white rounded-lg hover:bg-[#1d2e49] transition-colors">
+                      className="rounded-lg border border-[#d9ccb2] bg-white px-3 py-2 text-[12px] font-semibold text-[#1E1C10] shadow-sm transition hover:bg-[#faf3e0]">
                       ✏️ Draw Road
                     </button>
                     <button onClick={() => startMode('extraction')}
-                      className="px-3 py-2 text-xs font-bold bg-[#e63946] text-white rounded-lg hover:bg-[#c92a37] transition-colors">
+                      className="rounded-lg border border-[#d9ccb2] bg-white px-3 py-2 text-[12px] font-semibold text-[#1E1C10] shadow-sm transition hover:bg-[#faf3e0]">
                       📍 Extraction
                     </button>
                     <button onClick={() => startMode('facility')}
-                      className="px-3 py-2 text-xs font-bold bg-[#8338ec] text-white rounded-lg hover:bg-[#6f2cc9] transition-colors">
+                      className="rounded-lg border border-[#d9ccb2] bg-white px-3 py-2 text-[12px] font-semibold text-[#1E1C10] shadow-sm transition hover:bg-[#faf3e0]">
                       🏗️ Facility pin
                     </button>
                     <button onClick={() => startMode('farea')}
-                      className="px-3 py-2 text-xs font-bold bg-[#0ea5e9] text-white rounded-lg hover:bg-[#0284c7] transition-colors">
+                      className="rounded-lg border border-[#d9ccb2] bg-white px-3 py-2 text-[12px] font-semibold text-[#1E1C10] shadow-sm transition hover:bg-[#faf3e0]">
                       ▱ Facility area
                     </button>
                   </div>
                   <input ref={fileInputRef} type="file" accept=".kmz,.kml" onChange={handleImportFile} className="hidden" />
                   <button onClick={() => fileInputRef.current?.click()} disabled={importing}
-                    className="w-full px-3 py-2 text-xs font-bold bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors disabled:opacity-50">
+                    className="w-full rounded-lg bg-[#152238] px-3 py-2 text-[12px] font-semibold text-white shadow-sm transition hover:bg-[#1d2e49] disabled:opacity-50">
                     {importing ? 'Importing…' : '🌍 Import KMZ / KML (Google Earth)'}
                   </button>
-                  <label className="flex items-start gap-2 text-[11px] text-slate-600 cursor-pointer bg-green-50 border border-green-100 rounded-lg px-2.5 py-2">
+                  <label className="flex items-start gap-2 text-[11px] leading-snug text-[#74777C] cursor-pointer bg-[#efe8d5] border border-[#ebdcc0] rounded-lg px-3 py-2.5">
                     <input type="checkbox" checked={joinPoints} onChange={e => setJoinPoints(e.target.checked)} className="mt-0.5" />
                     <span><b>Connect points into one road.</b> Use this if your file is a series of pins along a route instead of a drawn path.</span>
                   </label>
-                  <p className="text-[10px] text-slate-400 text-center">Imports into the active project above</p>
+                  <p className="text-[11px] text-[#8c826e] text-center">Imports into the active project above</p>
                 </div>
               )}
 
               {/* Road panel — coordinate entry first */}
               {mode === 'road' && (
-                <div className="bg-blue-50 border border-blue-100 rounded-xl p-3 space-y-2.5">
-                  <p className="text-[11px] font-bold text-blue-700 uppercase tracking-wider">Paste the road coordinates</p>
+                <div className="rounded-xl border border-[#ebdcc0] bg-[#efe8d5] p-4 space-y-3">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#74777C]">Paste the road coordinates</p>
                   <textarea value={pasteText} onChange={e => setPasteText(e.target.value)} rows={6}
                     placeholder={'One point per line: longitude, latitude\n\n6.421, 8.512\n6.430, 8.520\n6.438, 8.529'}
-                    className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs font-mono" />
-                  <button onClick={parsePastedCoords} className="w-full px-2 py-1.5 text-xs font-bold bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+                    className="w-full rounded-lg border border-[#d9ccb2] bg-white px-2.5 py-2 text-[12px] font-mono text-[#1E1C10] shadow-sm placeholder:text-[#8c826e] focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10" />
+                  <button onClick={parsePastedCoords} className="w-full rounded-lg border border-[#d9ccb2] bg-white px-2.5 py-1.5 text-[12px] font-semibold text-[#1E1C10] shadow-sm transition hover:bg-[#faf3e0] tabular-nums">
                     ↧ Load {pasteText.trim() ? `(${pasteText.trim().split('\n').filter(Boolean).length} lines)` : 'points'}
                   </button>
-                  <p className="text-[10px] text-slate-500 text-center">
+                  <p className="text-[11px] text-[#74777C] text-center tabular-nums">
                     {draftRoad.length ? `✓ ${draftRoad.length} points loaded` : 'or click on the map to add points'}
                   </p>
-                  <div className="border-t border-blue-100 pt-2 space-y-2">
+                  <div className="border-t border-[#ebdcc0] pt-3 space-y-2">
                     <input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
                       placeholder="Road name (e.g. Section 1 alignment)"
-                      className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs" />
+                      className="w-full rounded-lg border border-[#d9ccb2] bg-white px-2.5 py-2 text-[12px] text-[#1E1C10] shadow-sm placeholder:text-[#8c826e] focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10" />
                     <input value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))}
                       placeholder="Notes (optional)"
-                      className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs" />
+                      className="w-full rounded-lg border border-[#d9ccb2] bg-white px-2.5 py-2 text-[12px] text-[#1E1C10] shadow-sm placeholder:text-[#8c826e] focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10" />
                   </div>
                   <div className="flex gap-1.5">
                     <button onClick={() => setDraftRoad(p => p.slice(0, -1))} disabled={!draftRoad.length}
-                      className="flex-1 px-2 py-1.5 text-xs font-semibold border border-slate-200 rounded-lg disabled:opacity-40">↶ Undo</button>
-                    <button onClick={cancelDraft} className="flex-1 px-2 py-1.5 text-xs font-semibold border border-slate-200 rounded-lg">Cancel</button>
+                      className="flex-1 rounded-lg border border-[#d9ccb2] bg-white px-2 py-1.5 text-[12px] font-semibold text-[#1E1C10] shadow-sm transition hover:bg-[#faf3e0] disabled:opacity-40">↶ Undo</button>
+                    <button onClick={cancelDraft} className="flex-1 rounded-lg border border-[#d9ccb2] bg-white px-2 py-1.5 text-[12px] font-semibold text-[#1E1C10] shadow-sm transition hover:bg-[#faf3e0]">Cancel</button>
                     <button onClick={saveRoad} disabled={saving || draftRoad.length < 2}
-                      className="flex-1 px-2 py-1.5 text-xs font-bold bg-[#152238] text-white rounded-lg disabled:opacity-40">Save</button>
+                      className="flex-1 rounded-lg bg-[#152238] px-2 py-1.5 text-[12px] font-semibold text-white shadow-sm transition hover:bg-[#1d2e49] disabled:opacity-40">Save</button>
                   </div>
                 </div>
               )}
 
               {/* Extraction panel */}
               {mode === 'extraction' && (
-                <div className="bg-red-50 border border-red-100 rounded-xl p-3 space-y-2.5">
-                  <p className="text-[11px] font-bold text-red-700 uppercase tracking-wider">Enter coordinates</p>
+                <div className="rounded-xl border border-[#ebdcc0] bg-[#efe8d5] p-4 space-y-3">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#74777C]">Enter coordinates</p>
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="block text-[10px] font-bold text-slate-500 mb-0.5">Latitude</label>
+                      <label className="block text-[11px] font-medium text-[#74777C] mb-1">Latitude</label>
                       <input type="number" step="any" value={latInput} onChange={e => setLatInput(e.target.value)}
                         placeholder="8.51234"
-                        className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs font-mono" />
+                        className="w-full rounded-lg border border-[#d9ccb2] bg-white px-2.5 py-2 text-[12px] font-mono text-[#1E1C10] shadow-sm tabular-nums placeholder:text-[#8c826e] focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10" />
                     </div>
                     <div>
-                      <label className="block text-[10px] font-bold text-slate-500 mb-0.5">Longitude</label>
+                      <label className="block text-[11px] font-medium text-[#74777C] mb-1">Longitude</label>
                       <input type="number" step="any" value={lngInput} onChange={e => setLngInput(e.target.value)}
                         placeholder="6.42100"
-                        className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-xs font-mono" />
+                        className="w-full rounded-lg border border-[#d9ccb2] bg-white px-2.5 py-2 text-[12px] font-mono text-[#1E1C10] shadow-sm tabular-nums placeholder:text-[#8c826e] focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10" />
                     </div>
                   </div>
                   <button onClick={flyToDraftPoint} disabled={!draftPoint}
-                    className="w-full px-2 py-1.5 text-xs font-bold bg-slate-700 text-white rounded-lg disabled:opacity-40">
+                    className="w-full rounded-lg border border-[#d9ccb2] bg-white px-2 py-1.5 text-[12px] font-semibold text-[#1E1C10] shadow-sm transition hover:bg-[#faf3e0] disabled:opacity-40">
                     🎯 Go to coordinate
                   </button>
-                  <p className="text-[10px] text-slate-500 text-center">
+                  <p className="text-[11px] text-[#74777C] text-center tabular-nums">
                     {draftPoint ? `✓ ${draftPoint[1].toFixed(5)}, ${draftPoint[0].toFixed(5)}` : 'or click directly on the map'}
                   </p>
-                  <div className="border-t border-red-100 pt-2 space-y-2">
+                  <div className="border-t border-[#ebdcc0] pt-3 space-y-2">
                     <input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
                       placeholder="Site name (e.g. Borrow pit A)"
-                      className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs" />
+                      className="w-full rounded-lg border border-[#d9ccb2] bg-white px-2.5 py-2 text-[12px] text-[#1E1C10] shadow-sm placeholder:text-[#8c826e] focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10" />
                     <select value={form.category} onChange={e => setForm(f => ({ ...f, category: e.target.value }))}
-                      className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs bg-white">
+                      className="w-full rounded-lg border border-[#d9ccb2] bg-white px-2.5 py-2 text-[12px] font-medium text-[#1E1C10] shadow-sm focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10">
                       <option value="">Select category…</option>
                       {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
                     </select>
                     {form.category && (
-                      <div className="flex items-center gap-1.5 text-[10px] text-slate-500">
-                        <span className="w-3 h-3 rounded-full" style={{ background: CATEGORY_COLORS[form.category] }} />
+                      <div className="flex items-center gap-1.5 text-[11px] text-[#74777C]">
+                        <span className="w-2.5 h-2.5 rounded-full" style={{ background: CATEGORY_COLORS[form.category] }} />
                         Pin colour for {form.category}
                       </div>
                     )}
                     <input value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))}
                       placeholder="Notes (optional)"
-                      className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs" />
+                      className="w-full rounded-lg border border-[#d9ccb2] bg-white px-2.5 py-2 text-[12px] text-[#1E1C10] shadow-sm placeholder:text-[#8c826e] focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10" />
                   </div>
                   <div className="flex gap-1.5">
-                    <button onClick={cancelDraft} className="flex-1 px-2 py-1.5 text-xs font-semibold border border-slate-200 rounded-lg">Cancel</button>
+                    <button onClick={cancelDraft} className="flex-1 rounded-lg border border-[#d9ccb2] bg-white px-2 py-1.5 text-[12px] font-semibold text-[#1E1C10] shadow-sm transition hover:bg-[#faf3e0]">Cancel</button>
                     <button onClick={saveExtraction} disabled={saving || !draftPoint}
-                      className="flex-1 px-2 py-1.5 text-xs font-bold bg-[#e63946] text-white rounded-lg disabled:opacity-40">Save</button>
+                      className="flex-1 rounded-lg bg-[#152238] px-2 py-1.5 text-[12px] font-semibold text-white shadow-sm transition hover:bg-[#1d2e49] disabled:opacity-40">Save</button>
                   </div>
                 </div>
               )}
 
               {/* Facility pin / area panel */}
               {(mode === 'facility' || mode === 'farea') && (
-                <div className="bg-purple-50 border border-purple-100 rounded-xl p-3 space-y-2.5">
-                  <p className="text-[11px] font-bold text-purple-700 uppercase tracking-wider">
+                <div className="rounded-xl border border-[#ebdcc0] bg-[#efe8d5] p-4 space-y-3">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#74777C]">
                     {mode === 'facility' ? 'New facility (pin)' : 'New facility (area)'}
                   </p>
                   <div>
-                    <label className="block text-[10px] font-bold text-slate-500 mb-0.5">Facility type</label>
+                    <label className="block text-[11px] font-medium text-[#74777C] mb-1">Facility type</label>
                     <select value={facilityType} onChange={e => setFacilityType(e.target.value)}
-                      className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs bg-white">
+                      className="w-full rounded-lg border border-[#d9ccb2] bg-white px-2.5 py-2 text-[12px] font-medium text-[#1E1C10] shadow-sm focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10">
                       {FACILITY_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
                     </select>
-                    <div className="flex items-center gap-1.5 mt-1 text-[10px] text-slate-500">
-                      <span className="w-3 h-3 rounded-full" style={{ background: FACILITY_COLORS[facilityType] }} />
+                    <div className="flex items-center gap-1.5 mt-1.5 text-[11px] text-[#74777C]">
+                      <span className="w-2.5 h-2.5 rounded-full" style={{ background: FACILITY_COLORS[facilityType] }} />
                       Colour for {facilityType}
                     </div>
                   </div>
-                  <p className="text-[11px] text-purple-800 font-semibold">
+                  <p className="text-[11px] font-medium text-[#1E1C10] tabular-nums">
                     {mode === 'facility'
                       ? (draftPoint ? `✓ ${draftPoint[1].toFixed(5)}, ${draftPoint[0].toFixed(5)}` : 'Click on the map to place the pin.')
                       : `Click on the map to outline the area (${draftRoad.length} point${draftRoad.length !== 1 ? 's' : ''}).`}
                   </p>
                   <input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
                     placeholder="Name (e.g. Main laydown yard)"
-                    className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs" />
+                    className="w-full rounded-lg border border-[#d9ccb2] bg-white px-2.5 py-2 text-[12px] text-[#1E1C10] shadow-sm placeholder:text-[#8c826e] focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10" />
                   <input value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))}
                     placeholder="Notes (optional)"
-                    className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs" />
+                    className="w-full rounded-lg border border-[#d9ccb2] bg-white px-2.5 py-2 text-[12px] text-[#1E1C10] shadow-sm placeholder:text-[#8c826e] focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10" />
                   <div className="flex gap-1.5">
                     {mode === 'farea' && (
                       <button onClick={() => setDraftRoad(p => p.slice(0, -1))} disabled={!draftRoad.length}
-                        className="px-2 py-1.5 text-xs font-semibold border border-slate-200 rounded-lg disabled:opacity-40">↶</button>
+                        className="rounded-lg border border-[#d9ccb2] bg-white px-2 py-1.5 text-[12px] font-semibold text-[#1E1C10] shadow-sm transition hover:bg-[#faf3e0] disabled:opacity-40">↶</button>
                     )}
-                    <button onClick={cancelDraft} className="flex-1 px-2 py-1.5 text-xs font-semibold border border-slate-200 rounded-lg">Cancel</button>
+                    <button onClick={cancelDraft} className="flex-1 rounded-lg border border-[#d9ccb2] bg-white px-2 py-1.5 text-[12px] font-semibold text-[#1E1C10] shadow-sm transition hover:bg-[#faf3e0]">Cancel</button>
                     <button onClick={mode === 'facility' ? saveFacilityPin : saveFacilityArea}
                       disabled={saving || (mode === 'facility' ? !draftPoint : draftRoad.length < 3)}
-                      className="flex-1 px-2 py-1.5 text-xs font-bold bg-[#8338ec] text-white rounded-lg disabled:opacity-40">Save</button>
+                      className="flex-1 rounded-lg bg-[#152238] px-2 py-1.5 text-[12px] font-semibold text-white shadow-sm transition hover:bg-[#1d2e49] disabled:opacity-40">Save</button>
                   </div>
                 </div>
               )}
             </div>
           )}
 
-          {msg && <p className={`text-xs font-semibold ${msg.startsWith('✓') ? 'text-green-600' : 'text-amber-600'}`}>{msg}</p>}
+          {msg && <p className={`text-[12px] font-medium ${msg.startsWith('✓') ? 'text-[#10b981]' : 'text-[#d97706]'}`}>{msg}</p>}
 
           {/* Display controls */}
           <div>
-            <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">Display</label>
-            <label className="flex items-center gap-2 text-xs text-slate-600 mb-2 cursor-pointer">
+            <label className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#8c826e] mb-2.5">Display</label>
+            <label className="flex items-center gap-2 text-[12px] text-[#1E1C10] mb-2.5 cursor-pointer">
               <input type="checkbox" checked={showLabels} onChange={e => setShowLabels(e.target.checked)} />
               Show city & country names
             </label>
-            <label className="flex items-center gap-2 text-xs text-slate-600 mb-2 cursor-pointer">
+            <label className="flex items-center gap-2 text-[12px] text-[#1E1C10] mb-2.5 cursor-pointer">
               <input type="checkbox" checked={showFacilities} onChange={e => setShowFacilities(e.target.checked)} />
               Show facilities
             </label>
-            <details className="mb-2">
-              <summary className="text-[10px] text-slate-500 cursor-pointer">Facility colours</summary>
-              <div className="flex flex-wrap gap-x-3 gap-y-1 mt-1.5">
+            <details className="mb-3">
+              <summary className="text-[11px] text-[#74777C] cursor-pointer">Facility colours</summary>
+              <div className="flex flex-wrap gap-x-3 gap-y-1.5 mt-2">
                 {FACILITY_TYPES.map(t => (
-                  <span key={t} className="inline-flex items-center gap-1 text-[10px] text-slate-600">
+                  <span key={t} className="inline-flex items-center gap-1 text-[11px] text-[#74777C]">
                     <span className="w-2.5 h-2.5 rounded-sm" style={{ background: FACILITY_COLORS[t] }} />{t}
                   </span>
                 ))}
               </div>
             </details>
             {/* Imagery date picker (Esri Wayback) */}
-            <div className="mb-3">
-              <p className="text-[10px] text-slate-500 mb-0.5">Satellite imagery</p>
+            <div className="mb-4">
+              <p className="text-[11px] text-[#74777C] mb-1.5">Satellite imagery</p>
               <select value={imagery} onChange={e => setImagery(e.target.value === 'esri' ? 'esri' : Number(e.target.value))}
-                className="w-full px-2 py-1.5 text-xs border border-slate-200 rounded-lg bg-white">
+                className="w-full rounded-lg border border-[#d9ccb2] bg-white px-2.5 py-2 text-[12px] font-medium text-[#1E1C10] shadow-sm tabular-nums focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10">
                 <option value="esri">Latest available (Esri)</option>
                 {wayback.map(w => <option key={w.num} value={w.num}>📅 {w.date}</option>)}
               </select>
               {imagery !== 'esri' && (
-                <p className="text-[10px] text-slate-400 mt-0.5">Showing imagery captured {wayback.find(w => w.num === imagery)?.date}</p>
+                <p className="text-[11px] text-[#8c826e] mt-1 tabular-nums">Showing imagery captured {wayback.find(w => w.num === imagery)?.date}</p>
               )}
             </div>
-            <div className="mb-3">
-              <div className="flex justify-between text-[10px] text-slate-500 mb-0.5">
-                <span>3D terrain intensity</span><span>{exaggeration.toFixed(1)}×</span>
+            <div className="mb-4">
+              <div className="flex justify-between text-[11px] text-[#74777C] mb-1.5">
+                <span>3D terrain intensity</span><span className="tabular-nums font-medium text-[#1E1C10]">{exaggeration.toFixed(1)}×</span>
               </div>
               <input type="range" min="0" max="3" step="0.2" value={exaggeration}
                 onChange={e => setExaggeration(Number(e.target.value))} className="w-full" />
             </div>
             {/* Road colour mode */}
             <div>
-              <p className="text-[10px] text-slate-500 mb-1">Colour roads by</p>
-              <div className="flex gap-1">
+              <p className="text-[11px] text-[#74777C] mb-1.5">Colour roads by</p>
+              <div className="flex gap-1.5">
                 <button onClick={() => setColorMode('section')}
-                  className={`flex-1 px-2 py-1 text-[10px] font-bold rounded-lg border ${colorMode === 'section' ? 'bg-[#152238] text-white border-[#152238]' : 'bg-white text-slate-500 border-slate-200'}`}>
+                  className={`flex-1 rounded-lg border px-2 py-1.5 text-[11px] font-semibold shadow-sm transition ${colorMode === 'section' ? 'bg-[#152238] text-white border-[#152238]' : 'bg-white text-[#1E1C10] border-[#d9ccb2] hover:bg-[#faf3e0]'}`}>
                   Section
                 </button>
                 <button onClick={() => setColorMode('progress')}
-                  className={`flex-1 px-2 py-1 text-[10px] font-bold rounded-lg border ${colorMode === 'progress' ? 'bg-[#152238] text-white border-[#152238]' : 'bg-white text-slate-500 border-slate-200'}`}>
+                  className={`flex-1 rounded-lg border px-2 py-1.5 text-[11px] font-semibold shadow-sm transition ${colorMode === 'progress' ? 'bg-[#152238] text-white border-[#152238]' : 'bg-white text-[#1E1C10] border-[#d9ccb2] hover:bg-[#faf3e0]'}`}>
                   Construction %
                 </button>
               </div>
               {colorMode === 'progress' && (
-                <div className="flex flex-wrap gap-1.5 mt-2 text-[9px]">
+                <div className="flex flex-wrap gap-x-2.5 gap-y-1.5 mt-2.5 text-[10px] text-[#74777C] tabular-nums">
                   {[['<25%','#ef4444'],['25–49%','#f59e0b'],['50–79%','#84cc16'],['≥80%','#22c55e'],['no link','#9ca3af']].map(([l,c]) => (
-                    <span key={l} className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full" style={{background:c}} />{l}</span>
+                    <span key={l} className="flex items-center gap-1"><span className="w-2 h-2 rounded-full" style={{background:c}} />{l}</span>
                   ))}
                 </div>
               )}
@@ -1157,41 +1157,41 @@ export default function MapPage({ user }) {
 
           {/* Layers / feature list */}
           <div>
-            <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">Layers</label>
+            <label className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#8c826e] mb-2.5">Layers</label>
             <div className="space-y-3">
               {byProject.map(({ project, items }) => (
-                <div key={project} className="border border-slate-100 rounded-xl overflow-hidden">
-                  <label className="flex items-center gap-2 px-3 py-2 bg-slate-50 cursor-pointer">
+                <div key={project} className="border border-[#ebdcc0] rounded-lg overflow-hidden">
+                  <label className="flex items-center gap-2 px-3 py-2.5 bg-[#faf3e0] border-b border-[#e5dcbf] cursor-pointer">
                     <input type="checkbox" checked={!!visible[project]}
                       onChange={e => setVisible(v => ({ ...v, [project]: e.target.checked }))} />
-                    <span className="w-3 h-3 rounded-full" style={{ background: colorForProject(project, projects) }} />
-                    <span className="text-xs font-bold text-slate-700 flex-1">{project}</span>
-                    <span className="text-[10px] text-slate-400">{items.length}</span>
+                    <span className="w-2.5 h-2.5 rounded-full" style={{ background: colorForProject(project, projects) }} />
+                    <span className="text-[12px] font-semibold text-[#1E1C10] flex-1 truncate">{project}</span>
+                    <span className="text-[11px] text-[#8c826e] tabular-nums">{items.length}</span>
                   </label>
                   {items.length > 0 && (
-                    <ul className="divide-y divide-slate-50">
+                    <ul className="divide-y divide-[#e5dcbf]">
                       {items.map(f => (
-                        <li key={f.id} className="flex items-center gap-2 px-3 py-2 group hover:bg-amber-50/40">
-                          <span className="w-3 h-3 rounded-full flex-shrink-0 mt-1 border border-white/40" style={{ background: featureColor(f) }} />
+                        <li key={f.id} className="flex items-center gap-2 px-3 py-2 group transition hover:bg-[#efe8d5]">
+                          <span className="w-2.5 h-2.5 rounded-full flex-shrink-0 mt-1" style={{ background: featureColor(f) }} />
                           <div className="flex-1 min-w-0">
                             <button onClick={() => flyTo(f)} className="text-left w-full min-w-0">
-                              <p className="text-xs font-semibold text-slate-700 truncate">{f.name}</p>
-                              {f.type === 'extraction' && f.category && <p className="text-[10px] text-red-500 truncate">{f.category}</p>}
+                              <p className="text-[12px] font-medium text-[#1E1C10] truncate">{f.name}</p>
+                              {f.type === 'extraction' && f.category && <p className="text-[11px] text-[#74777C] truncate">{f.category}</p>}
                             </button>
                             {/* Construction link — roads only */}
                             {f.type === 'road' && (
                               <div className="mt-1 flex items-center gap-1.5">
                                 {canEdit ? (
                                   <select value={linkedSection(f) || ''} onChange={e => setLink(f, e.target.value)}
-                                    className="text-[10px] border border-slate-200 rounded px-1 py-0.5 bg-white max-w-[150px]">
+                                    className="text-[11px] rounded-md border border-[#d9ccb2] bg-white px-1.5 py-1 text-[#1E1C10] max-w-[150px] focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10">
                                     <option value="">— link to section —</option>
                                     {sections.map(s => <option key={s.label} value={s.label}>{s.label}</option>)}
                                   </select>
                                 ) : linkedSection(f) && (
-                                  <span className="text-[10px] text-slate-500">{linkedSection(f)}</span>
+                                  <span className="text-[11px] text-[#74777C]">{linkedSection(f)}</span>
                                 )}
                                 {linkedSection(f) && sectionAvg(linkedSection(f)) != null && (
-                                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded text-white"
+                                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full text-white tabular-nums"
                                     style={{ background: progressColor(sectionAvg(linkedSection(f))) }}>
                                     {sectionAvg(linkedSection(f))}%
                                   </span>
@@ -1201,7 +1201,7 @@ export default function MapPage({ user }) {
                           </div>
                           {canEdit && (
                             <button onClick={() => deleteFeature(f)}
-                              className="text-slate-300 hover:text-red-500 opacity-0 group-hover:opacity-100 text-xs mt-1">✕</button>
+                              className="text-[#d9ccb2] transition hover:text-[#dc2626] opacity-0 group-hover:opacity-100 text-xs mt-1">✕</button>
                           )}
                         </li>
                       ))}
@@ -1209,7 +1209,7 @@ export default function MapPage({ user }) {
                   )}
                 </div>
               ))}
-              {projects.length === 0 && <p className="text-xs text-slate-400 italic">No projects found.</p>}
+              {projects.length === 0 && <p className="text-[12px] text-[#8c826e]">No projects found.</p>}
             </div>
           </div>
         </div>
@@ -1219,14 +1219,14 @@ export default function MapPage({ user }) {
       <div className="flex-1 relative">
         <div ref={containerRef} className="absolute inset-0" />
         {mode !== 'view' && (
-          <div className="absolute top-3 left-1/2 -translate-x-1/2 bg-[#152238] text-white text-xs font-bold px-4 py-2 rounded-full shadow-lg z-10">
+          <div className="absolute top-3 left-1/2 -translate-x-1/2 bg-[#152238] text-white text-[12px] font-semibold px-4 py-2 rounded-full shadow-[0_4px_12px_rgba(16,24,40,0.18)] z-10 tabular-nums">
             {mode === 'road' ? '✏️ Drawing road — click to add points'
               : mode === 'farea' ? `▱ Outlining ${facilityType} — click to add corners`
               : mode === 'facility' ? `🏗️ Click to place ${facilityType}`
               : '📍 Click to place extraction site'}
           </div>
         )}
-        <div className="absolute bottom-2 right-2 bg-white/85 text-[10px] text-slate-600 px-2 py-1 rounded-md shadow z-10 max-w-[280px]">
+        <div className="absolute bottom-2 right-2 bg-white/90 border border-[#ebdcc0] text-[10px] leading-snug text-[#74777C] px-2.5 py-1.5 rounded-lg shadow-sm z-10 max-w-[280px] tabular-nums">
           {imagery === 'esri'
             ? '🛰️ Esri World Imagery — latest available, date varies by area. Pick a date in Display → Satellite imagery.'
             : `🛰️ Esri Wayback — imagery captured ${wayback.find(w => w.num === imagery)?.date || ''}`}

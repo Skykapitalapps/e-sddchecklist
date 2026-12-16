@@ -57,10 +57,10 @@ function Fig({ label, value, tone = 'navy', suffix }) {
   const t = TONE[tone] || TONE.navy;
   const unknown = value == null;
   return (
-    <div className="px-3 py-2 rounded-lg border" style={{ background: unknown ? C.sand : t.bg, borderColor: unknown ? C.line : t.border }}>
-      <div className="text-[10px] font-bold uppercase tracking-wide" style={{ color: C.muted }}>{label}</div>
-      <div className="text-[19px] font-bold leading-tight" style={{ color: unknown ? C.faint : t.value }}>
-        {fmt(value)}{!unknown && suffix ? <span className="text-[12px] font-semibold"> {suffix}</span> : null}
+    <div className="px-3.5 py-2.5 rounded-lg border" style={{ background: unknown ? C.sand : t.bg, borderColor: unknown ? C.line : t.border }}>
+      <div className="text-[10px] font-semibold uppercase tracking-[0.08em]" style={{ color: C.muted }}>{label}</div>
+      <div className="text-[20px] font-semibold leading-none tracking-[-0.02em] tabular-nums mt-1.5" style={{ color: unknown ? C.faint : t.value }}>
+        {fmt(value)}{!unknown && suffix ? <span className="text-[12px] font-medium"> {suffix}</span> : null}
       </div>
     </div>
   );
@@ -68,10 +68,10 @@ function Fig({ label, value, tone = 'navy', suffix }) {
 
 function Block({ title, children, aside }) {
   return (
-    <div className="mt-4">
-      <div className="flex items-baseline justify-between gap-2 mb-2">
-        <h4 className="text-[12px] font-bold uppercase tracking-wide" style={{ color: C.navy }}>{title}</h4>
-        {aside ? <span className="text-[11px] font-medium text-right" style={{ color: C.muted }}>{aside}</span> : null}
+    <div className="mt-5">
+      <div className="flex items-baseline justify-between gap-2 mb-2.5">
+        <h4 className="text-[11px] font-semibold uppercase tracking-[0.08em]" style={{ color: C.muted }}>{title}</h4>
+        {aside ? <span className="text-[11px] font-medium text-right tabular-nums" style={{ color: C.faint }}>{aside}</span> : null}
       </div>
       {children}
     </div>
@@ -322,41 +322,41 @@ export default function PlacesMap({ filterOrg, filterSite, snapshot, onSelect, o
   }, [data]);
 
   if (!maplibregl) {
-    return <div className="text-[13px] p-4 rounded-lg border" style={{ background: C.sand, borderColor: C.line, color: C.muted }}>
+    return <div className="text-[13px] leading-relaxed p-6 rounded-xl border shadow-[0_1px_2px_rgba(16,24,40,0.04),0_1px_3px_rgba(16,24,40,0.06)]" style={{ background: C.white, borderColor: C.line, color: C.muted }}>
       The map library did not load, so the map cannot be drawn. Everything else on this dashboard is unaffected.
     </div>;
   }
 
   return (
-    <div className="grid gap-4" style={{ gridTemplateColumns: 'minmax(0,1fr)' }}>
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
+    <div className="grid gap-5" style={{ gridTemplateColumns: 'minmax(0,1fr)' }}>
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
         {/* ── the canvas ── */}
-        <div className="rounded-xl overflow-hidden border relative" style={{ borderColor: C.line, background: '#0f172a' }}>
+        <div className="rounded-xl overflow-hidden border relative shadow-[0_1px_2px_rgba(16,24,40,0.04),0_1px_3px_rgba(16,24,40,0.06)]" style={{ borderColor: C.line, background: '#1E1C10' }}>
           <div ref={holder} style={{ height: 620 }} />
 
           {state === 'loading' && (
-            <div className="absolute inset-0 grid place-items-center text-[13px] font-medium" style={{ color: '#cbd5e1', background: 'rgba(15,23,42,.6)' }}>
+            <div className="absolute inset-0 grid place-items-center text-[13px] font-medium" style={{ color: '#ebdcc0', background: 'rgba(16,24,40,.6)' }}>
               Loading the geography…
             </div>
           )}
           {state === 'error' && (
-            <div className="absolute inset-0 grid place-items-center text-[13px] font-medium px-6 text-center" style={{ color: '#fecaca', background: 'rgba(15,23,42,.8)' }}>
+            <div className="absolute inset-0 grid place-items-center text-[13px] font-medium px-6 text-center leading-relaxed" style={{ color: '#fecaca', background: 'rgba(16,24,40,.8)' }}>
               The places data could not be read. No positions are shown rather than guessed ones.
             </div>
           )}
 
           {/* ── legend ── */}
-          <div className="absolute left-3 bottom-3 rounded-lg px-3 py-2.5 text-[11px]"
-            style={{ background: 'rgba(15,23,42,.86)', color: '#e2e8f0', backdropFilter: 'blur(4px)', maxWidth: 300 }}>
-            <div className="font-bold uppercase tracking-wide mb-1.5" style={{ fontSize: 10, color: '#94a3b8' }}>How well each position is known</div>
+          <div className="absolute left-3 bottom-3 rounded-xl px-3.5 py-3 text-[11px] leading-snug shadow-[0_4px_12px_rgba(16,24,40,0.24)]"
+            style={{ background: 'rgba(16,24,40,.88)', color: '#ebdcc0', border: '1px solid rgba(255,255,255,.1)', backdropFilter: 'blur(6px)', maxWidth: 300 }}>
+            <div className="font-semibold uppercase tracking-[0.08em] mb-2" style={{ fontSize: 10, color: '#8c826e' }}>How well each position is known</div>
             {['surveyed', 'geocoded'].map(k => (
-              <div key={k} className="flex items-start gap-2 mb-1">
+              <div key={k} className="flex items-start gap-2 mb-1.5">
                 <span className="inline-block flex-shrink-0 rounded-full mt-1"
                   style={{ width: 9, height: 9, background: TIERS[k].color, border: '1.5px solid #0f172a', boxShadow: '0 0 0 1px ' + TIERS[k].color }} />
                 <span><b>{TIERS[k].label}</b> — {TIERS[k].note}</span>
               </div>
             ))}
-            <div className="flex items-start gap-2 mt-1.5 pt-1.5" style={{ borderTop: '1px solid rgba(148,163,184,.3)' }}>
+            <div className="flex items-start gap-2 mt-2 pt-2" style={{ borderTop: '1px solid rgba(255,255,255,.12)' }}>
               <span className="inline-block flex-shrink-0 mt-1.5" style={{ width: 14, height: 3, background: ROAD_COLOR.LCCH }} />
               <span>Lagos–Calabar alignment</span>
             </div>
@@ -364,23 +364,22 @@ export default function PlacesMap({ filterOrg, filterSite, snapshot, onSelect, o
               <span className="inline-block flex-shrink-0 mt-1.5" style={{ width: 14, height: 3, background: ROAD_COLOR.SBSH }} />
               <span>Sokoto–Badagry alignment</span>
             </div>
-            <label className="flex items-center gap-2 mt-2 pt-1.5 cursor-pointer" style={{ borderTop: '1px solid rgba(148,163,184,.3)' }}>
+            <label className="flex items-center gap-2 mt-2.5 pt-2 cursor-pointer" style={{ borderTop: '1px solid rgba(255,255,255,.12)' }}>
               <input type="checkbox" checked={showStations} onChange={e => setShowStations(e.target.checked)} />
-              <span>Environmental monitoring stations{data ? ' (' + data.stations.length + ')' : ''}</span>
+              <span className="tabular-nums">Environmental monitoring stations{data ? ' (' + data.stations.length + ')' : ''}</span>
             </label>
           </div>
 
           {(filterSite || pickedAlign != null) && (
             <button onClick={clear}
-              className="absolute right-3 top-3 px-2.5 py-1.5 rounded-lg text-[11px] font-bold"
-              style={{ background: 'rgba(15,23,42,.86)', color: '#e2e8f0' }}>
+              className="absolute right-3 top-3 px-3 py-1.5 rounded-lg text-[12px] font-semibold bg-[#152238] text-white ring-1 ring-white/15 shadow-sm transition hover:bg-[#1d2e49]">
               Clear selection
             </button>
           )}
         </div>
 
         {/* ── the panel ── */}
-        <div className="rounded-xl border p-4 overflow-auto" style={{ borderColor: C.line, background: C.white, maxHeight: 620 }}>
+        <div className="rounded-xl border p-5 overflow-auto shadow-[0_1px_2px_rgba(16,24,40,0.04),0_1px_3px_rgba(16,24,40,0.06)]" style={{ borderColor: C.line, background: C.white, maxHeight: 620 }}>
           <YardPanel data={data} selected={selected} selectedAlignment={selectedAlignment}
             snap={snap} filterSite={filterSite} onSelect={onSelect} />
         </div>
@@ -388,25 +387,25 @@ export default function PlacesMap({ filterOrg, filterSite, snapshot, onSelect, o
 
       {/* ── what the map cannot show ── */}
       {data && (offMap.corridor.length > 0 || offMap.unplaced.length > 0) && (
-        <div className="rounded-xl border p-4" style={{ borderColor: C.line, background: C.white }}>
-          <h3 className="text-[13px] font-bold mb-1" style={{ color: C.navy }}>
+        <div className="rounded-xl border p-6 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_1px_3px_rgba(16,24,40,0.06)]" style={{ borderColor: C.line, background: C.white }}>
+          <h3 className="text-[15px] font-semibold tracking-[-0.01em] tabular-nums mb-1.5" style={{ color: C.ink }}>
             Not on the map — {offMap.corridor.length + offMap.unplaced.length} of {data.places.length} yards
           </h3>
-          <p className="text-[12px] mb-3" style={{ color: C.muted }}>
+          <p className="text-[12.5px] leading-relaxed mb-4" style={{ color: C.muted }}>
             These have no position anywhere in this system. They are still selectable: clicking one filters the
             whole dashboard to it, exactly as clicking a pin does.
           </p>
           {offMap.corridor.length > 0 && (
-            <div className="mb-3">
-              <div className="text-[11px] font-bold uppercase tracking-wide mb-1.5" style={{ color: TIERS.corridor.color }}>
+            <div className="mb-5">
+              <div className="text-[11px] font-semibold uppercase tracking-[0.08em] tabular-nums mb-2" style={{ color: TONE.amber.value }}>
                 Section known, position not ({offMap.corridor.length})
               </div>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-2">
                 {offMap.corridor.map(p => (
                   <button key={p.site} onClick={() => pick(p)}
-                    className="px-2.5 py-1 rounded-md text-[12px] font-semibold border transition-colors"
+                    className="px-3 py-1.5 rounded-lg text-[12px] font-semibold border shadow-sm transition-colors"
                     style={{
-                      background: p.site === filterSite ? C.navy : C.sand,
+                      background: p.site === filterSite ? C.navy : C.white,
                       color: p.site === filterSite ? '#fff' : C.ink,
                       borderColor: p.site === filterSite ? C.navy : C.ctrl,
                     }}
@@ -420,13 +419,13 @@ export default function PlacesMap({ filterOrg, filterSite, snapshot, onSelect, o
           )}
           {offMap.unplaced.length > 0 && (
             <div>
-              <div className="text-[11px] font-bold uppercase tracking-wide mb-1.5" style={{ color: C.muted }}>
+              <div className="text-[11px] font-semibold uppercase tracking-[0.08em] tabular-nums mb-2" style={{ color: C.faint }}>
                 No location at all ({offMap.unplaced.length})
               </div>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-2">
                 {offMap.unplaced.map(p => (
                   <button key={p.site} onClick={() => pick(p)}
-                    className="px-2.5 py-1 rounded-md text-[12px] font-semibold border transition-colors"
+                    className="px-3 py-1.5 rounded-lg text-[12px] font-medium border shadow-sm transition-colors"
                     style={{
                       background: p.site === filterSite ? C.navy : C.white,
                       color: p.site === filterSite ? '#fff' : C.muted,
@@ -459,18 +458,18 @@ function YardPanel({ data, selected, selectedAlignment, snap, filterSite, onSele
     const secs = selectedAlignment.properties.sections || [];
     return (
       <div>
-        <h3 className="text-[15px] font-bold" style={{ color: C.navy }}>{selectedAlignment.properties.label}</h3>
-        <p className="text-[12px] mt-1" style={{ color: C.muted }}>
+        <h3 className="text-[15px] font-semibold tracking-[-0.01em]" style={{ color: C.ink }}>{selectedAlignment.properties.label}</h3>
+        <p className="text-[12px] leading-relaxed mt-1.5" style={{ color: C.muted }}>
           {selectedAlignment.properties.road === 'SBSH' ? 'Sokoto–Badagry Super Highway' : 'Lagos–Calabar Coastal Road'}
           {' · surveyed alignment, imported as “'}{selectedAlignment.properties.source_name}{'”'}
         </p>
         {secs.length > 1 && (
           <Block title="Which section" aside={secs.length + ' on this stretch'}>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-2">
               {secs.map(s => (
                 <button key={s.site} onClick={() => onSelect(s.org, s.site)}
-                  className="px-2.5 py-1 rounded-md text-[12px] font-semibold border"
-                  style={{ background: C.sand, color: C.ink, borderColor: C.ctrl }}>
+                  className="px-3 py-1.5 rounded-lg text-[12px] font-semibold border bg-white shadow-sm transition-colors hover:bg-[#faf3e0]"
+                  style={{ color: C.ink, borderColor: C.ctrl }}>
                   {s.site}
                 </button>
               ))}
@@ -479,7 +478,7 @@ function YardPanel({ data, selected, selectedAlignment, snap, filterSite, onSele
         )}
         {secs.length === 0 && (
           <Block title="Grievances">
-            <p className="text-[12px] px-3 py-2 rounded-lg" style={{ background: C.sand, color: C.muted }}>
+            <p className="text-[12px] leading-relaxed px-3.5 py-3 rounded-lg border" style={{ background: C.sand, borderColor: C.line, color: C.muted }}>
               No grievance section is registered against this stretch, so there are no community figures to show.
               The road is surveyed; the register simply has no entry for it.
             </p>
@@ -493,20 +492,20 @@ function YardPanel({ data, selected, selectedAlignment, snap, filterSite, onSele
     const tiers = data.tiers || {};
     return (
       <div>
-        <h3 className="text-[15px] font-bold" style={{ color: C.navy }}>Pick a yard or a road</h3>
-        <p className="text-[12px] mt-1.5 mb-3" style={{ color: C.muted }}>
+        <h3 className="text-[15px] font-semibold tracking-[-0.01em]" style={{ color: C.ink }}>Pick a yard or a road</h3>
+        <p className="text-[12px] leading-relaxed mt-1.5 mb-4" style={{ color: C.muted }}>
           Clicking a pin filters this whole dashboard to that yard — HSE, Environment, Workforce and the
           Grievance Tracker all follow. Clicking an alignment filters to that road section.
         </p>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-2.5">
           {Object.keys(TIERS).filter(k => tiers[k]).map(k => (
-            <div key={k} className="px-3 py-2 rounded-lg border" style={{ background: C.sand, borderColor: C.line }}>
+            <div key={k} className="px-3.5 py-3 rounded-lg border" style={{ background: C.subtle, borderColor: C.line }}>
               <div className="flex items-center gap-1.5">
                 <span className="inline-block rounded-full" style={{ width: 8, height: 8, background: TIERS[k].color }} />
-                <span className="text-[10px] font-bold uppercase tracking-wide" style={{ color: C.muted }}>{TIERS[k].label}</span>
+                <span className="text-[10px] font-semibold uppercase tracking-[0.08em]" style={{ color: C.muted }}>{TIERS[k].label}</span>
               </div>
-              <div className="text-[19px] font-bold leading-tight" style={{ color: C.navy }}>{tiers[k]}</div>
-              <div className="text-[11px] leading-snug mt-0.5" style={{ color: C.faint }}>{TIERS[k].note}</div>
+              <div className="text-[22px] font-semibold leading-none tracking-[-0.02em] tabular-nums mt-2" style={{ color: C.ink }}>{tiers[k]}</div>
+              <div className="text-[11px] leading-snug mt-1.5" style={{ color: C.faint }}>{TIERS[k].note}</div>
             </div>
           ))}
         </div>
@@ -526,8 +525,8 @@ function YardPanel({ data, selected, selectedAlignment, snap, filterSite, onSele
       <div className="flex items-start gap-2">
         <span className="inline-block rounded-full flex-shrink-0 mt-1.5" style={{ width: 10, height: 10, background: tier.color }} />
         <div className="min-w-0">
-          <h3 className="text-[15px] font-bold leading-tight" style={{ color: C.navy }}>{p.site_name}</h3>
-          <p className="text-[11px] font-semibold mt-0.5" style={{ color: C.muted }}>
+          <h3 className="text-[15px] font-semibold leading-tight tracking-[-0.01em]" style={{ color: C.ink }}>{p.site_name}</h3>
+          <p className="text-[11.5px] font-medium mt-1" style={{ color: C.muted }}>
             {p.site_type || 'Yard'}
             {p.project_name ? ' · ' + p.project_name : ''}
             {p.section ? ' · ' + p.section : ''}
@@ -536,20 +535,20 @@ function YardPanel({ data, selected, selectedAlignment, snap, filterSite, onSele
       </div>
 
       {/* Where this pin came from. The whole point of the panel. */}
-      <div className="mt-3 px-3 py-2 rounded-lg text-[11.5px] leading-snug"
+      <div className="mt-3.5 px-3.5 py-3 rounded-lg text-[11.5px] leading-relaxed"
         style={{ background: C.sand, border: `1px solid ${C.line}`, color: C.ink }}>
         <b style={{ color: tier.color === '#94a3b8' ? C.muted : tier.color }}>{tier.label}.</b>{' '}
         {p.located ? <>Located: {p.located}.{' '}</> : null}
         {p.tier === 'geocoded' && <>This is the place the yard is named after, not the yard gate — expect to be some kilometres out.{' '}</>}
         {p.tier === 'surveyed' && p.accuracy_m ? <>Within about {p.accuracy_m} m.{' '}</> : null}
         {p.confidence ? <>Source confidence: {p.confidence}.{' '}</> : null}
-        {p.lng != null && <span style={{ color: C.faint }}>{p.lat.toFixed(4)}, {p.lng.toFixed(4)}</span>}
+        {p.lng != null && <span className="tabular-nums" style={{ color: C.faint }}>{p.lat.toFixed(4)}, {p.lng.toFixed(4)}</span>}
       </div>
       {p.evidence && (
-        <p className="mt-1.5 text-[11px] leading-snug" style={{ color: C.faint }}>{p.evidence}</p>
+        <p className="mt-2 text-[11px] leading-relaxed" style={{ color: C.faint }}>{p.evidence}</p>
       )}
       {p.sources && p.sources.length > 0 && (
-        <p className="mt-1 text-[11px]" style={{ color: C.faint }}>
+        <p className="mt-1.5 text-[11px]" style={{ color: C.faint }}>
           {p.sources.map((s, i) => (
             <span key={s}>{i > 0 ? ' · ' : ''}
               <a href={s} target="_blank" rel="noreferrer noopener" style={{ color: TONE.blue.value, textDecoration: 'underline' }}>
@@ -561,7 +560,7 @@ function YardPanel({ data, selected, selectedAlignment, snap, filterSite, onSele
       )}
 
       <Block title="On the register" aside={snap && snap.headcount_month ? snap.headcount_month : null}>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-2.5">
           <Fig label="People on site" value={snap ? snap.headcount : null} />
           <Fig label="Yards on this section" value={p.section_yards} />
         </div>
@@ -569,7 +568,7 @@ function YardPanel({ data, selected, selectedAlignment, snap, filterSite, onSele
 
       <Block title="Clinic" aside={snap && snap.clinic_month ? snap.clinic_month : null}>
         {clinic ? (
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-2.5">
             <Fig label="Consultations" value={clinic.consultations} />
             <Fig label="Referrals" value={clinic.referrals} />
             <Fig label="Injuries treated" value={clinic.recorded_injuries} tone={clinic.recorded_injuries ? 'amber' : 'navy'} />
@@ -580,7 +579,7 @@ function YardPanel({ data, selected, selectedAlignment, snap, filterSite, onSele
               tone={clinic.ambulance_items_nok ? 'amber' : 'navy'} />
           </div>
         ) : (
-          <p className="text-[12px] px-3 py-2 rounded-lg" style={{ background: C.sand, color: C.muted }}>
+          <p className="text-[12px] leading-relaxed px-3.5 py-3 rounded-lg border" style={{ background: C.sand, borderColor: C.line, color: C.muted }}>
             No medical report was filed for this yard. That is not a clean record — it is no record.
           </p>
         )}
@@ -590,13 +589,13 @@ function YardPanel({ data, selected, selectedAlignment, snap, filterSite, onSele
         aside={gr && snap.grievance_sections.length ? snap.grievance_sections.join(', ') : null}>
         {gr ? (
           <>
-            <p className="text-[11.5px] mb-2 px-3 py-2 rounded-lg leading-snug"
+            <p className="text-[11.5px] mb-3 px-3.5 py-3 rounded-lg leading-relaxed"
               style={{ background: TONE.blue.bg, border: `1px solid ${TONE.blue.border}`, color: C.ink }}>
               These are <b>{snap.grievance_sections.join(', ')}</b>&rsquo;s figures, for the whole section — not this
               yard alone.{sharesSection ? ' ' + p.section_yards + ' yards report to it, so they all show these same numbers.' : ''}
               {' '}The register records grievances against sections; it has no yard column.
             </p>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-2.5">
               <Fig label="Open" value={gr.open} tone={gr.open ? 'amber' : 'green'} />
               <Fig label="Overdue" value={gr.overdue} tone={gr.overdue ? 'red' : 'green'} />
               <Fig label="Escalated L3+" value={gr.escalated} tone={gr.escalated ? 'red' : 'navy'} />
@@ -609,7 +608,7 @@ function YardPanel({ data, selected, selectedAlignment, snap, filterSite, onSele
                 tone={gr.oldest_open_days > 90 ? 'amber' : 'navy'} />
             </div>
             {co && (
-              <div className="grid grid-cols-3 gap-2 mt-2">
+              <div className="grid grid-cols-3 gap-2.5 mt-2.5">
                 <Fig label="Environmental" value={co.env_complaints} />
                 <Fig label="Security" value={co.security_grievances} />
                 <Fig label="RAP open" value={co.rap_open} tone={co.rap_open ? 'amber' : 'navy'} />
@@ -617,7 +616,7 @@ function YardPanel({ data, selected, selectedAlignment, snap, filterSite, onSele
             )}
           </>
         ) : (
-          <p className="text-[12px] px-3 py-2 rounded-lg" style={{ background: C.sand, color: C.muted }}>
+          <p className="text-[12px] leading-relaxed px-3.5 py-3 rounded-lg border" style={{ background: C.sand, borderColor: C.line, color: C.muted }}>
             No grievance section is mapped to this yard, so there are no community figures to attribute to it.
             Showing zeros here would read as a clean record.
           </p>
@@ -625,7 +624,7 @@ function YardPanel({ data, selected, selectedAlignment, snap, filterSite, onSele
       </Block>
 
       <Block title="Not measured per yard">
-        <p className="text-[11.5px] leading-snug px-3 py-2 rounded-lg" style={{ background: C.sand, color: C.muted }}>
+        <p className="text-[11.5px] leading-relaxed px-3.5 py-3 rounded-lg border" style={{ background: C.sand, borderColor: C.line, color: C.muted }}>
           Safety (manhours, LTIFR, TRIR, trainings, inspections, toolbox talks), carbon, diesel, water, waste,
           noise, dust, environmental monitoring, lost working days and the lender obligations are not held per
           yard — only as company totals or whole-section figures. They are on the other tabs rather than

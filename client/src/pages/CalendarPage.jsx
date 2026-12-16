@@ -38,13 +38,13 @@ const FREQ_LABEL = Object.fromEntries(FREQ);
 // One accent per kind, light enough to sit several to a day without the month
 // turning into a colour chart.
 const KIND = {
-  reporting: { label: 'Reporting', bg: '#e8ecff', fg: '#1e3a8a', dot: '#4f63d2' },
-  entry: { label: 'One-off', bg: '#eef1f6', fg: '#334155', dot: '#64748b' },
-  obligation: { label: 'Obligation', bg: '#dbeafe', fg: '#1e40af', dot: '#2563eb' },
-  register: { label: 'Register', bg: '#dbeafe', fg: '#1e40af', dot: '#2563eb' },
-  grievance: { label: 'Grievance', bg: '#fef3c7', fg: '#92400e', dot: '#d97706' },
-  followup: { label: 'Follow-up', bg: '#fef3c7', fg: '#92400e', dot: '#d97706' },
-  deliverable: { label: 'Data room', bg: '#dcfce7', fg: '#166534', dot: '#16a34a' },
+  reporting: { label: 'Reporting', bg: '#eff6ff', fg: '#1d4ed8', dot: '#2563eb' },
+  entry: { label: 'One-off', bg: '#e5dcbf', fg: '#1E1C10', dot: '#74777C' },
+  obligation: { label: 'Obligation', bg: '#eff6ff', fg: '#1d4ed8', dot: '#2563eb' },
+  register: { label: 'Register', bg: '#eff6ff', fg: '#1d4ed8', dot: '#2563eb' },
+  grievance: { label: 'Grievance', bg: '#fffbeb', fg: '#d97706', dot: '#f59e0b' },
+  followup: { label: 'Follow-up', bg: '#fffbeb', fg: '#d97706', dot: '#f59e0b' },
+  deliverable: { label: 'Data room', bg: '#ecfdf5', fg: '#10b981', dot: '#10b981' },
 };
 const kindOf = (e) => KIND[e.source] || KIND.entry;
 
@@ -53,14 +53,14 @@ const kindOf = (e) => KIND[e.source] || KIND.entry;
 // two sections the same colour as soon as it collides, which is exactly the
 // case the colour exists to tell apart.
 const PALETTE = [
-  { bg: '#e0e7ff', fg: '#3730a3', dot: '#4f46e5' },
-  { bg: '#dcfce7', fg: '#14532d', dot: '#16a34a' },
-  { bg: '#ffedd5', fg: '#7c2d12', dot: '#ea580c' },
-  { bg: '#cffafe', fg: '#155e75', dot: '#0891b2' },
-  { bg: '#fae8ff', fg: '#701a75', dot: '#c026d3' },
-  { bg: '#fee2e2', fg: '#991b1b', dot: '#dc2626' },
-  { bg: '#fef9c3', fg: '#713f12', dot: '#ca8a04' },
-  { bg: '#e2e8f0', fg: '#334155', dot: '#64748b' },
+  { bg: '#eff6ff', fg: '#1d4ed8', dot: '#2563eb' },
+  { bg: '#ecfdf5', fg: '#10b981', dot: '#10b981' },
+  { bg: '#fffbeb', fg: '#d97706', dot: '#f59e0b' },
+  { bg: '#fee2e2', fg: '#dc2626', dot: '#ef4444' },
+  { bg: '#bfdbfe', fg: '#1d4ed8', dot: '#1d4ed8' },
+  { bg: '#a7f3d0', fg: '#10b981', dot: '#10b981' },
+  { bg: '#fde68a', fg: '#d97706', dot: '#d97706' },
+  { bg: '#e5dcbf', fg: '#1E1C10', dot: '#152238' },
 ];
 
 const isoOf = (d) => new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()))
@@ -195,7 +195,12 @@ export default function CalendarPage({ user }) {
   }
 
   const G = 'px-4 sm:px-6 lg:px-8';
-  const card = { background: C.white, border: `1px solid ${C.line}`, borderRadius: 12 };
+  const card = {
+    background: C.white,
+    border: `1px solid ${C.line}`,
+    borderRadius: 12,
+    boxShadow: '0 1px 2px rgba(16,24,40,0.04), 0 1px 3px rgba(16,24,40,0.06)',
+  };
   const nothingAtAll = state === 'ok' && events.length === 0;
   const dayList = picked ? (byDate.get(picked) || []) : [];
 
@@ -203,17 +208,17 @@ export default function CalendarPage({ user }) {
     <div className="min-h-screen pb-10" style={{ background: C.page }}>
 
       {/* ---- header ---- */}
-      <div className={`${G} pt-6 pb-4 flex flex-wrap items-end justify-between gap-4`}>
+      <div className={`${G} pt-7 pb-5 flex flex-wrap items-end justify-between gap-4`}>
         <div className="min-w-0">
-          <h1 className="font-bold text-[26px] leading-tight tracking-tight" style={{ color: C.navy }}>
+          <h1 className="font-semibold text-[22px] leading-tight tracking-[-0.02em]" style={{ color: C.ink }}>
             Skykapital Calendar
           </h1>
-          <p className="text-[13px] mt-1" style={{ color: C.muted }}>
+          <p className="text-[13px] mt-1.5" style={{ color: C.muted }}>
             What is reported to the banks, and when
           </p>
         </div>
         {isAdmin && (
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <Btn icon={ICON.plus}
               onClick={() => { setPanel(panel === 'oneoff' ? '' : 'oneoff'); setErr(''); }}>
               One-off date
@@ -227,7 +232,7 @@ export default function CalendarPage({ user }) {
       </div>
 
       {state === 'error' && (
-        <div className={`${G} pb-4`}>
+        <div className={`${G} pb-5`}>
           <Banner tone="bad">The calendar could not be read. Nothing is shown rather than part of it.</Banner>
         </div>
       )}
@@ -235,36 +240,36 @@ export default function CalendarPage({ user }) {
       {/* ---- the forms ---- */}
       {isAdmin && panel === 'schedule' && (
         <div className={`${G} pb-5`}>
-          <div className="p-5" style={card}>
-            <h2 className="text-[16px] font-bold" style={{ color: C.navy }}>Reporting schedule</h2>
-            <p className="text-[12.5px] mt-1 mb-4 max-w-[62ch]" style={{ color: C.muted }}>
+          <div className="p-6" style={card}>
+            <h2 className="text-[19px] font-semibold tracking-[-0.01em]" style={{ color: C.ink }}>Reporting schedule</h2>
+            <p className="text-[12.5px] mt-1.5 mb-5 max-w-[62ch]" style={{ color: C.muted }}>
               One line puts every occurrence in the calendar. Nothing sends mail yet — the alert dates are
               recorded so a notifier can read them.
             </p>
 
             {schedState === 'setup' && (
-              <Banner tone="warn" className="mb-4">
-                <b>One step first.</b> Run <code className="px-1 rounded" style={{ background: '#fff7e6' }}>
+              <Banner tone="warn" className="mb-5">
+                <b>One step first.</b> Run <code className="px-1.5 py-0.5 rounded-md ring-1 ring-inset ring-[#fde68a]" style={{ background: '#fffbeb' }}>
                 scripts/sql/reporting_schedules.sql</code> in the Supabase SQL editor. The calendar works
                 as it does now until then.
               </Banner>
             )}
-            {schedState === 'error' && <Banner tone="bad" className="mb-4">The schedule could not be read.</Banner>}
+            {schedState === 'error' && <Banner tone="bad" className="mb-5">The schedule could not be read.</Banner>}
 
             {schedState === 'ok' && schedules.length > 0 && (
-              <div className="mb-4 overflow-x-auto">
-                <table className="w-full text-[12.5px]" style={{ borderCollapse: 'collapse' }}>
+              <div className="mb-5 overflow-x-auto rounded-lg border border-[#ebdcc0]">
+                <table className="w-full text-[13px]" style={{ borderCollapse: 'collapse' }}>
                   <thead>
                     <tr>
                       {['Reporting', 'Stream', 'How often', 'First due', 'Warn before', 'Who', ''].map((h) => (
-                        <th key={h} className="text-left font-bold py-2 pr-4"
-                          style={{ color: C.faint, borderBottom: `1px solid ${C.line}`, whiteSpace: 'nowrap' }}>{h}</th>
+                        <th key={h} className="text-left px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.06em]"
+                          style={{ color: C.muted, background: C.head, borderBottom: '1px solid #ebdcc0', whiteSpace: 'nowrap' }}>{h}</th>
                       ))}
                     </tr>
                   </thead>
                   <tbody>
                     {schedules.map((s) => (
-                      <tr key={s.id}>
+                      <tr key={s.id} className="transition hover:bg-[#efe8d5]">
                         <Td bold>{s.name}</Td>
                         <Td>{s.stream}</Td>
                         <Td>{FREQ_LABEL[s.frequency] || s.frequency}</Td>
@@ -273,8 +278,7 @@ export default function CalendarPage({ user }) {
                         <Td>{s.recipients || <span style={{ color: C.faint }}>nobody yet</span>}</Td>
                         <Td>
                           <button type="button" onClick={() => removeSchedule(s.id)}
-                            className="text-[11px] px-2 py-1 rounded-md border"
-                            style={{ borderColor: '#fecaca', color: '#dc2626', background: '#fff' }}>Remove</button>
+                            className="rounded-md border border-[#fecaca] bg-white px-2 py-1 text-[11px] font-semibold text-[#dc2626] shadow-sm transition hover:bg-[#fee2e2]">Remove</button>
                         </Td>
                       </tr>
                     ))}
@@ -285,9 +289,9 @@ export default function CalendarPage({ user }) {
 
             {schedState !== 'setup' && (
               <form onSubmit={saveSchedule}
-                className={schedules.length ? 'pt-4' : ''}
+                className={schedules.length ? 'pt-5' : ''}
                 style={schedules.length ? { borderTop: `1px solid ${C.line2}` } : undefined}>
-                <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(165px, 1fr))' }}>
+                <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(165px, 1fr))' }}>
                   <Field label="Reporting">
                     <In id="s-name" value={sForm.name} onChange={(v) => setSForm({ ...sForm, name: v })}
                       placeholder="SMR to lenders" />
@@ -311,8 +315,8 @@ export default function CalendarPage({ user }) {
                       placeholder="name@skykapital.com" />
                   </Field>
                 </div>
-                {err && <p className="text-[12px] mt-3" style={{ color: '#dc2626' }}>{err}</p>}
-                <div className="mt-4">
+                {err && <p className="text-[12px] mt-3 font-medium" style={{ color: '#dc2626' }}>{err}</p>}
+                <div className="mt-5">
                   <Btn type="submit" tone="primary" disabled={saving}>{saving ? 'Saving…' : 'Add to the schedule'}</Btn>
                 </div>
               </form>
@@ -323,12 +327,12 @@ export default function CalendarPage({ user }) {
 
       {isAdmin && panel === 'oneoff' && (
         <div className={`${G} pb-5`}>
-          <form onSubmit={saveOneOff} className="p-5" style={card}>
-            <h2 className="text-[16px] font-bold" style={{ color: C.navy }}>A one-off date</h2>
-            <p className="text-[12.5px] mt-1 mb-4" style={{ color: C.muted }}>
+          <form onSubmit={saveOneOff} className="p-6" style={card}>
+            <h2 className="text-[19px] font-semibold tracking-[-0.01em]" style={{ color: C.ink }}>A one-off date</h2>
+            <p className="text-[12.5px] mt-1.5 mb-5" style={{ color: C.muted }}>
               Something due once, that no schedule produces.
             </p>
-            <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
+            <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
               <Field label="Stream">
                 <Sel id="o-stream" value={oForm.project} onChange={(v) => setOForm({ ...oForm, project: v })}
                   options={STREAMS.map((s) => [s, s])} />
@@ -344,8 +348,8 @@ export default function CalendarPage({ user }) {
                 <In id="o-note" value={oForm.notes} onChange={(v) => setOForm({ ...oForm, notes: v })} />
               </Field>
             </div>
-            {err && <p className="text-[12px] mt-3" style={{ color: '#dc2626' }}>{err}</p>}
-            <div className="mt-4 flex gap-2">
+            {err && <p className="text-[12px] mt-3 font-medium" style={{ color: '#dc2626' }}>{err}</p>}
+            <div className="mt-5 flex gap-2.5">
               <Btn type="submit" tone="primary" disabled={saving}>{saving ? 'Saving…' : 'Add it'}</Btn>
               <Btn onClick={() => setPanel('')}>Cancel</Btn>
             </div>
@@ -355,27 +359,26 @@ export default function CalendarPage({ user }) {
 
       {/* ---- month + side ---- */}
       <div className={`${G} grid gap-5`} style={{ gridTemplateColumns: 'minmax(0, 2.7fr) minmax(0, 1fr)' }}>
-        <section className="p-5 min-w-0" style={card}>
-          <div className="flex items-center justify-between flex-wrap gap-3 mb-4">
-            <h2 className="text-[19px] font-bold tracking-tight" style={{ color: C.navy }}>
+        <section className="p-6 min-w-0" style={card}>
+          <div className="flex items-center justify-between flex-wrap gap-3 mb-5">
+            <h2 className="text-[19px] font-semibold tracking-[-0.01em] tabular-nums" style={{ color: C.ink }}>
               {view === 'year' ? cursor.getFullYear() : monthLabel}
             </h2>
             <div className="flex items-center gap-3">
-              <div className="flex rounded-lg border overflow-hidden" style={{ borderColor: C.ctrl }}>
+              <div className="flex rounded-lg border overflow-hidden shadow-sm" style={{ borderColor: C.ctrl }}>
                 {[['year', 'Year'], ['month', 'Month']].map(([v, l]) => (
                   <button key={v} type="button" onClick={() => { setView(v); setPicked(''); }}
-                    className="px-3 h-8 text-[12px] font-medium"
+                    className="px-3.5 h-8 text-[12px] font-semibold transition"
                     style={v === view
                       ? { background: C.navy, color: '#fff' }
-                      : { background: '#fff', color: C.navy }}>{l}</button>
+                      : { background: '#fff', color: C.muted }}>{l}</button>
                 ))}
               </div>
               <div className="flex items-center gap-1.5">
                 <Step onClick={() => step(view === 'year' ? -12 : -1)}
                   label={view === 'year' ? 'Previous year' : 'Previous month'}>‹</Step>
                 <button type="button" onClick={() => { setCursor(new Date()); setPicked(''); }}
-                  className="px-3 h-8 text-[12px] font-medium rounded-lg border"
-                  style={{ borderColor: C.ctrl, color: C.navy, background: '#fff' }}>Today</button>
+                  className="px-3.5 h-8 text-[12px] font-semibold rounded-lg border border-[#d9ccb2] bg-white text-[#1E1C10] shadow-sm transition hover:bg-[#faf3e0]">Today</button>
                 <Step onClick={() => step(view === 'year' ? 12 : 1)}
                   label={view === 'year' ? 'Next year' : 'Next month'}>›</Step>
               </div>
@@ -383,22 +386,21 @@ export default function CalendarPage({ user }) {
           </div>
 
           {view === 'year' && (
-            <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))' }}>
+            <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))' }}>
               {MONTHS.map((label, mi) => {
                 const ym = cursor.getFullYear() + '-' + String(mi + 1).padStart(2, '0');
                 const inMonth = events.filter((e) => e.date.slice(0, 7) === ym);
                 return (
                   <button key={label} type="button"
                     onClick={() => { setCursor(new Date(cursor.getFullYear(), mi, 1)); setView('month'); setPicked(''); }}
-                    className="text-left rounded-xl border p-3"
+                    className="text-left rounded-xl border bg-white p-3.5 transition hover:bg-[#efe8d5]"
                     style={{
-                      background: '#fff',
-                      borderColor: inMonth.length ? '#c7cde8' : C.line,
+                      borderColor: inMonth.length ? C.ctrl : C.line,
                       opacity: inMonth.length ? 1 : 0.72,
                     }}>
-                    <span className="flex items-baseline justify-between mb-2">
-                      <span className="text-[13px] font-bold" style={{ color: C.navy }}>{label}</span>
-                      <span className="text-[11px] font-bold" style={{ color: inMonth.length ? C.navy : C.faint }}>
+                    <span className="flex items-baseline justify-between mb-2.5">
+                      <span className="text-[13px] font-semibold" style={{ color: C.ink }}>{label}</span>
+                      <span className="text-[11px] font-semibold tabular-nums" style={{ color: inMonth.length ? C.navy : C.faint }}>
                         {inMonth.length || ''}
                       </span>
                     </span>
@@ -412,9 +414,9 @@ export default function CalendarPage({ user }) {
 
           {view === 'month' && (<>
 
-          <div className="grid mb-1.5" style={{ gridTemplateColumns: 'repeat(7, minmax(0, 1fr))' }}>
+          <div className="grid mb-2" style={{ gridTemplateColumns: 'repeat(7, minmax(0, 1fr))' }}>
             {DOW.map((d) => (
-              <div key={d} className="text-[10px] font-bold uppercase tracking-[0.08em] text-center pb-1"
+              <div key={d} className="text-[11px] font-medium uppercase tracking-[0.08em] text-center pb-2"
                 style={{ color: C.faint }}>{d}</div>
             ))}
           </div>
@@ -427,33 +429,34 @@ export default function CalendarPage({ user }) {
               return (
                 <button key={cell.date} type="button"
                   onClick={() => setPicked(isPicked ? '' : cell.date)}
-                  className="text-left rounded-xl border p-2 min-h-[96px] flex flex-col gap-1.5"
+                  className="text-left rounded-xl border bg-white p-2 min-h-[96px] flex flex-col gap-1.5 transition hover:bg-[#efe8d5]"
                   style={{
-                    background: isPicked ? '#f3f5ff' : '#fff',
-                    borderColor: isPicked ? '#4f63d2' : C.line,
+                    background: isPicked ? C.sand : undefined,
+                    borderColor: isPicked || isToday ? C.navy : C.line2,
                     borderWidth: isPicked ? 2 : 1,
+                    boxShadow: isToday && !isPicked ? `0 0 0 1px ${C.navy}` : undefined,
                     opacity: cell.inMonth ? 1 : 0.38,
                   }}>
                   <span className="flex items-center justify-between">
                     {isToday ? (
-                      <span className="w-[22px] h-[22px] rounded-full flex items-center justify-center text-[11px] font-bold"
+                      <span className="w-[22px] h-[22px] rounded-full flex items-center justify-center text-[11px] font-semibold tabular-nums"
                         style={{ background: C.navy, color: '#fff' }}>{cell.day}</span>
                     ) : (
-                      <span className="text-[12px] font-medium" style={{ color: C.muted }}>{cell.day}</span>
+                      <span className="text-[12px] font-medium tabular-nums" style={{ color: C.muted }}>{cell.day}</span>
                     )}
                   </span>
                   {list.slice(0, 3).map((e) => {
                     const k = colourOf(e);
                     return (
                       <span key={e.id} title={e.title}
-                        className="block truncate rounded-md px-1.5 py-[3px] text-[10.5px] font-medium"
+                        className="block truncate rounded-md px-2 py-[3px] text-[10.5px] font-medium"
                         style={{ background: k.bg, color: k.fg, textDecoration: e.done ? 'line-through' : 'none' }}>
                         {e.title}
                       </span>
                     );
                   })}
                   {list.length > 3 && (
-                    <span className="text-[10px] font-bold pl-1" style={{ color: C.faint }}>
+                    <span className="text-[10.5px] font-semibold pl-1 tabular-nums" style={{ color: C.muted }}>
                       +{list.length - 3} more
                     </span>
                   )}
@@ -465,11 +468,11 @@ export default function CalendarPage({ user }) {
           </>)}
 
           {/* the switch for the borrowed registers */}
-          <label className="flex items-start gap-2 mt-4 pt-4 cursor-pointer"
+          <label className="flex items-start gap-2.5 mt-5 pt-5 cursor-pointer"
             style={{ borderTop: `1px solid ${C.line2}` }}>
-            <input id="cal-regs" type="checkbox" checked={withRegisters} className="mt-0.5"
+            <input id="cal-regs" type="checkbox" checked={withRegisters} className="mt-0.5 accent-[#152238]"
               onChange={(e) => { setWithRegisters(e.target.checked); setPicked(''); }} />
-            <span className="text-[12px]" style={{ color: C.muted }}>
+            <span className="text-[12px] leading-relaxed" style={{ color: C.muted }}>
               Also show the deadlines that live in the other registers — grievances, lender obligations,
               the data room. They are off so this stays the reporting calendar; nothing was deleted to
               make it so.
@@ -478,14 +481,14 @@ export default function CalendarPage({ user }) {
         </section>
 
         <aside className="min-w-0 flex flex-col gap-5">
-          <div className="p-5" style={card}>
-            <div className="flex items-baseline justify-between gap-2 mb-2">
-              <h2 className="text-[15px] font-bold" style={{ color: C.navy }}>
+          <div className="p-6" style={card}>
+            <div className="flex items-baseline justify-between gap-2 mb-3">
+              <h2 className="text-[15px] font-semibold tracking-[-0.01em] tabular-nums" style={{ color: C.ink }}>
                 {picked ? pretty(picked) : 'Coming up'}
               </h2>
               {picked && (
                 <button type="button" onClick={() => setPicked('')}
-                  className="text-[11px]" style={{ color: C.muted, textDecoration: 'underline' }}>clear</button>
+                  className="text-[11px] font-medium underline underline-offset-2 text-[#74777C] transition hover:text-[#1E1C10]">clear</button>
               )}
             </div>
 
@@ -505,7 +508,7 @@ export default function CalendarPage({ user }) {
                   and how long before each date someone should be warned.
                 </p>
                 {isAdmin && (
-                  <div className="mt-3">
+                  <div className="mt-4">
                     <Btn tone="primary" icon={ICON.clock} onClick={() => setPanel('schedule')}>
                       Set the first one
                     </Btn>
@@ -523,28 +526,28 @@ export default function CalendarPage({ user }) {
           </div>
 
           {events.length > 0 && (
-            <div className="p-5" style={card}>
-              <h2 className="text-[13px] font-bold mb-2" style={{ color: C.navy }}>In the calendar</h2>
+            <div className="p-4" style={card}>
+              <h2 className="text-[11px] font-semibold uppercase tracking-[0.08em] mb-2.5" style={{ color: C.muted }}>In the calendar</h2>
               {[...streamColour.keys()].map((name) => {
                 const n = events.filter((e) => e.project === name).length;
                 return (
-                  <div key={name} className="flex items-center justify-between py-1 text-[12px]">
+                  <div key={name} className="flex items-center justify-between py-1.5 text-[12.5px]">
                     <span className="flex items-center gap-2 min-w-0" style={{ color: C.muted }}>
-                      <span className="w-2.5 h-2.5 rounded-full flex-none"
+                      <span className="w-2 h-2 rounded-full flex-none"
                         style={{ background: streamColour.get(name).dot }} />
                       <span className="truncate">{name}</span>
                     </span>
-                    <span className="font-bold flex-none" style={{ color: C.navy }}>{n}</span>
+                    <span className="font-semibold flex-none tabular-nums" style={{ color: C.ink }}>{n}</span>
                   </div>
                 );
               })}
               {events.some((e) => !e.project) && (
-                <div className="flex items-center justify-between py-1 text-[12px]">
+                <div className="flex items-center justify-between py-1.5 text-[12.5px]">
                   <span className="flex items-center gap-2" style={{ color: C.muted }}>
-                    <span className="w-2.5 h-2.5 rounded-full" style={{ background: KIND.entry.dot }} />
+                    <span className="w-2 h-2 rounded-full" style={{ background: KIND.entry.dot }} />
                     Other
                   </span>
-                  <span className="font-bold" style={{ color: C.navy }}>
+                  <span className="font-semibold tabular-nums" style={{ color: C.ink }}>
                     {events.filter((e) => !e.project).length}
                   </span>
                 </div>
@@ -561,15 +564,15 @@ export default function CalendarPage({ user }) {
 
 function Banner({ tone, children, className = '' }) {
   const t = tone === 'bad'
-    ? { background: '#fee2e2', color: '#b91c1c', border: '1px solid #fecaca' }
-    : { background: '#fffbeb', color: '#92400e', border: '1px solid #fde68a' };
-  return <div className={`p-3 rounded-lg text-[12.5px] ${className}`} style={t}>{children}</div>;
+    ? { background: '#fee2e2', color: '#dc2626', border: '1px solid #fecaca' }
+    : { background: '#fffbeb', color: '#d97706', border: '1px solid #fde68a' };
+  return <div className={`px-4 py-3.5 rounded-xl text-[12.5px] ${className}`} style={t}>{children}</div>;
 }
 
 function Field({ label, children }) {
   return (
     <label className="block">
-      <span className="block text-[10.5px] font-bold uppercase tracking-[0.07em] mb-1.5" style={{ color: C.faint }}>
+      <span className="block text-[11px] font-medium uppercase tracking-[0.08em] mb-1.5" style={{ color: C.faint }}>
         {label}
       </span>
       {children}
@@ -581,16 +584,14 @@ function In({ id, value, onChange, placeholder, type = 'text' }) {
   return (
     <input id={id} type={type} value={value} placeholder={placeholder}
       onChange={(e) => onChange(e.target.value)}
-      className="w-full px-3 py-2 text-[13px] rounded-lg border"
-      style={{ borderColor: C.ctrl, background: '#fff', color: C.ink }} />
+      className="w-full rounded-lg border border-[#d9ccb2] bg-white px-3 py-2 text-[13px] text-[#1E1C10] tabular-nums shadow-sm placeholder:text-[#8c826e] focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10" />
   );
 }
 
 function Sel({ id, value, onChange, options }) {
   return (
     <select id={id} value={value} onChange={(e) => onChange(e.target.value)}
-      className="w-full px-3 py-2 text-[13px] rounded-lg border"
-      style={{ borderColor: C.ctrl, background: '#fff', color: C.ink }}>
+      className="w-full rounded-lg border border-[#d9ccb2] bg-white px-3 py-2 text-[13px] font-medium text-[#1E1C10] shadow-sm focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10">
       {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
     </select>
   );
@@ -598,8 +599,8 @@ function Sel({ id, value, onChange, options }) {
 
 function Td({ children, bold, nowrap }) {
   return (
-    <td className="py-2 pr-4" style={{
-      borderBottom: `1px solid ${C.line2}`,
+    <td className="px-4 py-3 text-[13px] tabular-nums" style={{
+      borderTop: `1px solid ${C.line2}`,
       color: bold ? C.ink : C.muted,
       fontWeight: bold ? 500 : 400,
       whiteSpace: nowrap ? 'nowrap' : 'normal',
@@ -634,10 +635,11 @@ function MiniMonth({ year, month, events, today, colourOf }) {
         const c = list.length ? colourOf(list[0]) : null;
         return (
           <span key={d} title={list.length ? list.map((e) => e.title).join(', ') : undefined}
-            className="h-[15px] rounded-[3px] flex items-center justify-center text-[8.5px] font-bold"
+            className="h-[15px] rounded-[4px] flex items-center justify-center text-[8.5px] font-semibold tabular-nums"
             style={{
               background: c ? c.bg : 'transparent',
-              color: c ? c.fg : (isToday ? '#fff' : '#9aa0a6'),
+              color: c ? c.fg : (isToday ? '#fff' : C.faint),
+              boxShadow: isToday && c ? `0 0 0 1px ${C.navy}` : undefined,
               outline: isToday && !c ? 'none' : undefined,
               ...(isToday && !c ? { background: '#152238', borderRadius: 999 } : {}),
             }}>
@@ -652,39 +654,37 @@ function MiniMonth({ year, month, events, today, colourOf }) {
 function Step({ onClick, children, label }) {
   return (
     <button type="button" onClick={onClick} aria-label={label}
-      className="w-8 h-8 text-[16px] leading-none rounded-lg border flex items-center justify-center"
-      style={{ borderColor: C.ctrl, color: C.navy, background: '#fff' }}>{children}</button>
+      className="w-8 h-8 text-[16px] leading-none rounded-lg border border-[#d9ccb2] bg-white text-[#1E1C10] shadow-sm transition hover:bg-[#faf3e0] flex items-center justify-center">{children}</button>
   );
 }
 
 function Item({ e, isAdmin, onRemove, showDate, colour }) {
   const k = colour || kindOf(e);
   return (
-    <div className="py-2.5 flex items-start gap-2" style={{ borderTop: `1px solid ${C.line2}` }}>
-      <span className="w-2 h-2 rounded-full mt-1.5 flex-none" style={{ background: k.dot }} />
+    <div className="py-3 flex items-start gap-2.5" style={{ borderTop: `1px solid ${C.line2}` }}>
+      <span className="w-1.5 h-1.5 rounded-full mt-[7px] flex-none" style={{ background: k.dot }} />
       <div className="min-w-0 flex-1">
         <p className="text-[12.5px] font-medium leading-snug" style={{ color: C.ink }}>{e.title}</p>
-        <p className="text-[11px] mt-0.5" style={{ color: C.muted }}>
+        <p className="text-[11px] mt-1 tabular-nums" style={{ color: C.muted }}>
           {showDate ? pretty(e.date) + ' · ' : ''}{k.label}
           {e.project ? ' · ' + e.project : ''}
         </p>
         {e.alert_date && (
-          <p className="text-[11px] mt-0.5" style={{ color: C.faint }}>
+          <p className="text-[11px] mt-1 tabular-nums" style={{ color: C.faint }}>
             {e.alert_days === 0 ? 'Alert on the day' : `Alert ${e.alert_days} days before, ${pretty(e.alert_date)}`}
             {e.recipients ? ' · ' + e.recipients : ' · nobody set to receive it yet'}
           </p>
         )}
         {e.unknown && (
-          <p className="text-[11px] mt-0.5" style={{ color: C.faint }}>
+          <p className="text-[11px] mt-1" style={{ color: C.faint }}>
             Already past. Whether it was delivered is not recorded, so it is not counted as late.
           </p>
         )}
-        {e.notes && <p className="text-[11px] mt-0.5" style={{ color: C.muted }}>{e.notes}</p>}
+        {e.notes && <p className="text-[11px] mt-1" style={{ color: C.muted }}>{e.notes}</p>}
       </div>
       {isAdmin && e.entry_id && (
         <button type="button" onClick={() => onRemove(e.entry_id)}
-          className="text-[11px] px-2 py-1 rounded-md border flex-none"
-          style={{ borderColor: '#fecaca', color: '#dc2626', background: '#fff' }}>Remove</button>
+          className="flex-none rounded-md border border-[#fecaca] bg-white px-2 py-1 text-[11px] font-semibold text-[#dc2626] shadow-sm transition hover:bg-[#fee2e2]">Remove</button>
       )}
     </div>
   );

@@ -41,16 +41,16 @@ const EMPTY = {
 function Field({ label, required, children, hint }) {
   return (
     <div>
-      <label className="block text-sm font-medium text-gray-700 mb-1">
-        {label} {required && <span className="text-red-500">*</span>}
+      <label className="block text-[13px] font-medium text-[#1E1C10] mb-1.5">
+        {label} {required && <span className="text-[#ef4444]">*</span>}
       </label>
       {children}
-      {hint && <p className="text-xs text-gray-400 mt-0.5">{hint}</p>}
+      {hint && <p className="text-[12px] text-[#74777C] mt-1.5">{hint}</p>}
     </div>
   );
 }
 
-const inputCls = "w-full px-3 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#152238] focus:border-transparent bg-white";
+const inputCls = "w-full rounded-lg border border-[#d9ccb2] bg-white px-3 py-2 text-[13px] text-[#1E1C10] shadow-sm placeholder:text-[#8c826e] focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10 disabled:cursor-not-allowed disabled:bg-[#faf3e0] disabled:text-[#8c826e]";
 
 export default function SubmitGrievance() {
   const [projects, setProjects] = useState([]);
@@ -134,7 +134,7 @@ export default function SubmitGrievance() {
   }
 
   return (
-    <div className="min-h-screen bg-[#fff9ec]">
+    <div className="min-h-screen bg-[#faf3e0]">
       <div className="max-w-2xl mx-auto px-4 py-8">
         {/* Header */}
         <div className="mb-6">
@@ -144,39 +144,39 @@ export default function SubmitGrievance() {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
               </svg>
             </div>
-            <h1 className="text-xl font-bold text-[#152238]">Submit External Grievance</h1>
+            <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.02em] text-[#1E1C10]">Submit External Grievance</h1>
           </div>
-          <p className="text-sm text-gray-500 ml-11">HITECH Construction Company Limited</p>
+          <p className="text-[13px] text-[#74777C] ml-11 mt-1">HITECH Construction Company Limited</p>
         </div>
 
         {success && (
-          <div className="mb-6 p-4 bg-green-50 border border-green-200 rounded-xl flex items-start gap-3">
-            <div className="w-6 h-6 bg-green-500 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5">
+          <div className="mb-6 flex items-start gap-3 rounded-xl border border-[#a7f3d0] bg-[#ecfdf5] p-4">
+            <div className="w-6 h-6 bg-[#10b981] rounded-full flex items-center justify-center flex-shrink-0 mt-0.5">
               <svg className="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
               </svg>
             </div>
             <div>
-              <p className="text-sm font-semibold text-green-800">Grievance submitted successfully</p>
-              <p className="text-sm text-green-700 mt-0.5">Reference number: <strong>{success.ref}</strong></p>
-              {success.warning && <p className="text-sm text-amber-700 mt-1">{success.warning}</p>}
-              <button onClick={() => setSuccess(null)} className="text-xs text-green-600 underline mt-1">Submit another</button>
+              <p className="text-[13px] font-semibold text-[#10b981]">Grievance submitted successfully</p>
+              <p className="text-[13px] text-[#1E1C10] mt-1">Reference number: <strong className="font-semibold tabular-nums text-[#1E1C10]">{success.ref}</strong></p>
+              {success.warning && <p className="text-[13px] text-[#d97706] mt-1.5">{success.warning}</p>}
+              <button onClick={() => setSuccess(null)} className="mt-2 text-[12px] font-semibold text-[#10b981] underline">Submit another</button>
             </div>
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-5">
           {/* Section A — Project Info */}
-          <div className="bg-white rounded-xl p-5 shadow-sm border border-[#ebdcc0]">
-            <h2 className="text-sm font-bold text-[#152238] uppercase tracking-wider mb-4 pb-2 border-b border-gray-100">
+          <div className="rounded-xl border border-[#ebdcc0] bg-white p-6 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_1px_3px_rgba(16,24,40,0.06)]">
+            <h2 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#74777C] mb-5 pb-3 border-b border-[#e5dcbf]">
               A. Project Information
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Field label="Date of Receipt" required>
-                <input type="date" value={form.date_of_receipt} onChange={e => set('date_of_receipt', e.target.value)} className={inputCls} required />
+                <input type="date" value={form.date_of_receipt} onChange={e => set('date_of_receipt', e.target.value)} className={inputCls + ' tabular-nums'} required />
               </Field>
               <Field label="Date of Registration">
-                <input type="date" value={form.date_of_registration} onChange={e => set('date_of_registration', e.target.value)} className={inputCls} />
+                <input type="date" value={form.date_of_registration} onChange={e => set('date_of_registration', e.target.value)} className={inputCls + ' tabular-nums'} />
               </Field>
               <Field label="Project" required>
                 <select value={form.project_id} onChange={e => set('project_id', e.target.value)} className={inputCls} required>
@@ -194,8 +194,8 @@ export default function SubmitGrievance() {
           </div>
 
           {/* Section B — Complainant */}
-          <div className="bg-white rounded-xl p-5 shadow-sm border border-[#ebdcc0]">
-            <h2 className="text-sm font-bold text-[#152238] uppercase tracking-wider mb-4 pb-2 border-b border-gray-100">
+          <div className="rounded-xl border border-[#ebdcc0] bg-white p-6 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_1px_3px_rgba(16,24,40,0.06)]">
+            <h2 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#74777C] mb-5 pb-3 border-b border-[#e5dcbf]">
               B. Complainant Details
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -212,8 +212,8 @@ export default function SubmitGrievance() {
           </div>
 
           {/* Section C — Grievance Details */}
-          <div className="bg-white rounded-xl p-5 shadow-sm border border-[#ebdcc0]">
-            <h2 className="text-sm font-bold text-[#152238] uppercase tracking-wider mb-4 pb-2 border-b border-gray-100">
+          <div className="rounded-xl border border-[#ebdcc0] bg-white p-6 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_1px_3px_rgba(16,24,40,0.06)]">
+            <h2 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#74777C] mb-5 pb-3 border-b border-[#e5dcbf]">
               C. Grievance Details
             </h2>
             <div className="space-y-4">
@@ -248,8 +248,8 @@ export default function SubmitGrievance() {
           </div>
 
           {/* Section D — Risk & Priority */}
-          <div className="bg-white rounded-xl p-5 shadow-sm border border-[#ebdcc0]">
-            <h2 className="text-sm font-bold text-[#152238] uppercase tracking-wider mb-4 pb-2 border-b border-gray-100">
+          <div className="rounded-xl border border-[#ebdcc0] bg-white p-6 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_1px_3px_rgba(16,24,40,0.06)]">
+            <h2 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#74777C] mb-5 pb-3 border-b border-[#e5dcbf]">
               D. Risk &amp; Priority
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -264,14 +264,14 @@ export default function SubmitGrievance() {
                 </select>
               </Field>
               <Field label="Deadline">
-                <input type="date" value={form.deadline} onChange={e => set('deadline', e.target.value)} className={inputCls} />
+                <input type="date" value={form.deadline} onChange={e => set('deadline', e.target.value)} className={inputCls + ' tabular-nums'} />
               </Field>
             </div>
           </div>
 
           {/* Section E — Follow-up & Resolution */}
-          <div className="bg-white rounded-xl p-5 shadow-sm border border-[#ebdcc0]">
-            <h2 className="text-sm font-bold text-[#152238] uppercase tracking-wider mb-4 pb-2 border-b border-gray-100">
+          <div className="rounded-xl border border-[#ebdcc0] bg-white p-6 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_1px_3px_rgba(16,24,40,0.06)]">
+            <h2 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#74777C] mb-5 pb-3 border-b border-[#e5dcbf]">
               E. Follow-up &amp; Resolution
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -287,7 +287,7 @@ export default function SubmitGrievance() {
                 </select>
               </Field>
               <Field label="Date of Acknowledgment">
-                <input type="date" value={form.date_of_acknowledgment} onChange={e => set('date_of_acknowledgment', e.target.value)} className={inputCls} />
+                <input type="date" value={form.date_of_acknowledgment} onChange={e => set('date_of_acknowledgment', e.target.value)} className={inputCls + ' tabular-nums'} />
               </Field>
               <Field label="PDCA Stage">
                 <select value={form.pdca} onChange={e => set('pdca', e.target.value)} className={inputCls}>
@@ -296,12 +296,12 @@ export default function SubmitGrievance() {
                 </select>
               </Field>
               <div className="sm:col-span-2 flex items-center gap-3 py-1">
-                <input type="checkbox" id="follow_up" checked={form.follow_up_required} onChange={e => set('follow_up_required', e.target.checked)} className="w-4 h-4 rounded" />
-                <label htmlFor="follow_up" className="text-sm text-gray-700 font-medium">Follow-up required</label>
+                <input type="checkbox" id="follow_up" checked={form.follow_up_required} onChange={e => set('follow_up_required', e.target.checked)} className="w-4 h-4 rounded border-[#d9ccb2] text-[#152238] focus:ring-2 focus:ring-[#152238]/20" />
+                <label htmlFor="follow_up" className="text-[13px] font-medium text-[#1E1C10]">Follow-up required</label>
               </div>
               {form.follow_up_required && (
                 <Field label="Next Follow-up Date">
-                  <input type="date" value={form.next_follow_up_date} onChange={e => set('next_follow_up_date', e.target.value)} className={inputCls} />
+                  <input type="date" value={form.next_follow_up_date} onChange={e => set('next_follow_up_date', e.target.value)} className={inputCls + ' tabular-nums'} />
                 </Field>
               )}
               <div className="sm:col-span-2">
@@ -315,19 +315,19 @@ export default function SubmitGrievance() {
           {/* Section — the signed intake form. Optional on purpose: the
               complaint gets recorded now and the paper can follow, which is
               what happens when it is taken down in the field. */}
-          <div className="bg-white rounded-xl p-5 shadow-sm border border-[#ebdcc0]">
-            <h2 className="text-sm font-bold text-[#152238] uppercase tracking-wider mb-4 pb-2 border-b border-gray-100">
-              Signed grievance form <span className="text-gray-400 font-semibold normal-case tracking-normal">— optional</span>
+          <div className="rounded-xl border border-[#ebdcc0] bg-white p-6 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_1px_3px_rgba(16,24,40,0.06)]">
+            <h2 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#74777C] mb-5 pb-3 border-b border-[#e5dcbf]">
+              Signed grievance form <span className="text-[#8c826e] font-medium normal-case tracking-normal">— optional</span>
             </h2>
             {formFile ? (
               <div className="flex flex-wrap items-center gap-3">
-                <span className="text-sm text-gray-800 truncate max-w-[320px]">📄 {formFile.name}</span>
-                <span className="text-xs text-gray-400">{(formFile.size / 1024 / 1024).toFixed(1)} MB</span>
+                <span className="text-[13px] text-[#1E1C10] truncate max-w-[320px]">📄 {formFile.name}</span>
+                <span className="text-[12px] tabular-nums text-[#74777C]">{(formFile.size / 1024 / 1024).toFixed(1)} MB</span>
                 <button type="button" onClick={() => setFormFile(null)}
-                  className="ml-auto text-xs font-semibold text-red-600 hover:text-red-700">Remove</button>
+                  className="ml-auto text-[12px] font-semibold text-[#dc2626] transition hover:text-[#912018]">Remove</button>
               </div>
             ) : (
-              <label className="inline-flex items-center px-4 py-2 text-sm font-semibold text-[#152238] border border-[#152238]/30 rounded-xl hover:bg-blue-50 cursor-pointer">
+              <label className="inline-flex cursor-pointer items-center rounded-lg border border-[#d9ccb2] bg-white px-3.5 py-2 text-[13px] font-semibold text-[#1E1C10] shadow-sm transition hover:bg-[#faf3e0]">
                 Attach the signed form
                 <input type="file" className="hidden" accept=".pdf,.docx,.xlsx,.png,.jpg,.jpeg,.zip"
                   onChange={e => {
@@ -339,19 +339,19 @@ export default function SubmitGrievance() {
                   }} />
               </label>
             )}
-            <p className="text-xs text-gray-400 mt-2">
+            <p className="text-[12px] text-[#74777C] mt-3">
               A scan or photo of the form signed by the complainant. You can also add it later from the grievance record.
             </p>
           </div>
 
           {error && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">{error}</div>
+            <div className="rounded-xl border border-[#fecaca] bg-[#fee2e2] px-4 py-3.5 text-[13px] text-[#dc2626]">{error}</div>
           )}
 
           <button
             type="submit"
             disabled={saving}
-            className="w-full py-3.5 bg-[#152238] hover:bg-[#1d2e49] text-white font-semibold rounded-xl transition-colors disabled:opacity-60 text-sm shadow-sm"
+            className="w-full rounded-lg bg-[#152238] px-3.5 py-3 text-[13px] font-semibold text-white shadow-sm transition hover:bg-[#1d2e49] disabled:opacity-60"
           >
             {saving ? 'Submitting...' : 'Submit Grievance'}
           </button>

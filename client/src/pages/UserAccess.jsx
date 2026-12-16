@@ -17,19 +17,23 @@ const ROLES = [
   { value: 'consultant_heritage', label: 'Cultural Heritage Consultant' },
   { value: 'consultant_hs',       label: 'Health & Safety Consultant' },
 ];
+// One status ramp per role, used identically on this page and anywhere a role
+// is shown: navy for the administrator, blue for read-only, amber for the
+// operational roles, green for the field, red for health and safety. The
+// `[&>span]:bg-*` class colours the dot that sits inside the badge.
 const roleBadge = {
-  admin:        'bg-[#152238] text-white',
-  viewer:       'bg-blue-100 text-blue-700',
-  submitter:    'bg-amber-100 text-amber-700',
-  auditor:      'bg-purple-100 text-purple-700',
-  construction: 'bg-green-100 text-green-700',
-  esg_officer:  'bg-indigo-100 text-indigo-700',
-  esg_global:   'bg-sky-100 text-sky-700',
-  consultant:   'bg-teal-100 text-teal-700',
-  consultant_env:      'bg-green-100 text-green-700',
-  consultant_social:   'bg-blue-100 text-blue-700',
-  consultant_heritage: 'bg-amber-100 text-amber-700',
-  consultant_hs:       'bg-red-100 text-red-700',
+  admin:        'bg-[#152238] text-white ring-[#152238] [&>span]:bg-white',
+  viewer:       'bg-[#eff6ff] text-[#1d4ed8] ring-[#bfdbfe] [&>span]:bg-[#2563eb]',
+  submitter:    'bg-[#fffbeb] text-[#d97706] ring-[#fde68a] [&>span]:bg-[#f59e0b]',
+  auditor:      'bg-[#eff6ff] text-[#1d4ed8] ring-[#bfdbfe] [&>span]:bg-[#2563eb]',
+  construction: 'bg-[#ecfdf5] text-[#10b981] ring-[#a7f3d0] [&>span]:bg-[#10b981]',
+  esg_officer:  'bg-[#fffbeb] text-[#d97706] ring-[#fde68a] [&>span]:bg-[#f59e0b]',
+  esg_global:   'bg-[#eff6ff] text-[#1d4ed8] ring-[#bfdbfe] [&>span]:bg-[#2563eb]',
+  consultant:   'bg-[#ecfdf5] text-[#10b981] ring-[#a7f3d0] [&>span]:bg-[#10b981]',
+  consultant_env:      'bg-[#ecfdf5] text-[#10b981] ring-[#a7f3d0] [&>span]:bg-[#10b981]',
+  consultant_social:   'bg-[#eff6ff] text-[#1d4ed8] ring-[#bfdbfe] [&>span]:bg-[#2563eb]',
+  consultant_heritage: 'bg-[#fffbeb] text-[#d97706] ring-[#fde68a] [&>span]:bg-[#f59e0b]',
+  consultant_hs:       'bg-[#fee2e2] text-[#dc2626] ring-[#fecaca] [&>span]:bg-[#ef4444]',
 };
 
 // Plain-English guide shown in the User Access page
@@ -86,37 +90,37 @@ function ScopePicker({ projects, projectIds, subIds, onChange, compact }) {
   return (
     <div className="relative">
       <button type="button" onClick={() => setOpen(o => !o)}
-        className={`border rounded-lg bg-white text-left flex items-center justify-between gap-2 ${compact ? 'px-2 py-1 text-xs border-gray-200 min-w-[190px]' : 'px-3 py-2 text-sm border-gray-200 min-w-[240px]'}`}>
-        <span className={parts.length ? 'text-gray-800 font-medium' : 'text-gray-400'}>{summary}</span>
-        <span className="text-gray-400 text-xs">▾</span>
+        className={`border rounded-lg bg-white shadow-sm transition hover:bg-[#faf3e0] text-left flex items-center justify-between gap-2 ${compact ? 'px-2.5 py-1.5 text-[12px] border-[#d9ccb2] min-w-[190px]' : 'px-3 py-2 text-[13px] border-[#d9ccb2] min-w-[240px]'}`}>
+        <span className={parts.length ? 'text-[#1E1C10] font-medium' : 'text-[#8c826e]'}>{summary}</span>
+        <span className="text-[#8c826e] text-[10px]">▾</span>
       </button>
       {open && (
         <>
           <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
-          <div className="absolute z-40 mt-1 w-72 max-h-80 overflow-y-auto bg-white border border-gray-200 rounded-xl shadow-lg p-2">
-            <p className="px-2 py-1 text-[11px] text-gray-400 leading-snug">
+          <div className="absolute z-40 mt-1.5 w-72 max-h-80 overflow-y-auto bg-white border border-[#ebdcc0] rounded-xl shadow-[0_1px_2px_rgba(16,24,40,0.04),0_8px_24px_-6px_rgba(16,24,40,0.12)] p-2">
+            <p className="px-2 py-1.5 text-[11.5px] text-[#74777C] leading-snug">
               Tick a project for full access, or tick only the sections needed.
             </p>
             {projects.map(p => {
               const whole = projectIds.includes(p.id);
               return (
                 <div key={p.id} className="mb-1.5">
-                  <label className="flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-amber-50 cursor-pointer">
+                  <label className="flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-[#faf3e0] cursor-pointer">
                     <input type="checkbox" checked={whole} onChange={() => toggleProject(p.id)} className="accent-[#152238]" />
-                    <span className="text-sm font-bold text-gray-800">{p.name}</span>
-                    <span className="text-[10px] text-gray-400">whole project</span>
+                    <span className="text-[13px] font-semibold text-[#1E1C10]">{p.name}</span>
+                    <span className="text-[10.5px] uppercase tracking-[0.06em] text-[#8c826e]">whole project</span>
                   </label>
-                  <div className="ml-6 border-l border-gray-100 pl-2">
+                  <div className="ml-6 border-l border-[#e5dcbf] pl-2">
                     {(p.grv_sub_sections || []).length === 0 && (
-                      <p className="px-2 py-1 text-[11px] text-gray-300 italic">no sections</p>
+                      <p className="px-2 py-1 text-[11.5px] text-[#8c826e]">no sections</p>
                     )}
                     {(p.grv_sub_sections || []).map(s => (
                       <label key={s.id}
-                        className={`flex items-center gap-2 px-2 py-1 rounded-md text-sm ${whole ? 'opacity-40 cursor-not-allowed' : 'hover:bg-amber-50 cursor-pointer'}`}>
+                        className={`flex items-center gap-2 px-2 py-1.5 rounded-md text-[13px] ${whole ? 'opacity-40 cursor-not-allowed' : 'hover:bg-[#faf3e0] cursor-pointer'}`}>
                         <input type="checkbox" disabled={whole}
                           checked={whole || subIds.includes(s.id)}
                           onChange={() => toggleSub(s.id)} className="accent-[#152238]" />
-                        <span className="text-gray-700">{s.name}</span>
+                        <span className="text-[#1E1C10]">{s.name}</span>
                       </label>
                     ))}
                   </div>
@@ -125,7 +129,7 @@ function ScopePicker({ projects, projectIds, subIds, onChange, compact }) {
             })}
             {(projectIds.length > 0 || subIds.length > 0) && (
               <button type="button" onClick={() => onChange({ projectIds: [], subIds: [] })}
-                className="w-full mt-1 px-2 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 rounded-md text-left">
+                className="w-full mt-1 px-2 py-1.5 text-[12px] font-semibold text-[#dc2626] hover:bg-[#fee2e2] rounded-md text-left">
                 Clear all
               </button>
             )}
@@ -230,144 +234,145 @@ export default function UserAccess({ user }) {
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      <h1 className="text-2xl font-black text-[#152238] mb-1">User Access</h1>
-      <p className="text-sm text-gray-500 mb-4">Create accounts, set roles, reset passwords. Restricted to the owner account.</p>
+      <h1 className="text-[22px] font-semibold text-[#1E1C10] leading-tight tracking-[-0.02em] mb-1.5">User Access</h1>
+      <p className="text-[13px] text-[#74777C] mb-6">Create accounts, set roles, reset passwords. Restricted to the owner account.</p>
 
       {/* Role reference */}
-      <details className="mb-6 bg-white border border-[#ebdcc0] rounded-xl shadow-sm overflow-hidden">
-        <summary className="cursor-pointer px-5 py-3 text-sm font-bold text-[#152238] select-none">
+      <details className="mb-6 bg-white border border-[#ebdcc0] rounded-xl shadow-[0_1px_2px_rgba(16,24,40,0.04),0_1px_3px_rgba(16,24,40,0.06)] overflow-hidden">
+        <summary className="cursor-pointer px-6 py-4 text-[13px] font-semibold text-[#1E1C10] select-none">
           ℹ️ What does each role do?
         </summary>
-        <div className="px-5 pb-4 pt-1 divide-y divide-gray-50">
+        <div className="px-6 pb-5 pt-1 divide-y divide-[#e5dcbf]">
           {ROLE_GUIDE.map(r => (
-            <div key={r.label} className="py-2.5 flex gap-3">
-              <span className={`flex-shrink-0 h-fit px-2 py-0.5 rounded-full text-[11px] font-bold ${roleBadge[r.value] || 'bg-gray-100 text-gray-600'}`}>{r.label}</span>
-              <p className="text-xs text-gray-600 leading-relaxed">{r.desc}</p>
+            <div key={r.label} className="py-3 flex gap-3">
+              <span className={`inline-flex flex-shrink-0 h-fit items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-medium ring-1 ring-inset ${roleBadge[r.value] || 'bg-[#faf3e0] text-[#1E1C10] ring-[#ebdcc0] [&>span]:bg-[#8c826e]'}`}><span className="h-1.5 w-1.5 rounded-full bg-current" />{r.label}</span>
+              <p className="text-[12.5px] text-[#74777C] leading-relaxed">{r.desc}</p>
             </div>
           ))}
         </div>
       </details>
 
       {msg && (
-        <div className={`mb-5 px-4 py-3 rounded-xl text-sm font-semibold ${msg.type === 'success' ? 'bg-green-50 text-green-700 border border-green-200' : 'bg-red-50 text-red-700 border border-red-200'}`}>
+        <div className={`mb-5 flex items-center gap-2 px-4 py-3 rounded-xl border text-[13px] font-medium ${msg.type === 'success' ? 'bg-[#ecfdf5] text-[#10b981] border-[#a7f3d0]' : 'bg-[#fee2e2] text-[#dc2626] border-[#fecaca]'}`}>
+          <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${msg.type === 'success' ? 'bg-[#10b981]' : 'bg-[#ef4444]'}`} />
           {msg.text}
         </div>
       )}
 
       {/* Create user */}
-      <div className="bg-white rounded-xl shadow-sm border border-[#ebdcc0] p-6 mb-6">
-        <p className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-4">Add New User</p>
-        <form onSubmit={createUser} className="flex flex-wrap gap-3 items-end">
+      <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-[0_1px_2px_rgba(16,24,40,0.04),0_1px_3px_rgba(16,24,40,0.06)] p-6 mb-6">
+        <p className="text-[11px] font-medium text-[#8c826e] uppercase tracking-[0.08em] mb-5">Add New User</p>
+        <form onSubmit={createUser} className="flex flex-wrap gap-4 items-end">
           <div className="flex-1 min-w-[200px]">
-            <label className="block text-xs font-bold text-gray-500 mb-1">Username / Email</label>
+            <label className="block text-[11px] font-medium text-[#8c826e] uppercase tracking-[0.08em] mb-1.5">Username / Email</label>
             <input value={nu.username} onChange={e => setNu(s => ({ ...s, username: e.target.value }))} required
               placeholder="name@company.com"
-              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#152238]" />
+              className="w-full rounded-lg border border-[#d9ccb2] bg-white px-3 py-2 text-[13px] text-[#1E1C10] shadow-sm placeholder:text-[#8c826e] focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10" />
           </div>
           <div className="min-w-[160px]">
-            <label className="block text-xs font-bold text-gray-500 mb-1">Temporary Password</label>
+            <label className="block text-[11px] font-medium text-[#8c826e] uppercase tracking-[0.08em] mb-1.5">Temporary Password</label>
             <input type="text" value={nu.password} onChange={e => setNu(s => ({ ...s, password: e.target.value }))} required minLength={8}
               placeholder="min 8 characters"
-              className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#152238]" />
+              className="w-full rounded-lg border border-[#d9ccb2] bg-white px-3 py-2 text-[13px] text-[#1E1C10] shadow-sm placeholder:text-[#8c826e] focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10" />
           </div>
           <div>
-            <label className="block text-xs font-bold text-gray-500 mb-1">Role</label>
+            <label className="block text-[11px] font-medium text-[#8c826e] uppercase tracking-[0.08em] mb-1.5">Role</label>
             <select value={nu.role} onChange={e => setNu(s => ({ ...s, role: e.target.value, projectIds: [], subIds: [] }))}
-              className="px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#152238]">
+              className="rounded-lg border border-[#d9ccb2] bg-white px-3 py-2 text-[13px] font-medium text-[#1E1C10] shadow-sm focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10">
               {ROLES.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
             </select>
           </div>
           {nu.role === 'auditor' && (
             <div>
-              <label className="block text-xs font-bold text-gray-500 mb-1">Projects &amp; Sections *</label>
+              <label className="block text-[11px] font-medium text-[#8c826e] uppercase tracking-[0.08em] mb-1.5">Projects &amp; Sections *</label>
               <ScopePicker projects={projects} projectIds={nu.projectIds} subIds={nu.subIds}
                 onChange={({ projectIds, subIds }) => setNu(s => ({ ...s, projectIds, subIds }))} />
             </div>
           )}
           <button type="submit" disabled={creating}
-            className="px-4 py-2 bg-[#152238] text-white text-sm font-bold rounded-lg hover:bg-[#1d2e49] disabled:opacity-50 transition-colors">
+            className="rounded-lg bg-[#152238] px-3.5 py-2 text-[13px] font-semibold text-white shadow-sm transition hover:bg-[#1d2e49] disabled:opacity-50">
             {creating ? 'Adding…' : '+ Add User'}
           </button>
         </form>
         {nu.role === 'auditor' && (
-          <p className="mt-3 text-xs text-purple-600 bg-purple-50 border border-purple-100 rounded-lg px-3 py-2">
+          <p className="mt-4 text-[12.5px] leading-relaxed text-[#1d4ed8] bg-[#eff6ff] border border-[#bfdbfe] rounded-lg px-3.5 py-2.5">
             🔒 Auditor accounts (for lenders) see <strong>only the Grievances dashboard</strong>, read-only, restricted to the projects and sections ticked above. You can grant several — for example all of one project plus a single section of another.
           </p>
         )}
         {nu.role === 'auditor' && users.length > 0 && !multiScopeEnabled && (
-          <p className="mt-2 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+          <p className="mt-2.5 text-[12.5px] leading-relaxed text-[#d97706] bg-[#fffbeb] border border-[#fde68a] rounded-lg px-3.5 py-2.5">
             ⚠️ Only <strong>one</strong> project or section can be saved until the database migration is run
             (<code>scripts/add-auditor-multi-scope.sql</code> in the Supabase SQL Editor).
           </p>
         )}
         {nu.role === 'construction' && (
-          <p className="mt-3 text-xs text-green-700 bg-green-50 border border-green-100 rounded-lg px-3 py-2">
+          <p className="mt-4 text-[12.5px] leading-relaxed text-[#10b981] bg-[#ecfdf5] border border-[#a7f3d0] rounded-lg px-3.5 py-2.5">
             🏗️ Construction accounts see <strong>only the Construction Progress tab</strong>, read-only.
           </p>
         )}
         {nu.role === 'consultant' && (
-          <p className="mt-3 text-xs text-teal-700 bg-teal-50 border border-teal-100 rounded-lg px-3 py-2">
+          <p className="mt-4 text-[12.5px] leading-relaxed text-[#10b981] bg-[#ecfdf5] border border-[#a7f3d0] rounded-lg px-3.5 py-2.5">
             🧭 Consultant accounts see <strong>only the Site Map</strong>. They can add/edit roads and extraction sites (environmental, social, cultural heritage…) but cannot access other tabs.
           </p>
         )}
         {nu.role?.startsWith('consultant_') && (
-          <p className="mt-3 text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+          <p className="mt-4 text-[12.5px] leading-relaxed text-[#1E1C10] bg-[#faf3e0] border border-[#ebdcc0] rounded-lg px-3.5 py-2.5">
             📍 Field consultant accounts see <strong>only the Capture Extraction screen</strong> (no map). On site they tap “Use my current location” and submit — every point is locked to their category colour.
           </p>
         )}
       </div>
 
       {/* Users list */}
-      <div className="bg-white rounded-xl shadow-sm border border-[#ebdcc0] overflow-hidden">
-        <div className="px-5 py-3 border-b border-gray-100">
-          <span className="text-sm font-semibold text-gray-700">{users.length} user{users.length !== 1 ? 's' : ''}</span>
+      <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-[0_1px_2px_rgba(16,24,40,0.04),0_1px_3px_rgba(16,24,40,0.06)] overflow-hidden">
+        <div className="px-6 py-4 border-b border-[#ebdcc0]">
+          <span className="text-[13px] font-semibold text-[#1E1C10] tabular-nums">{users.length} user{users.length !== 1 ? 's' : ''}</span>
         </div>
-        <table className="min-w-full text-sm">
+        <table className="min-w-full text-[13px]">
           <thead>
-            <tr className="bg-gray-50/80 border-b border-gray-100 text-left">
+            <tr className="border-b border-[#ebdcc0] bg-[#faf3e0] text-left">
               {['Username', 'Role', 'Scope', 'Actions'].map(h => (
-                <th key={h} className="px-5 py-3 text-xs font-bold text-gray-400 uppercase tracking-wider">{h}</th>
+                <th key={h} className="px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#74777C]">{h}</th>
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-50">
-            {loading && <tr><td colSpan={4} className="px-5 py-10 text-center text-gray-400">Loading…</td></tr>}
+          <tbody className="divide-y divide-[#e5dcbf]">
+            {loading && <tr><td colSpan={4} className="px-4 py-12 text-center text-[13px] text-[#8c826e]">Loading…</td></tr>}
             {!loading && users.map(u => {
               const isOwner = u.username === OWNER;
               return (
-                <tr key={u.username} className="hover:bg-amber-50/20">
-                  <td className="px-5 py-3 font-medium text-gray-800 break-all">
+                <tr key={u.username} className="transition hover:bg-[#efe8d5]">
+                  <td className="px-4 py-3 text-[13px] font-medium text-[#1E1C10] break-all">
                     {u.username}
-                    {isOwner && <span className="ml-2 text-[10px] font-bold text-[#FFD700] bg-[#152238] px-1.5 py-0.5 rounded">OWNER</span>}
+                    {isOwner && <span className="ml-2 text-[10px] font-semibold uppercase tracking-[0.06em] text-white bg-[#152238] px-2 py-0.5 rounded-full">OWNER</span>}
                   </td>
-                  <td className="px-5 py-3">
+                  <td className="px-4 py-3">
                     {isOwner ? (
-                      <span className={`inline-flex px-2.5 py-1 rounded-full text-xs font-bold ${roleBadge.admin}`}>Administrator</span>
+                      <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-medium ring-1 ring-inset ${roleBadge.admin}`}><span className="h-1.5 w-1.5 rounded-full bg-current" />Administrator</span>
                     ) : (
                       <select value={u.role} onChange={e => changeRole(u, e.target.value)}
-                        className={`px-2.5 py-1 rounded-full text-xs font-bold border-0 cursor-pointer ${roleBadge[u.role] || ''}`}>
+                        className={`px-2.5 py-1 rounded-full text-[11.5px] font-medium border-0 ring-1 ring-inset cursor-pointer ${roleBadge[u.role] || 'bg-[#faf3e0] text-[#1E1C10] ring-[#ebdcc0]'}`}>
                         {ROLES.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
                       </select>
                     )}
                   </td>
-                  <td className="px-5 py-3">
+                  <td className="px-4 py-3">
                     {u.role === 'auditor' ? (
                       <ScopePicker compact projects={projects}
                         projectIds={u.scope_project_ids || []} subIds={u.scope_sub_section_ids || []}
                         onChange={sel => changeScope(u, sel)} />
                     ) : (
-                      <span className="text-xs text-gray-300">—</span>
+                      <span className="text-[13px] text-[#8c826e]">—</span>
                     )}
                   </td>
-                  <td className="px-5 py-3">
+                  <td className="px-4 py-3">
                     <div className="flex gap-2">
                       <button onClick={() => { setResetTarget(u); setResetPwd(''); }}
-                        className="px-2.5 py-1 text-xs font-semibold bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200">
+                        className="rounded-lg border border-[#d9ccb2] bg-white px-3.5 py-2 text-[13px] font-semibold text-[#1E1C10] shadow-sm transition hover:bg-[#faf3e0]">
                         Reset Password
                       </button>
                       {!isOwner && (
                         <button onClick={() => setDeleteTarget(u)}
-                          className="px-2.5 py-1 text-xs font-semibold bg-red-50 text-red-600 rounded-lg hover:bg-red-100">
+                          className="rounded-lg bg-[#dc2626] px-3.5 py-2 text-[13px] font-semibold text-white shadow-sm transition hover:bg-[#912018]">
                           Delete
                         </button>
                       )}
@@ -382,17 +387,17 @@ export default function UserAccess({ user }) {
 
       {/* Reset password modal */}
       {resetTarget && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setResetTarget(null)}>
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-md p-6" onClick={e => e.stopPropagation()}>
-            <h3 className="text-lg font-bold text-gray-900 mb-1">Reset Password</h3>
-            <p className="text-sm text-gray-500 mb-4 break-all">{resetTarget.username}</p>
+        <div className="fixed inset-0 bg-[#1E1C10]/40 z-50 flex items-center justify-center p-4" onClick={() => setResetTarget(null)}>
+          <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-[0_20px_40px_-12px_rgba(16,24,40,0.25)] w-full max-w-md p-6" onClick={e => e.stopPropagation()}>
+            <h3 className="text-[17px] font-semibold text-[#1E1C10] tracking-[-0.01em] mb-1.5">Reset Password</h3>
+            <p className="text-[13px] text-[#74777C] mb-5 break-all">{resetTarget.username}</p>
             <input type="text" value={resetPwd} onChange={e => setResetPwd(e.target.value)} autoFocus minLength={8}
               placeholder="New password (min 8 characters)"
-              className="w-full px-4 py-2.5 border border-gray-200 rounded-lg mb-4 focus:outline-none focus:ring-2 focus:ring-[#152238]" />
+              className="w-full rounded-lg border border-[#d9ccb2] bg-white px-3 py-2 text-[13px] text-[#1E1C10] shadow-sm mb-5 placeholder:text-[#8c826e] focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10" />
             <div className="flex gap-3 justify-end">
-              <button onClick={() => setResetTarget(null)} className="px-4 py-2 text-sm font-semibold text-gray-600 border border-gray-200 rounded-xl hover:bg-gray-50">Cancel</button>
+              <button onClick={() => setResetTarget(null)} className="rounded-lg border border-[#d9ccb2] bg-white px-3.5 py-2 text-[13px] font-semibold text-[#1E1C10] shadow-sm transition hover:bg-[#faf3e0]">Cancel</button>
               <button onClick={resetPassword} disabled={resetPwd.length < 8}
-                className="px-4 py-2 text-sm font-bold bg-[#152238] text-white rounded-xl hover:bg-[#1d2e49] disabled:opacity-50">Reset</button>
+                className="rounded-lg bg-[#152238] px-3.5 py-2 text-[13px] font-semibold text-white shadow-sm transition hover:bg-[#1d2e49] disabled:opacity-50">Reset</button>
             </div>
           </div>
         </div>
@@ -400,13 +405,13 @@ export default function UserAccess({ user }) {
 
       {/* Delete modal */}
       {deleteTarget && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setDeleteTarget(null)}>
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-sm p-6" onClick={e => e.stopPropagation()}>
-            <h3 className="text-lg font-bold text-gray-900 mb-2">Delete User</h3>
-            <p className="text-sm text-gray-600 mb-5">Delete <strong className="break-all">{deleteTarget.username}</strong>? They will lose access immediately.</p>
+        <div className="fixed inset-0 bg-[#1E1C10]/40 z-50 flex items-center justify-center p-4" onClick={() => setDeleteTarget(null)}>
+          <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-[0_20px_40px_-12px_rgba(16,24,40,0.25)] w-full max-w-sm p-6" onClick={e => e.stopPropagation()}>
+            <h3 className="text-[17px] font-semibold text-[#1E1C10] tracking-[-0.01em] mb-2">Delete User</h3>
+            <p className="text-[13px] text-[#1E1C10] leading-relaxed mb-6">Delete <strong className="break-all font-semibold text-[#1E1C10]">{deleteTarget.username}</strong>? They will lose access immediately.</p>
             <div className="flex gap-3 justify-end">
-              <button onClick={() => setDeleteTarget(null)} className="px-4 py-2 text-sm font-semibold text-gray-600 border border-gray-200 rounded-xl hover:bg-gray-50">Cancel</button>
-              <button onClick={deleteUser} className="px-4 py-2 text-sm font-bold bg-red-600 text-white rounded-xl hover:bg-red-700">Delete</button>
+              <button onClick={() => setDeleteTarget(null)} className="rounded-lg border border-[#d9ccb2] bg-white px-3.5 py-2 text-[13px] font-semibold text-[#1E1C10] shadow-sm transition hover:bg-[#faf3e0]">Cancel</button>
+              <button onClick={deleteUser} className="rounded-lg bg-[#dc2626] px-3.5 py-2 text-[13px] font-semibold text-white shadow-sm transition hover:bg-[#912018]">Delete</button>
             </div>
           </div>
         </div>
