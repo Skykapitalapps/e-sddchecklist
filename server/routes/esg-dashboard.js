@@ -77,7 +77,16 @@ const CHECKLIST_COLS = 'id, register_id, status, deadline, ifc_ps, reference, to
 // The environmental monitoring chain: the parameter template with its limits,
 // the samples taken against it, and the readings themselves.
 const ENV_PARAM_COLS = 'id, domain, name, unit, limit_value, sort_order,'
-  + ' limit_min, limit_max, baseline_min, baseline_avg, baseline_max, baseline_confidence';
+  + ' limit_min, limit_max, baseline_min, baseline_avg, baseline_max, baseline_confidence,'
+  // Ces trois colonnes existaient en base depuis add-env-baselines.sql et
+  // n'etaient selectionnees nulle part, donc elles n'atteignaient jamais
+  // l'ecran. Sans baseline_note, un verdict "pire que la reference" s'affiche
+  // sur un parametre dont le fichier ESIA dit lui-meme que sa reference est
+  // fausse, et le lecteur n'a aucun moyen de le savoir: 22 des 64 parametres
+  // sont notes Doubtful et 8 sont notes No. baseline_stations dit sur combien
+  // de points l'etendue repose, limit_source de quel referentiel vient la
+  // borne -- donc d'ou vient le sens qu'on en deduit.
+  + ' baseline_note, baseline_stations, limit_source';
 const ENV_SAMPLE_COLS = 'id, domain, period, campaign_date, project_id, sub_section_id, station,'
   + ' latitude, longitude, created_at';
 const ENV_VALUE_COLS = 'id, sample_id, parameter_id, value, value_text';
@@ -87,6 +96,14 @@ const ENV_VALUE_COLS = 'id, sample_id, parameter_id, value, value_text';
 const BASELINE_PERIOD = 'ESIA Baseline';
 // Parameters whose limit is a floor rather than a ceiling.
 const FLOOR_PARAMS = new Set(['DO', 'DISSOLVED OXYGEN']);
+// Le filet ci-dessus comparait param.name.trim().toUpperCase() a ce Set, et il
+// ne pouvait pas marcher: l'importeur recopie l'EN-TETE BRUT du classeur dans
+// env_parameters.name, unite entre parentheses comprise -- "Dissolved Oxygen
+// (mg/L)" ne vaut pas "DISSOLVED OXYGEN". L'oxygene dissous etait donc note
+// comme un plafond, c'est-a-dire a l'envers: une eau asphyxiee passait pour
+// conforme et une eau saine pour un depassement.
+const nomNu = (nom) => String(nom || '').replace(/\s*\([^)]*\)\s*$/, '').trim().toUpperCase();
+const estPlancher = (nom) => FLOOR_PARAMS.has(nomNu(nom));
 
 // PostgREST caps a select at 1000 rows and says nothing about having done it.
 // env_values is already at 950, so a plain select is one import away from
@@ -333,6 +350,28 @@ function buildFeed(grievances, projects, asOf, registers = [], items = [], check
     // is set only when that label already is a date.
     const paramById = new Map(envParameters.map(p => [p.id, p]));
     const sampleById = new Map(envSamples.map(s => [s.id, s]));
+
+    // Les non-detections ("<0,01", "ND") sortent de l'importeur avec value a
+    // null et le qualificatif dans value_text, et la ligne est jetee deux
+    // lignes plus bas. Jetee, elle disparait du numerateur ET du denominateur:
+    // la moyenne d'un parametre n'est plus faite que sur les stations qui ont
+    // QUANTIFIE, c'est-a-dire les plus hautes. Un "pire que la reference" peut
+    // alors n'etre que la disparition silencieuse des stations propres.
+    //
+    // Les garder avec value a null casserait les huit calculs qui lisent ce
+    // jeu, dont le comptage des depassements -- le seul chiffre qui n'a pas le
+    // droit de se tromper. On les compte donc a part, par parametre et par
+    // campagne, et l'ecran dira sur combien de stations la moyenne repose.
+    const nonDetections = new Map();
+    for (const v of envValues) {
+      if (v.value !== null && v.value !== undefined) continue;
+      if (!v.value_text) continue;            // vraie case vide, pas une non-detection
+      const sample = sampleById.get(v.sample_id);
+      if (!sample) continue;
+      const cle = v.parameter_id + '|' + (sample.period || '');
+      nonDetections.set(cle, (nonDetections.get(cle) || 0) + 1);
+    }
+
     const envRows = envValues.map(v => {
       const sample = sampleById.get(v.sample_id);
       const param = paramById.get(v.parameter_id);
@@ -378,9 +417,9 @@ function buildFeed(grievances, projects, asOf, registers = [], items = [], check
         // 5 mg/L is the failure. Scored as a ceiling it would mark healthy
         // water as an exceedance and starved water as compliant.
         limit_max: ceil !== null ? Number(ceil)
-          : (FLOOR_PARAMS.has(param.name.trim().toUpperCase()) ? null : (legacy === null ? null : Number(legacy))),
+          : (estPlancher(param.name) ? null : (legacy === null ? null : Number(legacy))),
         limit_min: floor !== null ? Number(floor)
-          : (FLOOR_PARAMS.has(param.name.trim().toUpperCase()) && legacy !== null ? Number(legacy) : null),
+          : (estPlancher(param.name) && legacy !== null ? Number(legacy) : null),
         // Huit paramètres portent une baseline que le fichier juge non crédible.
         baseline_confidence: param.baseline_confidence || null,
         // L'etendue mesuree a l'ESIA, pour comparer le suivi a l'etat initial
@@ -388,6 +427,24 @@ function buildFeed(grievances, projects, asOf, registers = [], items = [], check
         baseline_min: param.baseline_min === null || param.baseline_min === undefined ? null : Number(param.baseline_min),
         baseline_avg: param.baseline_avg === null || param.baseline_avg === undefined ? null : Number(param.baseline_avg),
         baseline_max: param.baseline_max === null || param.baseline_max === undefined ? null : Number(param.baseline_max),
+        // Le motif que le fichier ESIA donne lui-meme quand il juge sa propre
+        // reference douteuse ou fausse: etiquetage d'unite errone, appareil non
+        // calibre, moyenne de decibels faite arithmetiquement. Sans lui, la
+        // mention "doubtful" est un mot sans explication dans la derniere
+        // colonne, et le lecteur ne peut pas savoir que le changement affiche
+        // n'a pas eu lieu.
+        baseline_note: param.baseline_note || null,
+        baseline_stations: param.baseline_stations === null || param.baseline_stations === undefined
+          ? null : Number(param.baseline_stations),
+        limit_source: param.limit_source || null,
+        // Grouper sur le NOM fusionne deux series homonymes du meme milieu en
+        // une ligne qui prend la reference de l'une et les mesures des deux.
+        // L'identifiant ne ment pas.
+        parameter_id: v.parameter_id,
+        // Combien de stations de cette campagne ont rendu "sous le seuil de
+        // detection" pour ce parametre -- donc combien manquent a la moyenne
+        // ci-dessus.
+        nondetect: nonDetections.get(v.parameter_id + '|' + (sample.period || '')) || 0,
       };
     }).filter(Boolean);
 

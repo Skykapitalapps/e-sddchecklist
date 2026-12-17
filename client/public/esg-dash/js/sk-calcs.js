@@ -888,6 +888,90 @@ const limitText = (r) => {
 // aucun chiffre de reference comme credibles.
 const trustText = (c) => (c === 'No' ? 'no' : c === 'Doubtful' ? 'doubtful' : c === 'Yes' ? 'yes' : 'not assessed');
 
+// --------------------------------------------------------------------------
+// Mieux ou pire que la ligne de base ESIA.
+//
+// Le depot ne sait le SENS d'aucun parametre: rien ne dit qu'une hausse est
+// mauvaise. Le seul fragment est FLOOR_PARAMS cote serveur, deux orthographes
+// pour l'oxygene dissous. Ecrire "mieux" ou "pire" sans cette connaissance
+// serait inventer la moitie des lignes: sur 64 parametres, 39 n'ont aucune
+// limite, 30 ont une reference que le fichier ESIA juge douteuse ou fausse,
+// et l'un a une etendue reduite a un point.
+//
+// Cette fonction separe donc deux choses que l'ecran confondait:
+//   position -- un FAIT: au-dessus, en dessous, ou dans l'etendue. Toujours
+//               affiche, en gris, sans jugement.
+//   verdict  -- un JUGEMENT: mieux, pire, inchange. N'est ecrit que lorsque
+//               les cinq conditions sont reunies, et sinon remplace par un
+//               tiret ET par le motif, en toutes lettres.
+//
+// Le sens est deduit des bornes reglementaires: un parametre qui n'a qu'un
+// plafond empire en montant, un parametre qui n'a qu'un plancher empire en
+// descendant. Un parametre encadre des deux cotes n'a pas UNE bonne
+// direction, il a une bonne plage: le pH qui s'ecarte est mauvais dans les
+// deux sens. C'est une INFERENCE sur la conformite, pas une connaissance du
+// sens de l'ecart; elle sera remplacee, pas consolidee, le jour ou
+// env_parameters portera une colonne adverse_direction remplie a la main.
+const SENS_INCONNU = 'direction of harm not known';
+function baselineVerdict(value, bmin, bmax, limitMin, limitMax, confidence) {
+  const vide = { position: null, verdict: null, tone: null, why: null };
+  if (value === null || value === undefined || !isFinite(value)) {
+    return { ...vide, why: 'no reading' };
+  }
+  // 1. Pas de chiffre de reference: rien a comparer. Jamais "inside" par
+  //    defaut -- ce serait une affirmation.
+  if (bmin === null || bmin === undefined || bmax === null || bmax === undefined) {
+    return { ...vide, why: 'no ESIA figure' };
+  }
+  // 2. Un zero la ou la reference est strictement positive. L'importeur ne
+  //    saute une ligne que si TOUTES ses cases sont vides, donc un zero de
+  //    remplissage pose a cote d'une vraie valeur est conserve tel quel, et la
+  //    saisie enregistre un 0 tape dans la grille comme un 0. L'ancienne garde
+  //    d'unite portait `mean !== 0`, si bien qu'une moyenne exactement nulle
+  //    lui ECHAPPAIT et ressortait en "below" confiant: un parametre que
+  //    personne n'a mesure s'affichait meilleur qu'avant travaux.
+  if (value === 0 && bmin > 0) {
+    return { ...vide, why: 'zero reported, not confirmed' };
+  }
+  // 3. Garde d'unite. Un ecart de plus de cent fois n'est pas un changement de
+  //    l'environnement, c'est un desaccord d'unite: le CO est etiquete µg/m3 et
+  //    saisi en mg/m3. La moitie basse est inutilisable quand bmin vaut 0 (4
+  //    des 64 lignes), donc on se rabat alors sur bmax seul.
+  const tropHaut = value > bmax * 100;
+  const tropBas = bmin > 0 && value * 100 < bmin;
+  if (tropHaut || tropBas) return { ...vide, why: 'unit mismatch' };
+
+  // 3. La position est un fait: elle s'affiche meme quand le verdict reste
+  //    vide. Un zero n'y echappe pas -- il est traite plus haut, par l'appelant,
+  //    qui sait s'il s'agit d'une vraie mesure nulle ou d'un remplissage.
+  const position = value > bmax ? 'above' : value < bmin ? 'below' : 'within';
+
+  // 4. Le fichier ESIA rejette lui-meme cette reference: un "pire qu'avant"
+  //    contre elle serait un changement qui n'a pas eu lieu.
+  if (confidence === 'No') return { position, verdict: null, tone: null, why: 'baseline not credible' };
+
+  // 5. Une etendue reduite a un point ne laisse aucune tolerance: toute mesure
+  //    future en sortira, pour toujours.
+  if (bmin === bmax) return { position, verdict: null, tone: null, why: 'baseline is a single point' };
+
+  // 6. Le sens.
+  const aPlafond = limitMax !== null && limitMax !== undefined;
+  const aPlancher = limitMin !== null && limitMin !== undefined;
+  const adverse = aPlafond && !aPlancher ? 'up' : aPlancher && !aPlafond ? 'down' : null;
+  if (adverse === null) return { position, verdict: null, tone: null, why: SENS_INCONNU };
+
+  // 7. Revenu dans l'etendue d'avant travaux n'est pas une victoire, c'est
+  //    l'absence de changement. Gris, pas vert.
+  if (position === 'within') return { position, verdict: 'as before', tone: null, why: null };
+
+  const pire = (position === 'above') === (adverse === 'up');
+  const verdict = pire ? 'worse than baseline' : 'better than baseline';
+  // 8. Douteuse: on ne cache pas, on signale. Le mot reste, la couleur passe
+  //    a l'ambre quel que soit le sens.
+  if (confidence === 'Doubtful') return { position, verdict, tone: 'watch', why: 'doubtful baseline' };
+  return { position, verdict, tone: pire ? 'bad' : 'ok', why: null };
+}
+
 dash.calc('monitoring', {
   title: 'Environment: monitoring campaigns (KPI 123)',
   description: 'Readings outside their limit values in each monitoring campaign up to the end of the period, for the filters. The last campaign is marked latest, the one before it before.',
@@ -947,45 +1031,75 @@ dash.calc('monitoring_vs_baseline', {
     const latest = d3.max(rs, (r) => r.campaign_date);
     const now = rs.filter((r) => r.campaign_date === latest);
 
-    return d3.groups(now, (r) => (r.domain || '') + String.fromCharCode(31) + r.parameter).map(([, g]) => {
+    // Grouper sur parameter_id et non sur le nom: deux series homonymes du
+    // meme milieu se fondaient sinon en une ligne qui prenait la reference de
+    // l'une et les mesures des deux. Le nom reste pour l'affichage.
+    const cle = (r) => (r.parameter_id !== undefined && r.parameter_id !== null)
+      ? 'id:' + r.parameter_id
+      : (r.domain || '') + String.fromCharCode(31) + r.parameter;
+
+    return d3.groups(now, cle).map(([, g]) => {
       const mean = d3.mean(g, (r) => +r.value);
       const first = g[0];
       const parameter = first.parameter;
       const bmin = first.baseline_min, bmax = first.baseline_max;
       const outside = (r) => (r.limit_max !== null && +r.value > +r.limit_max)
                           || (r.limit_min !== null && +r.value < +r.limit_min);
-      // Sans baseline chiffree il n'y a rien a comparer : direction reste vide
-      // plutot que de prendre "inside" par defaut, qui serait une affirmation.
-      let direction = null;
-      // Un ecart de plus de cent fois entre la mesure et l'etendue de reference
-      // n'est pas un changement de l'environnement, c'est un desaccord d'unite.
-      // Le CO est etiquete µg/m3 et saisi en mg/m3 : sans cette garde il se lit
-      // "below" a chaque campagne, soit un air mille fois plus pur qu'avant
-      // travaux. On prefere ne rien affirmer plutot que d'affirmer cela.
-      const scaleOff = bmin !== null && bmax !== null && mean !== undefined && mean !== 0
-        && (mean > bmax * 100 || mean * 100 < bmin);
-      if (bmin !== null && bmax !== null && mean !== undefined && !scaleOff) {
-        direction = mean > bmax ? 'above' : mean < bmin ? 'below' : 'inside';
-      }
+
+      const v = baselineVerdict(
+        mean === undefined ? null : mean,
+        bmin, bmax, first.limit_min, first.limit_max, first.baseline_confidence,
+      );
+
+      // Les parametres sans aucune limite ne peuvent pas depasser: compter 0
+      // pour eux serait un zero rassurant sans donnee derriere. 39 des 64
+      // parametres sont dans ce cas.
+      const borne = (first.limit_max !== null && first.limit_max !== undefined)
+        || (first.limit_min !== null && first.limit_min !== undefined);
+
+      // Combien de stations ont rendu "sous le seuil de detection" pour ce
+      // parametre: elles ne sont pas dans la moyenne ci-dessus, et sans ce
+      // chiffre la moyenne a l'air d'etre celle de toutes les stations.
+      const nd = first.nondetect || 0;
+
       return {
         key: (first.domain || '') + ' / ' + parameter,
         parameter,
         unit: first.unit || null,
         domain: first.domain || null,
+        campaign: first.campaign || null,
         campaign_date: latest,
         stations: g.length,
+        nondetect: nd || null,
+        // "4 (+2 nd)": sur combien de points la moyenne repose vraiment.
+        stations_text: nd ? g.length + ' (+' + nd + ' nd)' : String(g.length),
         value_now: mean === undefined ? null : Math.round(mean * 1000) / 1000,
         baseline_min: bmin,
         baseline_avg: first.baseline_avg,
         baseline_max: bmax,
-        direction,
-        // Rendu visible plutot que tu, pour que la case vide s'explique.
-        unit_mismatch: scaleOff ? 'yes' : null,
-        exceedances: g.filter(outside).length,
+        // L'etendue contre laquelle le verdict est rendu. Sans elle, on relit
+        // le verdict comme un ecart a la moyenne, ce qu'il n'est pas.
+        baseline_range: (bmin === null || bmin === undefined || bmax === null || bmax === undefined)
+          ? null : bmin + '–' + bmax + (first.unit ? ' ' + first.unit : ''),
+        baseline_stations: first.baseline_stations ?? null,
+        // Le fait, toujours affiche, sans jugement.
+        direction: v.position,
+        // Le jugement, seulement quand il est merite.
+        verdict: v.verdict,
+        verdict_tone: v.tone,
+        // Le motif, en toutes lettres, pour qu'un tiret ne se lise pas comme
+        // une absence de donnee.
+        why: v.why || (first.baseline_note && first.baseline_confidence === 'Doubtful'
+          ? first.baseline_note : null),
+        baseline_note: first.baseline_note || null,
+        unit_mismatch: v.why === 'unit mismatch' ? 'yes' : null,
+        exceedances: borne ? g.filter(outside).length : null,
         limit: limitText(first),
+        limit_source: first.limit_source || null,
         baseline_trusted: trustText(first.baseline_confidence),
       };
-    }).sort((a, b) => d3.descending(a.exceedances, b.exceedances) || d3.ascending(a.parameter, b.parameter));
+    }).sort((a, b) => d3.descending(a.exceedances || 0, b.exceedances || 0)
+      || d3.ascending(a.parameter, b.parameter));
   },
 });
 
