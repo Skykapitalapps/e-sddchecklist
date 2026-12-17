@@ -31,8 +31,24 @@ const PLAN = {
   // Deux graphiques de meme gabarit puis le tableau pleine largeur. En trois
   // colonnes la paire laisserait une case vide; sk-cols-2 donne exactement
   // deux colonnes (minmax 620px), donc les deux rangees sont pleines.
+  // TOUS les decoupages par site vivent ici, et nulle part ailleurs.
+  //
+  // Ils etaient disperses: la sante par chantier sous HSE, le carbone par
+  // chantier sous Environment, les doleances par chantier sous Communities.
+  // Pour repondre a "lequel de mes chantiers va mal", il fallait ouvrir
+  // quatre onglets et retenir quatre classements -- alors que c est la
+  // question qu on se pose en premier en ouvrant un tableau de bord de
+  // proprietaire.
+  //
+  // Les quatre premieres sont des barres de meme gabarit, en deux colonnes:
+  // deux rangees pleines. Les quatre suivantes sont pleine largeur, soit
+  // parce qu elles portent un tableau large, soit parce qu elles listent
+  // vingt chantiers. Aucune case vide a aucune largeur.
   'esg-overview': [
-    { label: null, cls: 'sk-grid sk-cols-2', ids: ['ov-yoy', 'ov-rolling', 'ov-heat'] },
+    { label: null, cls: 'sk-grid sk-cols-2', ids: ['ov-yoy', 'ov-rolling'] },
+    { label: 'By site', cls: 'sk-grid sk-cols-2', ids: [
+      'hl-occ', 'hl-lost', 'sf-open-sites', 'sf-days-sites',
+      'cm-sites', 'ov-heat', 'en-carbon-sites', 'en-sites'] },
   ],
 
   'esg-hse': [
@@ -52,11 +68,13 @@ const PLAN = {
       'ov-activity',
       'c-trainings', 'c-persons_trained', 'c-toolbox_talks', 'c-pep_talks',
       'c-inspections', 'c-emergency_drills'] },
-    { label: 'Month by month', ids: [
+    // Six graphiques: en quatre pistes ils tombaient en 4 + 2, deux cases
+    // vides. En deux colonnes, trois rangees pleines -- et chaque courbe
+    // gagne 915 px au lieu de 447, ce qui change beaucoup pour une serie de
+    // douze mois.
+    { label: 'Month by month', cls: 'sk-grid sk-cols-2', ids: [
       'sf-injuries', 'sf-rates', 'sf-nm', 'sf-leading', 'hl-clinic', 'hl-injuries'] },
     { label: 'Clinic caseload', ids: ['hl-depts', 'hl-conditions'] },
-    { label: 'By site', ids: [
-      'hl-occ', 'hl-lost', 'sf-open-sites', 'sf-days-sites'] },
   ],
 
   'esg-environment': [
@@ -67,8 +85,12 @@ const PLAN = {
     { label: 'Ambient readings', ids: [
       'c-noise', 'c-dust', 'c-exceedances', 'c-env_complaints'] },
     { label: 'Month by month', ids: ['en-carbon', 'en-resources'] },
-    { label: 'By site', ids: ['en-carbon-sites', 'en-sites'] },
-    { label: 'Compliance readings', ids: ['en-monitoring', 'en-exceed'] },
+    // Deux colonnes et non quatre: la jauge est pleine largeur, et en quatre
+    // pistes elle forcait ses deux voisines a 447 px en laissant deux cases
+    // vides a leur droite. En deux colonnes la paire remplit sa rangee et la
+    // jauge s'empile dessous.
+    { label: 'Compliance readings', cls: 'sk-grid sk-cols-2',
+      ids: ['en-monitoring', 'en-exceed', 'en-gauge'] },
     { label: 'ESIA baseline', ids: [
       'en-baseline-ref', 'en-baseline-domains', 'en-baseline'] },
   ],
@@ -79,7 +101,7 @@ const PLAN = {
       'c-open', 'c-overdue', 'c-escalated', 'cm-priority'] },
     { label: 'By nature', ids: [
       'c-security_grievances', 'c-rap_grievances_open', 'cm-nature'] },
-    { label: 'Month by month and by site', ids: ['cm-trend', 'cm-sites'] },
+    { label: 'Month by month', ids: ['cm-trend'] },
   ],
 };
 
@@ -92,9 +114,26 @@ const PLEINE_LARGEUR = new Set([
   // Seule carte de son groupe, au-dessus des six tuiles dont elle est le
   // total: pleine largeur, sinon elle laisse deux cases vides a sa droite.
   'ov-activity',
-  // Quatrieme d un groupe de quatre en trois colonnes: pleine largeur, et la
-  // rangee se ferme au lieu de finir sur deux trous.
-  'sf-days-sites',
+  // sf-days-sites etait ici tant qu elle fermait un groupe de quatre en TROIS
+  // colonnes. Dans le groupe "By site" elles sont quatre en DEUX colonnes,
+  // donc deux rangees pleines: la laisser large rouvrirait un trou.
+
+  // Le groupe "By site" de l Overview. Les quatre barres de chantiers tiennent
+  // en deux colonnes; celles-ci non, et pour des raisons differentes:
+  'cm-sites',          // liste les vingt chantiers: illisible sur une demi-largeur
+  'ov-heat',           // tableau de onze colonnes
+  'en-sites',          // tableau
+  // La jauge: une echelle par releve, jusqu a seize lignes. En demi-largeur
+  // le rail devient trop court pour qu on situe une valeur dessus.
+  'en-gauge',
+  // Deja larges dans le balisage d origine, donc jamais listees ici tant que
+  // le script se contentait d AJOUTER la classe. Des qu il la retire aussi,
+  // les omettre revient a les retrecir -- et c est ce qui est arrive: les deux
+  // tableaux de la ligne de base sont tombes a 447 px avec six cases vides.
+  // Cette liste doit nommer TOUTES les cartes pleine largeur, pas seulement
+  // celles qu on promeut.
+  'en-baseline-ref',
+  'en-baseline',
 ]);
 
 let html = fs.readFileSync(FILE, 'utf8');
@@ -256,8 +295,19 @@ for (const [panneau, groupes] of Object.entries(PLAN)) {
       neuf += '<div class="' + cls + '">';
       for (const id of t.ids) {
         let c = cartes.get(id).html;
-        if (PLEINE_LARGEUR.has(id) && !/\bsk-wide\b/.test(c)) {
+        // La classe est POSEE ou RETIREE selon le plan, jamais seulement
+        // posee. Tant qu on se contentait de l ajouter, sortir une carte de
+        // PLEINE_LARGEUR ne changeait rien: elle gardait le sk-wide pose par
+        // l execution precedente, et le trou qu on croyait fermer restait
+        // ouvert -- sf-days-sites a fait exactement cela en passant d un
+        // groupe a trois colonnes a un groupe a deux.
+        const doitEtreLarge = PLEINE_LARGEUR.has(id);
+        const estLarge = /\bsk-wide\b/.test(c);
+        if (doitEtreLarge && !estLarge) {
           c = c.replace(/class="(sk-card[^"]*)"/, 'class="$1 sk-wide"');
+        } else if (!doitEtreLarge && estLarge) {
+          c = c.replace(/class="(sk-card[^"]*)"/, (m, g1) =>
+            'class="' + g1.replace(/\s*\bsk-wide\b/, '') + '"');
         }
         neuf += c;
       }
