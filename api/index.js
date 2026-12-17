@@ -32,48 +32,34 @@ const originAllowed = (origin) => origin === allowedOrigin
 app.use(cors({
   origin: (origin, cb) => {
     // Allow requests with no origin (server-to-server, curl) and the known frontend
-    if (!origin || originAllowed(origin)) return cb(null, true);
-    cb(new Error('Not allowed by CORS'));
+    // A foreign origin gets no CORS headers, so the browser keeps the answer
+    // from that page. It is not an error: throwing here turned every such
+    // request into a 500. Changes from a foreign origin are refused by
+    // requireAuth's anti-forgery check.
+    cb(null, !origin || originAllowed(origin));
   },
   credentials: true,
 }));
 
 app.use(express.json({ limit: '2mb' }));
 
-// Security headers manually (helmet not reliably available in Vercel serverless)
-const TILE_HOSTS = 'https://server.arcgisonline.com https://wayback.maptiles.arcgis.com https://elevation-tiles-prod.s3.amazonaws.com https://demotiles.maplibre.org https://s3-us-west-2.amazonaws.com';
-// Uploads go from the browser straight to Supabase Storage through a signed
-// URL, so that origin has to be reachable -- without it the browser blocks the
-// PUT and the upload fails with no useful message.
-const STORAGE_ORIGIN = (() => {
-  try { return new URL(process.env.SUPABASE_URL).origin; } catch { return ''; }
-})();
-const CSP = [
-  "default-src 'self'",
-  // Tailwind Play CDN + MapLibre need inline/eval; scripts limited to our CDNs
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.tailwindcss.com https://cdnjs.cloudflare.com https://unpkg.com",
-  "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com",
-  "font-src 'self' data: https://fonts.gstatic.com",
-  `img-src 'self' data: blob: ${STORAGE_ORIGIN} ${TILE_HOSTS}`,
-  `connect-src 'self' ${STORAGE_ORIGIN} ${TILE_HOSTS}`,
-  "worker-src 'self' blob:",            // MapLibre web worker
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  // 'self', not 'none': the Global ESG Dashboard is a self-contained static
-  // page under /esg-dashboard shown in a frame inside the app. Other origins
-  // still cannot frame us, so this is no weaker against clickjacking.
-  "frame-ancestors 'self'",
-].join('; ');
+// Security headers for API responses. They are JSON, never a page: nothing in
+// them may load, run or be framed, and nothing may be cached on the way --
+// most of them carry one client's data. The pages' own policy, the one that
+// governs scripts in the browser, is set on the static files in vercel.json.
+const API_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
-  res.setHeader('X-XSS-Protection', '1; mode=block');
+  res.setHeader('X-Frame-Options', 'DENY');
+  // 0, not "1; mode=block": the old browser XSS auditor this switched on could
+  // itself be abused to blank or alter pages, and modern browsers ignore it.
+  res.setHeader('X-XSS-Protection', '0');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  // Allow geolocation for our own origin (field-capture GPS); block camera/mic
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self)');
-  res.setHeader('Content-Security-Policy', CSP);
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  res.setHeader('Content-Security-Policy', API_CSP);
+  res.setHeader('Cache-Control', 'no-store');
   next();
 });
 

@@ -5,7 +5,8 @@
     "dev": "concurrently \"node api/index.js\" \"cd client && npm start\"",
     "build": "cd client && npm install && npm run build",
     "install:all": "npm install && cd client && npm install",
-    "deploy": "vercel --prod --yes"
+    "deploy": "vercel --prod --yes",
+    "test": "node --test --test-timeout=30000 \"test/*.test.js\""
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.43.1",
@@ -20,7 +21,7 @@
   },
   "devDependencies": {
     "concurrently": "^8.2.2",
-    "xlsx": "^0.18.5"
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "overrides": {
     "qs": "^6.16.3"

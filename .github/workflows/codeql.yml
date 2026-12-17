@@ -1,0 +1,40 @@
+# GitHub's code scanning: reads the JavaScript for injection, XSS, path
+# traversal and similar patterns, and lists what it finds under the
+# repository's Security tab. Free for public repositories.
+name: CodeQL
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 4 * * 1' # Mondays, also catches new queries on unchanged code
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: Analyze JavaScript
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write # to upload the results to the Security tab
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: javascript-typescript
+          queries: security-extended
+          # test/ reads this repository's own files with quick regular
+          # expressions; nothing in it ships or sees outside input.
+          config: |
+            paths-ignore:
+              - test
+              - client/public/esg-dash/js/d3.min.js
+              - public
+              - '**/node_modules'
+      - uses: github/codeql-action/analyze@v4

@@ -274,8 +274,8 @@ export default function UserAccess({ user }) {
           </div>
           <div className="min-w-[160px]">
             <label className="block text-[11px] font-medium text-[#8c826e] uppercase tracking-[0.08em] mb-1.5">Temporary Password</label>
-            <input type="text" value={nu.password} onChange={e => setNu(s => ({ ...s, password: e.target.value }))} required minLength={8}
-              placeholder="min 8 characters"
+            <input type="text" value={nu.password} onChange={e => setNu(s => ({ ...s, password: e.target.value }))} required minLength={10}
+              placeholder="min 10 characters"
               className="w-full rounded-lg border border-[#d9ccb2] bg-white px-3 py-2 text-[13px] text-[#1E1C10] shadow-sm placeholder:text-[#8c826e] focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10" />
           </div>
           <div>
@@ -397,12 +397,12 @@ export default function UserAccess({ user }) {
           <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-[0_20px_40px_-12px_rgba(16,24,40,0.25)] w-full max-w-md p-6" onClick={e => e.stopPropagation()}>
             <h3 className="text-[17px] font-semibold text-[#1E1C10] tracking-[-0.01em] mb-1.5">Reset Password</h3>
             <p className="text-[13px] text-[#74777C] mb-5 break-all">{resetTarget.username}</p>
-            <input type="text" value={resetPwd} onChange={e => setResetPwd(e.target.value)} autoFocus minLength={8}
-              placeholder="New password (min 8 characters)"
+            <input type="text" value={resetPwd} onChange={e => setResetPwd(e.target.value)} autoFocus minLength={10}
+              placeholder="New password (min 10 characters)"
               className="w-full rounded-lg border border-[#d9ccb2] bg-white px-3 py-2 text-[13px] text-[#1E1C10] shadow-sm mb-5 placeholder:text-[#8c826e] focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10" />
             <div className="flex gap-3 justify-end">
               <button onClick={() => setResetTarget(null)} className="rounded-lg border border-[#d9ccb2] bg-white px-3.5 py-2 text-[13px] font-semibold text-[#1E1C10] shadow-sm transition hover:bg-[#faf3e0]">Cancel</button>
-              <button onClick={resetPassword} disabled={resetPwd.length < 8}
+              <button onClick={resetPassword} disabled={resetPwd.length < 10}
                 className="rounded-lg bg-[#152238] px-3.5 py-2 text-[13px] font-semibold text-white shadow-sm transition hover:bg-[#1d2e49] disabled:opacity-50">Reset</button>
             </div>
           </div>

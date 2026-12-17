@@ -4,8 +4,10 @@ const supabase = require('../db');
 const { requireAuth, requireModule } = require('../auth');
 const { toIdArray, resolveScope } = require('../scope');
 const { OWNER, applyWorkspace } = require('../workspace');
-const { forgetAccount, revokeSessionsPayload, issueToken } = require('../session');
-const { createLimiter } = require('../limits');
+const { forgetAccount, revokeSessionsPayload, issueToken, setSessionCookie } = require('../session');
+const { sharedLimiter } = require('../limits');
+const { logEvent } = require('../audit');
+const { BCRYPT_COST } = require('./auth');
 const router = express.Router();
 
 // The multi-scope array columns only exist once scripts/add-auditor-multi-scope.sql
@@ -56,7 +58,21 @@ router.use(requireAuth);
 // --- Self-service: change own password (any authenticated user) ---
 // Wrong current passwords are limited per account, like the login: a stolen
 // session must not become an unlimited way to guess the real password.
-const changeFailures = createLimiter({ windowMs: 15 * 60 * 1000, max: 5 });
+const changeFailures = sharedLimiter({ name: 'change-password', windowMs: 15 * 60 * 1000, max: 5 });
+
+// New passwords: at least 10 characters (existing shorter ones still sign in
+// and are asked for nothing until they are next changed), and not the
+// account's own address.
+const MIN_PASSWORD = 10;
+function passwordProblem(password, username) {
+  if (typeof password !== 'string' || password.length < MIN_PASSWORD || password.length > 1024) {
+    return `Password must be ${MIN_PASSWORD} to 1024 characters.`;
+  }
+  if (username && password.trim().toLowerCase() === String(username).toLowerCase()) {
+    return 'Password must not be the account name.';
+  }
+  return null;
+}
 
 router.post('/change-password', async (req, res) => {
   try {
@@ -64,11 +80,11 @@ router.post('/change-password', async (req, res) => {
     if (typeof current_password !== 'string' || typeof new_password !== 'string'
         || !current_password || !new_password)
       return res.status(400).json({ error: 'Current and new password are required.' });
-    if (new_password.length < 8)
-      return res.status(400).json({ error: 'New password must be at least 8 characters.' });
-    if (new_password.length > 1024 || current_password.length > 1024)
+    if (current_password.length > 1024)
       return res.status(400).json({ error: 'Password is too long.' });
-    if (changeFailures.blocked(req.user.username))
+    const weak = passwordProblem(new_password, req.user.username);
+    if (weak) return res.status(400).json({ error: weak });
+    if (await changeFailures.blocked(req.user.username))
       return res.status(429).json({ error: 'Too many incorrect attempts. Try again in 15 minutes.' });
 
     const { data: user, error } = await supabase
@@ -79,21 +95,26 @@ router.post('/change-password', async (req, res) => {
     // 400, not 401: the browser treats any 401 as "signed out" and drops the
     // session, which a mistyped current password should not do.
     if (!ok) {
-      changeFailures.hit(req.user.username);
+      await changeFailures.hit(req.user.username);
+      await logEvent(req, 'password_change_failed');
       return res.status(400).json({ error: 'Current password is incorrect.' });
     }
-    changeFailures.reset(req.user.username);
+    await changeFailures.reset(req.user.username);
 
-    const hash = await bcrypt.hash(new_password, 10);
+    const hash = await bcrypt.hash(new_password, BCRYPT_COST);
     // Every session issued before now is signed out -- a stolen token stops
     // working -- and this one gets a fresh token so the user stays signed in.
+    const revoke = await revokeSessionsPayload();
     const { error: upErr } = await supabase.from('users')
-      .update({ password_hash: hash, ...(await revokeSessionsPayload()) })
+      .update({ password_hash: hash, ...revoke })
       .eq('username', req.user.username);
     if (upErr) throw upErr;
     forgetAccount(req.user.username);
-    const { token } = issueToken(user);
-    res.json({ success: true, token });
+    // The new session goes into the HttpOnly cookie, never into the response.
+    const { token } = issueToken(user, { after: Date.parse(revoke.tokens_valid_after) });
+    setSessionCookie(res, token);
+    await logEvent(req, 'password_changed');
+    res.json({ success: true });
   } catch (err) {
     console.error('change-password error:', err);
     res.status(500).json({ error: 'An internal error occurred' });
@@ -161,7 +182,8 @@ router.post('/', async (req, res) => {
     username = (typeof username === 'string' ? username : '').toLowerCase().trim();
     if (!username || typeof password !== 'string' || !password) return res.status(400).json({ error: 'Username and password are required.' });
     if (username.length > 320) return res.status(400).json({ error: 'Username is too long.' });
-    if (password.length < 8 || password.length > 1024) return res.status(400).json({ error: 'Password must be 8 to 1024 characters.' });
+    const weak = passwordProblem(password, username);
+    if (weak) return res.status(400).json({ error: weak });
     if (!ROLES.includes(role)) role = 'viewer';
 
     // Accept either the array form or a single id (older clients)
@@ -180,7 +202,7 @@ router.post('/', async (req, res) => {
     if (role === 'auditor' && projects.length + subs.length > 1 && !(await hasMultiScope()))
       return res.status(400).json({ error: 'Granting more than one project/section needs the database migration: run scripts/add-auditor-multi-scope.sql in the Supabase SQL Editor.' });
 
-    const password_hash = await bcrypt.hash(password, 10);
+    const password_hash = await bcrypt.hash(password, BCRYPT_COST);
     // The account belongs to the workspace the owner is working in (the admin
     // panel's x-workspace-id). It used to be created with none, which filed it
     // under the first client until someone remembered to move it.
@@ -190,6 +212,9 @@ router.post('/', async (req, res) => {
       ...(await scopePayload(projects, subs)),
     });
     if (error) throw error;
+    await logEvent(req, 'user_created', {
+      username, detail: { role, workspace_id: req._workspaceId ?? null, projects, sub_sections: subs },
+    });
     res.status(201).json({ username, role });
   } catch (err) {
     console.error('POST /users error:', err);
@@ -227,9 +252,9 @@ router.patch('/:username', async (req, res) => {
       ));
     }
     if (new_password !== undefined && new_password !== '') {
-      if (typeof new_password !== 'string' || new_password.length < 8 || new_password.length > 1024)
-        return res.status(400).json({ error: 'Password must be 8 to 1024 characters.' });
-      payload.password_hash = await bcrypt.hash(new_password, 10);
+      const weak = passwordProblem(new_password, target);
+      if (weak) return res.status(400).json({ error: weak });
+      payload.password_hash = await bcrypt.hash(new_password, BCRYPT_COST);
       // A reset signs the account out everywhere.
       Object.assign(payload, await revokeSessionsPayload());
     }
@@ -238,6 +263,12 @@ router.patch('/:username', async (req, res) => {
     const { error } = await supabase.from('users').update(payload).eq('username', target);
     if (error) throw error;
     forgetAccount(target);
+    // What changed, never the password itself.
+    const changed = Object.keys(payload).filter(k => k !== 'password_hash' && k !== 'tokens_valid_after');
+    await logEvent(req, 'user_updated', {
+      username: target,
+      detail: { fields: changed, role: payload.role, password_reset: !!payload.password_hash },
+    });
     res.json({ success: true });
   } catch (err) {
     console.error('PATCH /users error:', err);
@@ -253,6 +284,7 @@ router.delete('/:username', async (req, res) => {
     const { error } = await supabase.from('users').delete().eq('username', target);
     if (error) throw error;
     forgetAccount(target);
+    await logEvent(req, 'user_deleted', { username: target });
     res.json({ success: true });
   } catch (err) {
     console.error('DELETE /users error:', err);

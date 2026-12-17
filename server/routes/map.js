@@ -37,6 +37,12 @@ function textProblem(payload) {
     if (typeof v !== 'string') return `${field} must be text.`;
     if (v.length > max) return `${field} is too long (max ${max} characters).`;
   }
+  // The colour is written into a style="" attribute by the map's markers and
+  // popups. HTML escaping does not stop `red;background:url(...)` there, so only
+  // a plain hex colour is accepted -- every stored feature already is one.
+  if (payload.color != null && payload.color !== '' && !/^#[0-9a-fA-F]{3,8}$/.test(payload.color)) {
+    return 'color must be a hex colour such as #FFD400.';
+  }
   return null;
 }
 

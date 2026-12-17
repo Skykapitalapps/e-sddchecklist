@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import api from '../api';
 import { Page, PageHeader, Card, Stat, Tabs, selectCls, inputCls, Empty } from '../components/ui';
+import SecurityLog from '../components/SecurityLog';
 
 /**
  * The platform operator's panel: the clients on the platform, what each one
@@ -197,6 +198,7 @@ export default function AdminPanel({ user }) {
     { key: 'workspaces', label: `Clients (${workspaces.length})` },
     { key: 'templates',  label: `Sector templates (${templates.length})` },
     { key: 'users',      label: `Users (${users.length})` },
+    { key: 'security',   label: 'Security log' },
   ];
 
   return (
@@ -333,6 +335,8 @@ export default function AdminPanel({ user }) {
       )}
 
       {/* ───────────────────────────── USERS ─────────────────────────────── */}
+      {!loading && tab === 'security' && <SecurityLog />}
+
       {!loading && tab === 'users' && (
         <div className="mt-5">
           <p className="text-[13px] text-[#74777C] mb-4">

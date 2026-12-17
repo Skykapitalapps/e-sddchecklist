@@ -24,7 +24,7 @@ const jwt = require('jsonwebtoken');
 const supabase = require('../db');
 const { alertsOn } = require('../reporting');
 const { OWNER } = require('../workspace');
-const { loadAccount, tokenRevoked } = require('../session');
+const { loadAccount, tokenRevoked, tokenFromRequest } = require('../session');
 
 const router = express.Router();
 
@@ -73,22 +73,25 @@ function sameSecret(given, secret) {
 async function authorise(req) {
   const secret = process.env.CRON_SECRET || '';
   const header = String(req.headers.authorization || '');
-  const given = header.startsWith('Bearer ') ? header.slice(7)
-    : (typeof req.query.key === 'string' ? req.query.key : '');
+  // The secret is accepted in the Authorization header only -- the way
+  // Vercel Cron sends it. A ?key= in the address used to work too, and an
+  // address is written to access logs, browser history and Referer headers.
+  const given = header.startsWith('Bearer ') ? header.slice(7) : '';
 
   if (secret && given && sameSecret(given, secret)) return { ok: true, as: 'cron' };
 
-  // The platform owner may run it by hand, to see a day's warnings. Checked
+  // The platform owner may run it by hand, to see a day's warnings: with a
+  // bearer token, or from the browser with the session cookie. Checked
   // against the live account, like every other session.
-  if (header.startsWith('Bearer ')) {
-    try {
-      const payload = jwt.verify(header.slice(7), process.env.JWT_SECRET, { algorithms: ['HS256'] });
-      if (payload?.username === OWNER) {
-        const account = await loadAccount(payload.username);
-        if (account && !tokenRevoked(payload, account)) return { ok: true, as: 'owner:' + payload.username };
-      }
-    } catch { /* not a session token */ }
-  }
+  // No token makes verify throw, like a forged or expired one.
+  try {
+    const { token } = tokenFromRequest(req);
+    const payload = jwt.verify(String(token || ''), process.env.JWT_SECRET, { algorithms: ['HS256'] });
+    if (payload?.username === OWNER) {
+      const account = await loadAccount(payload.username);
+      if (account && !tokenRevoked(payload, account)) return { ok: true, as: 'owner:' + payload.username };
+    }
+  } catch { /* not a valid session token */ }
   return { ok: false, as: null };
 }
 
