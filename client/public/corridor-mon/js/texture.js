@@ -15,26 +15,29 @@
 
   var U = window.UI;
   var D = null;
+  // Les ecouteurs ne se posent qu une fois, meme si init retourne a chaque
+  // changement de perimetre.
+  var branche = false;
 
   // Les douze classes, en sommets (sable %, argile %). Le limon est ce qui
   // reste: 100 moins les deux autres.
   var CLASSES = [
-    { name: 'clay', fr: 'argile', v: [[0, 100], [0, 60], [20, 40], [45, 40], [45, 55]] },
-    { name: 'silty clay', fr: 'argile limoneuse', v: [[0, 60], [20, 40], [0, 40]] },
-    { name: 'sandy clay', fr: 'argile sableuse', v: [[45, 55], [65, 35], [45, 35]] },
+    { name: 'clay', fr: '', v: [[0, 100], [0, 60], [20, 40], [45, 40], [45, 55]] },
+    { name: 'silty clay', fr: '', v: [[0, 60], [20, 40], [0, 40]] },
+    { name: 'sandy clay', fr: '', v: [[45, 55], [65, 35], [45, 35]] },
     { name: 'clay loam', fr: '', v: [[20, 40], [45, 40], [45, 27], [20, 27]] },
     { name: 'silty clay loam', fr: '', v: [[0, 40], [20, 40], [20, 27], [0, 27]] },
     { name: 'sandy clay loam', fr: '', v: [[45, 35], [65, 35], [80, 20], [52, 20], [45, 27]] },
     { name: 'loam', fr: '', v: [[23, 27], [45, 27], [52, 20], [52, 7], [43, 7]] },
     { name: 'silt loam', fr: '', v: [[0, 27], [23, 27], [50, 0], [20, 0], [8, 12], [0, 12]] },
-    { name: 'silt', fr: 'limon', v: [[0, 12], [8, 12], [20, 0], [0, 0]] },
+    { name: 'silt', fr: '', v: [[0, 12], [8, 12], [20, 0], [0, 0]] },
     { name: 'sandy loam', fr: '', v: [[43, 7], [52, 7], [52, 20], [80, 20], [85, 15], [70, 0], [50, 0]] },
     { name: 'loamy sand', fr: '', v: [[70, 0], [85, 15], [90, 10], [85, 0]] },
-    { name: 'sand', fr: 'sable', v: [[85, 0], [90, 10], [100, 0]] },
+    { name: 'sand', fr: '', v: [[85, 0], [90, 10], [100, 0]] },
   ];
 
-  // Position d un echantillon. Sommet bas-gauche: 100 % de sable. Bas-droit:
-  // 100 % de limon. Sommet: 100 % d argile.
+  // Position d un echantillon. Sommet bas-gauche: 100 % sand. Bas-droit:
+  // 100 % silt. Sommet: 100 % d argile.
   function pos(sand, clay) { return [100 - sand - clay / 2, clay]; }
 
   // Appartenance a une classe, par lancer de rayon. La frontiere compte comme
@@ -72,6 +75,10 @@
   function pick() {
     var sel = selected();
     return D.samples.filter(function (s) {
+      // Le perimetre du tableau de bord s applique EN PLUS du selecteur:
+      // "toutes les sections" veut dire toutes celles du perimetre, pas les
+      // six du corridor.
+      if (!U.inScope(s.section)) return false;
       if (sel.section && s.section !== sel.section) return false;
       if (sel.phase === 'baseline' && s.phase !== 'baseline') return false;
       if (sel.phase === 'monitoring' && s.phase === 'baseline') return false;
@@ -80,20 +87,20 @@
   }
 
   function tipHtml(s, cls) {
-    var h = '<b>' + (cls ? cls.name + (cls.fr ? ' (' + cls.fr + ')' : '') : 'hors classification') + '</b><br>';
+    var h = '<b>' + (cls ? cls.name : 'outside any class') + '</b><br>';
     h += (s.printed || s.station) + '<br>';
     h += '<span class="dim">' + s.station + ' · ' + s.section + '</span><br><br>';
     h += 'Sable <b>' + U.fmt(s.sand) + ' %</b> · Limon <b>' + U.fmt(s.silt)
       + ' %</b> · Argile <b>' + U.fmt(s.clay) + ' %</b><br>';
     if (Math.abs(s.total - 100) > 0.5) {
-      h += '<span class="hot">Les valeurs imprimees totalisent ' + U.fmt(s.total)
-        + ' %, pas 100 : elles ont ete ramenees a 100 pour etre placees. '
+      h += '<span class="hot">The printed values add up to ' + U.fmt(s.total)
+        + ' %, not 100: they were rescaled to 100 to be placed. '
         + 'Imprime : ' + s.printed_sand + ' / ' + s.printed_silt + ' / ' + s.printed_clay
         + '.</span><br>';
     }
     h += '<span class="dim">' + s.period
-      + (s.depth ? ' · profondeur ' + s.depth : '')
-      + ' · ' + (s.phase === 'baseline' ? 'reference' : 'suivi de chantier')
+      + (s.depth ? ' · depth ' + s.depth : '')
+      + ' · ' + (s.phase === 'baseline' ? 'baseline' : 'site monitoring')
       + '</span><br>';
     h += '<br><span class="dim">' + s.source
       + (s.status && s.status !== 'final' ? ' · ' + s.status : '') + '</span>';
@@ -108,7 +115,17 @@
 
     var set = pick();
     if (!set.length) {
-      host.appendChild(U.el('div', 'empty', 'Aucun echantillon pour cette selection.'));
+      // Meme raison que pour le profil: sur une section SBS le triangle est
+      // vide par construction, le paquet n en porte aucun echantillon de
+      // granulometrie. On le dit, au lieu de laisser croire a un trou.
+      var scope = window.CORRIDOR && window.CORRIDOR.scope;
+      var sbsSeul = scope && scope.length && scope.every(function (n) {
+        return n.indexOf('SBS') === 0;
+      });
+      host.appendChild(U.el('div', 'empty', sbsSeul
+        ? 'The triangle covers LCCH only: the pack holds no particle-size sample '
+          + 'for the SBS sections.'
+        : 'No sample for this selection.'));
       return;
     }
 
@@ -182,17 +199,17 @@
 
     svg.append('text').attr('class', 'ax-txt')
       .attr('x', ML + side / 2).attr('y', MT + hgt + 36).attr('text-anchor', 'middle')
-      .text('% de sable');
+      .text('% sand');
     var lx = ML + side * 0.25, ly = MT + hgt / 2;
     svg.append('text').attr('class', 'ax-txt')
       .attr('transform', 'rotate(-60 ' + (lx - 34) + ' ' + ly + ')')
       .attr('x', lx - 34).attr('y', ly).attr('text-anchor', 'middle')
-      .text('% d’argile');
+      .text('% clay');
     var rx = ML + side * 0.75;
     svg.append('text').attr('class', 'ax-txt')
       .attr('transform', 'rotate(60 ' + (rx + 34) + ' ' + ly + ')')
       .attr('x', rx + 34).attr('y', ly).attr('text-anchor', 'middle')
-      .text('% de limon');
+      .text('% silt');
 
     // --- les echantillons ---------------------------------------------------
     var counts = {};
@@ -223,41 +240,41 @@
     var ranked = Object.entries(counts).sort(function (a, b) { return b[1] - a[1]; });
 
     var n1 = U.el('p', 'note');
-    n1.innerHTML = '<b>' + U.plural(set.length, 'echantillon', 'echantillons') + '</b>. '
+    n1.innerHTML = '<b>' + U.plural(set.length, 'sample', 'samples') + '</b>. '
       + (ranked.length
-        ? 'Classe dominante : <b>' + ranked[0][0] + '</b> (' + ranked[0][1] + '), '
-          + 'devant ' + ranked.slice(1, 4).map(function (r) { return r[0] + ' ' + r[1]; }).join(', ') + '.'
+        ? 'Dominant class: <b>' + ranked[0][0] + '</b> (' + ranked[0][1] + '), '
+          + 'ahead of ' + ranked.slice(1, 4).map(function (r) { return r[0] + ' ' + r[1]; }).join(', ') + '.'
         : '')
-      + (mon ? ' <b>' + mon + '</b> viennent du suivi de chantier (anneaux).'
-        : ' Tous sont des valeurs de reference.');
+      + (mon ? ' <b>' + mon + '</b> come from site monitoring (rings).'
+        : ' All are baseline values.');
     host.appendChild(n1);
 
     if (deep) {
       host.appendChild(U.el('p', 'note',
-        deep + ' de ces echantillons portent une profondeur : la section 3 analyse deux '
-        + 'horizons par station, 0 a 15 cm et 15 a 30 cm. Ce sont deux analyses distinctes, '
-        + 'deux points, pas un doublon.'));
+        deep + ' of these samples carry a depth: section 3 analyses two '
+        + 'horizons per station, 0 to 15 cm and 15 to 30 cm. Those are two distinct analyses, '
+        + 'two points, not a duplicate.'));
     }
 
     if (rescaled.length) {
       var n3 = U.el('p', 'note warn');
-      n3.innerHTML = '<b>' + U.plural(rescaled.length, 'echantillon', 'echantillons')
-        + '</b> dont les trois parts ne totalisent pas 100 % dans la source : '
+      n3.innerHTML = '<b>' + U.plural(rescaled.length, 'sample', 'samples')
+        + '</b> whose three shares do not add up to 100 % in the source: '
         + rescaled.map(function (s) { return s.station + ' (' + U.fmt(s.total) + ' %)'; }).join(', ')
-        + '. Un triangle suppose que les trois parts font le tout, donc ils ont ete ramenes '
-        + 'a 100 % pour etre places. Leur position est une reconstruction, pas une mesure.';
+        + '. A triangle assumes the three shares make the whole, so they were rescaled '
+        + 'to 100 % to be placed. Their position is a reconstruction, not a measurement.';
       host.appendChild(n3);
     }
 
     if (unclassed) {
       host.appendChild(U.el('p', 'note warn',
-        unclassed + ' echantillon(s) ne tombent dans aucune classe USDA. C est impossible '
-        + 'pour un triplet valide : a verifier dans la source.'));
+        unclassed + ' sample(s) fall in no USDA class. That is impossible '
+        + 'for a valid triplet: to be checked in the source.'));
     }
 
     host.appendChild(U.el('p', 'note',
-      'Aucun echantillon de granulometrie n existe pour SBS-S1 ni SBS-S2 dans le paquet : '
-      + 'le triangle ne couvre que LCCH.'));
+      'No particle-size sample exists for SBS-S1 or SBS-S2 in the pack: '
+      + 'the triangle covers LCCH only.'));
   }
 
   function buildLegend() {
@@ -273,7 +290,7 @@
       row.appendChild(U.el('span', null, sname));
       host.appendChild(row);
     });
-    [['plein', 'reference, avant travaux'], ['anneau', 'suivi de chantier']].forEach(function (m) {
+    [['plein', 'baseline, before works'], ['anneau', 'site monitoring']].forEach(function (m) {
       var row = U.el('div', 'legend-row');
       var sv = d3.create('svg').attr('width', 13).attr('height', 11);
       if (m[0] === 'plein') {
@@ -290,14 +307,23 @@
 
   function fillSelects() {
     var s = document.getElementById('t-section');
-    var all = U.el('option', null, 'Toutes les sections');
+    // replaceChildren: setScope redessine, donc fillSelects peut tourner
+    // plusieurs fois et sans cela les options se dupliquaient.
+    s.replaceChildren();
+    var presentes = [...new Set(D.samples.map(function (x) { return x.section; }))];
+    var visibles = U.sectionsInScope(presentes);
+    var all = U.el('option', null,
+      visibles.length === 1 ? (U.SEC_LABEL[visibles[0]] || visibles[0]) : 'All sections');
     all.value = '';
     s.appendChild(all);
-    [...new Set(D.samples.map(function (x) { return x.section; }))].sort().forEach(function (name) {
-      var o = U.el('option', null, U.SEC_LABEL[name] || name);
-      o.value = name;
-      s.appendChild(o);
-    });
+    if (visibles.length > 1) {
+      visibles.forEach(function (name) {
+        var o = U.el('option', null, U.SEC_LABEL[name] || name);
+        o.value = name;
+        s.appendChild(o);
+      });
+    }
+    s.disabled = visibles.length <= 1;
   }
 
   function buildContext() {
@@ -305,20 +331,20 @@
     host.replaceChildren();
     var total = D.dropped.reduce(function (a, d) { return a + d.n; }, 0);
     host.appendChild(U.el('summary', null,
-      D.samples.length + ' echantillons traces · ' + total
-      + ' lignes ecartees. Voir le detail.'));
+      D.samples.length + ' samples drawn · ' + total
+      + ' rows dropped. See the detail.'));
     var t = U.el('table');
     D.dropped.forEach(function (d) {
       var tr = U.el('tr');
       tr.appendChild(U.el('td', null, String(d.n)));
-      tr.appendChild(U.el('td', null, d.why));
+      tr.appendChild(U.el('td', null, U.motif(d.why)));
       t.appendChild(tr);
     });
     host.appendChild(t);
     host.appendChild(U.el('p', null,
-      'Un echantillon est defini par sa station, sa campagne, son code imprime, sa '
-      + 'profondeur et sa page source. Sans la profondeur, les deux horizons de la '
-      + 'section 3 se confondraient et soixante-quinze analyses disparaitraient.'));
+      'A sample is defined by its station, its campaign, its printed code, its '
+      + 'depth and its source page. Without the depth, the two horizons of '
+      + 'section 3 would merge and seventy-five analyses would disappear.'));
   }
 
   // Les donnees viennent de l application, pas d un fichier public.
@@ -327,13 +353,18 @@
     fillSelects();
     buildLegend();
     buildContext();
-    ['t-section', 't-phase'].forEach(function (id) {
-      document.getElementById(id).addEventListener('change', draw);
-    });
+    // Une seule fois: init retourne a chaque changement de perimetre, et sans
+    // ce garde chaque passage ajouterait un ecouteur et un observateur de plus.
+    if (!branche) {
+      branche = true;
+      ['t-section', 't-phase'].forEach(function (id) {
+        document.getElementById(id).addEventListener('change', draw);
+      });
+      var t = null;
+      new ResizeObserver(function () { clearTimeout(t); t = setTimeout(draw, 160); })
+        .observe(document.getElementById('c-texture'));
+    }
     draw();
-    var t = null;
-    new ResizeObserver(function () { clearTimeout(t); t = setTimeout(draw, 160); })
-      .observe(document.getElementById('c-texture'));
   }
 
   window.CORRIDOR.register('texture', init, 'c-texture');

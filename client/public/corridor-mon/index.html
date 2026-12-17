@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Suivi environnemental du corridor</title>
+<title>Corridor environmental monitoring</title>
 <link rel="stylesheet" href="css/sk.css">
 </head>
 <body>
@@ -20,29 +20,28 @@
 -->
 <div class="wrap">
 
-  <h1 class="page-title">Suivi environnemental du corridor</h1>
-  <p class="sub">LCCH sections 1 a 4, SBS sections 1 (Sokoto) et 2 (Kebbi). Chaque
-  valeur reste rattachee a sa page d origine : survolez un point pour voir la
-  station, la valeur imprimee et le document d ou elle vient.</p>
-  <p class="meta" id="stat">Chargement&hellip;</p>
+  <h1 class="page-title">Corridor environmental monitoring</h1>
+  <p class="sub">LCCH sections 1 to 4, SBS sections 1 (Sokoto) and 2 (Kebbi). Every
+  reading stays tied to the page it came from: hover a point to see the
+  station, the printed value and the source document.</p>
+  <p class="meta" id="stat">Loading&hellip;</p>
 
   <section>
-    <h2>A quelle distance chaque valeur est de sa limite</h2>
-    <p class="lede">Chaque point est une mesure divisee par la limite qui lui est
-    opposee. A gauche de la ligne rouge : sous la limite. A droite : au-dessus, et
-    la distance dit de combien de fois. Tous les parametres partagent la meme
-    echelle, quelle que soit leur unite.</p>
+    <h2>How far each reading is from its limit</h2>
+    <p class="lede">Each point is a reading divided by the limit it is held to. Left of
+    the red line: under the limit. Right of it: over, and the distance says by how
+    many times. Every parameter shares one scale, whatever its unit.</p>
 
     <div class="controls">
       <label class="ctl">
-        <span>Limite</span>
+        <span>Limit</span>
         <select id="f-limit">
-          <option value="ng" selected>Nigeriane (NESREA / FMEnv / SON)</option>
-          <option value="intl">IFC EHS / OMS</option>
+          <option value="ng" selected>Nigerian (NESREA / FMEnv / SON)</option>
+          <option value="intl">IFC EHS / WHO</option>
         </select>
       </label>
       <label class="ctl">
-        <span>Milieu</span>
+        <span>Medium</span>
         <select id="f-medium"></select>
       </label>
       <label class="ctl">
@@ -58,23 +57,22 @@
   </section>
 
   <section>
-    <h2>Le profil le long du corridor</h2>
-    <p class="lede">Chaque station placee par sa distance vers l&rsquo;est, depuis la
-    plus occidentale. Un parametre a la fois : deux unites ne partagent pas un axe
-    vertical. Seul LCCH figure ici &mdash; les deux sections SBS sont onze degres
-    plus au nord, sur un autre axe, et six pour cent de leurs stations ont des
-    coordonnees.</p>
+    <h2>The profile along the corridor</h2>
+    <p class="lede">Each station placed by its distance eastward from the westernmost
+    one. One parameter at a time: two units do not share a vertical axis. Only LCCH
+    appears here &mdash; the two SBS sections are eleven degrees further north, on a
+    different alignment, and six per cent of their stations carry coordinates.</p>
 
     <div class="controls">
       <label class="ctl wide">
-        <span>Parametre</span>
+        <span>Parameter</span>
         <select id="p-param"></select>
       </label>
       <label class="ctl">
-        <span>Echelle verticale</span>
+        <span>Vertical scale</span>
         <select id="p-scale">
-          <option value="lin" selected>Lineaire</option>
-          <option value="log">Logarithmique</option>
+          <option value="lin" selected>Linear</option>
+          <option value="log">Logarithmic</option>
         </select>
       </label>
     </div>
@@ -86,11 +84,11 @@
   </section>
 
   <section>
-    <h2>Le triangle de texture du sol</h2>
-    <p class="lede">Sable, limon et argile font cent pour cent a eux trois : un point
-    du triangle porte les trois a la fois, ce qu&rsquo;aucun graphique a deux axes ne sait
-    faire. Les douze classes sont celles de l&rsquo;USDA, gardees sous leur nom anglais
-    parce que c&rsquo;est la nomenclature des rapports et des normes internationales.</p>
+    <h2>The soil texture triangle</h2>
+    <p class="lede">Sand, silt and clay make a hundred per cent between them: one point in
+    the triangle carries all three at once, which no two-axis chart can do. The twelve
+    classes are the USDA ones, the nomenclature used by the reports and the
+    international standards.</p>
 
     <div class="controls">
       <label class="ctl">
@@ -98,11 +96,11 @@
         <select id="t-section"></select>
       </label>
       <label class="ctl">
-        <span>Campagne</span>
+        <span>Campaign</span>
         <select id="t-phase">
-          <option value="" selected>Reference et suivi</option>
-          <option value="baseline">Reference seulement</option>
-          <option value="monitoring">Suivi de chantier seulement</option>
+          <option value="" selected>Baseline and monitoring</option>
+          <option value="baseline">Baseline only</option>
+          <option value="monitoring">Site monitoring only</option>
         </select>
       </label>
     </div>

@@ -19,6 +19,9 @@
   var D = null;
   var C = {};    // colonne -> position
   var U = window.UI;
+  // Les ecouteurs ne se posent qu une fois, meme si init retourne a chaque
+  // changement de perimetre.
+  var branche = false;
 
   // Les champs repetitifs voyagent sous forme d index dans un dictionnaire:
   // les memes noms de stations et libelles de campagne reviennent des milliers
@@ -51,15 +54,15 @@
     var h = '<b>' + s.parameter + '</b><br>';
     h += (get(p, 'lieu') || get(p, 'station')) + '<br>';
     h += '<span class="dim">' + get(p, 'station') + '</span><br><br>';
-    h += 'km ' + U.fmt(get(p, 'km')) + ' vers l’est · '
+    h += 'km ' + U.fmt(get(p, 'km')) + ' eastward · '
       + get(p, 'section') + '<br>';
-    h += 'Valeur imprimee : <b>' + get(p, 'imprime') + '</b><br>';
-    if (nd) h += '<span class="dim">Non detecte : la valeur reelle est sous ce seuil.</span><br>';
-    h += '<span class="dim">' + get(p, 'periode') + ' · '
-      + (get(p, 'suivi') ? 'suivi de chantier' : 'reference') + '</span><br>';
+    h += 'Printed value: <b>' + get(p, 'imprime') + '</b><br>';
+    if (nd) h += '<span class="dim">Not detected: the true value is below this threshold.</span><br>';
+    h += '<span class="dim">' + get(p, 'period') + ' · '
+      + (get(p, 'suivi') ? 'site monitoring' : 'baseline') + '</span><br>';
     if (get(p, 'doute')) {
-      h += '<br><span class="hot">Coordonnees signalees douteuses dans la source :'
-        + ' ce point est peut-etre a plusieurs kilometres de sa vraie place.</span><br>';
+      h += '<br><span class="hot">Coordinates flagged doubtful in the source:'
+        + ' this point may be several kilometres from its true place.</span><br>';
     }
     h += '<br><span class="dim">' + get(p, 'source');
     var st = get(p, 'statut');
@@ -148,10 +151,28 @@
     notes.replaceChildren();
 
     var s = currentSeries();
-    if (!s) { host.appendChild(U.el('div', 'empty', 'Aucune serie a tracer.')); return; }
+    if (!s) { host.appendChild(U.el('div', 'empty', 'No series to draw.')); return; }
 
     var logWanted = document.getElementById('p-scale').value === 'log';
-    var pts = s.pts;
+    // Le perimetre du tableau de bord. Cette figure n a pas de selecteur de
+    // section -- elle les montre toutes le long de l axe -- donc le filtre
+    // global est le SEUL qui puisse la restreindre.
+    var pts = s.pts.filter(function (p) { return U.inScope(get(p, 'section')); });
+    if (!pts.length) {
+      // Dire POURQUOI. Un filtre sur une section SBS vide cette figure par
+      // construction -- l autre axe est a onze degres plus au nord et n a
+      // presque aucune coordonnee -- et "aucune mesure" tout court laisserait
+      // croire a un trou dans les donnees.
+      var scope = window.CORRIDOR && window.CORRIDOR.scope;
+      var sbsSeul = scope && scope.length && scope.every(function (n) {
+        return n.indexOf('SBS') === 0;
+      });
+      host.appendChild(U.el('div', 'empty', sbsSeul
+        ? 'This figure covers LCCH only: the SBS sections run along a different '
+          + 'alignment and almost none of their stations carry coordinates.'
+        : 'No readings for this parameter in the selected section.'));
+      return;
+    }
 
     var W = Math.max(760, host.clientWidth || 980);
     var ML = 78, MR = 108, MT = 30, MB = 46;
@@ -210,7 +231,7 @@
       .attr('text-anchor', 'middle').text(function (d) { return d; });
     svg.append('text').attr('class', 'axis-note')
       .attr('x', ML + innerW).attr('y', H - MB + 32).attr('text-anchor', 'end')
-      .text('km vers l’est depuis la station la plus a l’ouest (projection, pas distance routiere)');
+      .text('km eastward from the westernmost station (projection, not road distance)');
 
     var yt = useLog ? y.ticks(6) : y.ticks(6);
     svg.append('g').selectAll('line').data(yt).join('line')
@@ -225,7 +246,7 @@
     }
 
     // --- les limites --------------------------------------------------------
-    [[s.ng, 'nigeriane', '6 3'], [s.intl, 'IFC / OMS', '2 3']].forEach(function (L) {
+    [[s.ng, 'Nigerian', '6 3'], [s.intl, 'IFC / WHO', '2 3']].forEach(function (L) {
       var v = L[0];
       if (v === null || v <= 0) return;
       if (v < y.domain()[0] || v > y.domain()[1]) return;
@@ -234,7 +255,7 @@
         .attr('stroke', U.BAD).attr('stroke-width', 1.3).attr('stroke-dasharray', L[2]);
       svg.append('text').attr('class', 'lim-txt')
         .attr('x', ML + innerW + 6).attr('y', y(v) + 3.5)
-        .text('limite ' + L[1]);
+        .text('limit ' + L[1]);
     });
 
     // --- la coupure de l axe ------------------------------------------------
@@ -301,39 +322,39 @@
     pts.forEach(function (p) { secs[get(p, 'section')] = (secs[get(p, 'section')] || 0) + 1; });
 
     var n1 = U.el('p', 'note');
-    n1.innerHTML = '<b>' + U.plural(pts.length, 'point', 'points') + '</b> sur '
-      + Object.keys(secs).length + ' sections : '
+    n1.innerHTML = '<b>' + U.plural(pts.length, 'point', 'points') + '</b> across '
+      + Object.keys(secs).length + ' sections: '
       + Object.keys(secs).sort().map(function (k) { return k + ' ' + secs[k]; }).join(', ') + '. '
       + (mon
-        ? '<b>' + mon + '</b> viennent du suivi de chantier (anneaux), le reste est la reference '
-          + 'd avant travaux (disques pleins).'
-        : 'Tous sont des valeurs de reference : <b>aucun suivi de chantier</b> pour ce parametre.')
-      + (nd ? ' <b>' + nd + '</b> sont des non-detections (croix) : la valeur reelle est sous le '
-        + 'seuil trace, pas a sa hauteur.' : '');
+        ? '<b>' + mon + '</b> come from site monitoring (rings), the rest is the baseline '
+          + 'from before the works (solid discs).'
+        : 'All are baseline values: <b>no site monitoring</b> for this parameter.')
+      + (nd ? ' <b>' + nd + '</b> are non-detections (crosses): the true value is below the '
+        + 'threshold drawn, not at its height.' : '');
     host.appendChild(n1);
 
     if (s.ng === null && s.intl === null) {
       host.appendChild(U.el('p', 'note',
-        'Aucune limite chiffree n existe pour ce parametre : la figure montre des '
-        + 'valeurs, elle ne dit rien d une conformite.'));
+        'No numeric limit exists for this parameter: the figure shows '
+        + 'values, it says nothing about compliance.'));
     }
     if (s.ngVaries || s.intlVaries) {
       host.appendChild(U.el('p', 'note warn',
-        'Attention : plusieurs limites differentes sont appliquees a ce parametre selon '
-        + 'les lignes du paquet. La figure trace la premiere rencontree. A verifier dans '
+        'Careful: several different limits apply to this parameter depending on '
+        + 'the rows of the pack. The figure draws the first one met. To check in '
         + 'limits.csv avant tout usage externe.'));
     }
     if (logWanted && !canLog) {
       host.appendChild(U.el('p', 'note',
-        'Echelle logarithmique demandee mais impossible ici : la serie contient des valeurs '
-        + 'nulles ou negatives, qui n ont pas de place sur un axe logarithmique. '
-        + 'L echelle lineaire est conservee, aucun point n a ete ecarte.'));
+        'Logarithmic scale asked for but impossible here: the series holds values '
+        + 'that are zero or negative, which have no place on a logarithmic axis. '
+        + 'The linear scale is kept, no point was dropped.'));
     }
     if (doubt) {
       var n4 = U.el('p', 'note warn');
-      n4.innerHTML = '<b>' + doubt + ' de ces points</b> viennent de stations dont les '
-        + 'coordonnees sont signalees douteuses dans la source : coordonnees empruntees a un '
-        + 'autre point, inversees, ou laissees en gabarit. Leur position le long du corridor '
+      n4.innerHTML = '<b>' + doubt + ' de ces points</b> come from stations whose '
+        + 'coordinates are flagged doubtful in the source: coordinates borrowed from another '
+        + 'point, swapped, or left as a template. Their position along the corridor '
         + 'peut etre fausse de plusieurs kilometres. Le survol le dit point par point.';
       host.appendChild(n4);
     }
@@ -352,8 +373,8 @@
       row.appendChild(U.el('span', null, sname));
       host.appendChild(row);
     });
-    [['plein', 'reference, avant travaux'], ['anneau', 'suivi de chantier'],
-      ['croix', 'non detecte'], ['tirets', 'limite']].forEach(function (m) {
+    [['plein', 'baseline, before works'], ['anneau', 'site monitoring'],
+      ['croix', 'not detected'], ['tirets', 'limit']].forEach(function (m) {
       var row = U.el('div', 'legend-row');
       var sv = d3.create('svg').attr('width', 15).attr('height', 11);
       if (m[0] === 'plein') {
@@ -376,6 +397,11 @@
 
   function fillParams() {
     var sel = document.getElementById('p-param');
+    // replaceChildren: setScope redessine, donc fillParams peut tourner
+    // plusieurs fois et sans cela chaque passage ajoutait une copie de toutes
+    // les options.
+    var garde = sel.value;
+    sel.replaceChildren();
     var groups = {};
     D.series.forEach(function (s) { (groups[s.medium] || (groups[s.medium] = [])).push(s); });
     Object.keys(groups).sort(function (a, b) {
@@ -391,6 +417,13 @@
         });
       sel.appendChild(g);
     });
+    // Le parametre choisi survit a un changement de perimetre: changer de
+    // chantier ne doit pas renvoyer le lecteur a PM10 alors qu il regardait
+    // le plomb.
+    if (garde && D.series.some(function (s) { return s.key === garde; })) {
+      sel.value = garde;
+      return;
+    }
     // PM10 ouvre la figure: c est le parametre le plus suivi du corridor et
     // celui qui porte le plus de depassements.
     var pm = D.series.filter(function (s) { return s.parameter === 'PM10'; })[0];
@@ -402,22 +435,22 @@
     host.replaceChildren();
     var total = D.dropped.reduce(function (a, d) { return a + d.n; }, 0);
     host.appendChild(U.el('summary', null,
-      D.stations_placees + ' stations LCCH placees, ' + D.stations_avec_doute
-      + ' aux coordonnees douteuses · ' + total.toLocaleString('fr-FR')
-      + ' lignes non tracees. Voir le detail.'));
+      D.stations_placees + ' LCCH stations placed, ' + D.stations_avec_doute
+      + ' with doubtful coordinates · ' + total.toLocaleString('en-US')
+      + ' rows not drawn. See the detail.'));
     var t = U.el('table');
     D.dropped.forEach(function (d) {
       var tr = U.el('tr');
-      tr.appendChild(U.el('td', null, d.n.toLocaleString('fr-FR')));
-      tr.appendChild(U.el('td', null, d.why));
+      tr.appendChild(U.el('td', null, d.n.toLocaleString('en-US')));
+      tr.appendChild(U.el('td', null, U.motif(d.why)));
       t.appendChild(tr);
     });
     host.appendChild(t);
     host.appendChild(U.el('p', null, D.projection));
     if (D.series_trop_minces) {
       host.appendChild(U.el('p', null, D.series_trop_minces
-        + ' series comptent moins de huit points et ne figurent pas dans la liste : '
-        + 'a ce nombre, une figure montre quelques points, pas un profil.'));
+        + ' series hold fewer than eight points and are not in the list: '
+        + 'at that count, a figure shows a few points, not a profile.'));
     }
   }
 
@@ -428,13 +461,17 @@
     fillParams();
     buildLegend();
     buildContext();
-    ['p-param', 'p-scale'].forEach(function (id) {
-      document.getElementById(id).addEventListener('change', draw);
-    });
+    // Une seule fois: init retourne a chaque changement de perimetre.
+    if (!branche) {
+      branche = true;
+      ['p-param', 'p-scale'].forEach(function (id) {
+        document.getElementById(id).addEventListener('change', draw);
+      });
+      var t = null;
+      new ResizeObserver(function () { clearTimeout(t); t = setTimeout(draw, 160); })
+        .observe(document.getElementById('c-profile'));
+    }
     draw();
-    var t = null;
-    new ResizeObserver(function () { clearTimeout(t); t = setTimeout(draw, 160); })
-      .observe(document.getElementById('c-profile'));
   }
 
   window.CORRIDOR.register('profile', init, 'c-profile');

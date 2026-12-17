@@ -63,7 +63,10 @@ const Drops = () => {
   };
 };
 
-const BUILT = 'paquet v3 du 16 decembre 2026';
+// En anglais: cette etiquette est affichee telle quelle dans la barre d etat
+// de la page, qui est anglaise. boot.js sait encore traduire l ancienne forme
+// francaise, pour les paquets deja verses dans le bucket.
+const BUILT = 'pack v3, 16 December 2026';
 
 // ===========================================================================
 // 1. VALEUR / LIMITE
@@ -86,22 +89,22 @@ function buildRatio() {
 
   const rows = [];
   M.rows.forEach((r) => {
-    if (r.record_role !== 'primary') return drop.add('Ligne recopiee d un autre rapport');
-    if (/-ALL-/.test(r.station_id || '')) return drop.add('Resume de section, pas une station');
-    if (r.statistic !== 'value') return drop.add('Resume statistique (min, max, moyenne) et non une mesure');
+    if (r.record_role !== 'primary') return drop.add('Row copied from another report');
+    if (/-ALL-/.test(r.station_id || '')) return drop.add('Section summary, not a station');
+    if (r.statistic !== 'value') return drop.add('Statistical summary (min, max, mean), not a reading');
     const v = num(r.value_std);
-    if (v === null) return drop.add('Pas de valeur convertie');
+    if (v === null) return drop.add('No converted value');
     const lng = num(r.ng_limit_in_unit_std);
     const lit = num(r.intl_limit_in_unit_std);
-    if (lng === null && lit === null) return drop.add('Aucune limite chiffree pour ce parametre');
+    if (lng === null && lit === null) return drop.add('No numeric limit for this parameter');
     // L equipe de donnees a chiffre une limite mais refuse de conclure (bruit
     // en attente de sa categorie de recepteur, unite non imprimee...).
     // Trancher a sa place serait inventer un verdict.
-    if (!r.vs_ng && !r.vs_intl) return drop.add('Limite connue mais comparaison refusee a la source');
-    if (v <= 0) return drop.add('Valeur nulle ou negative: pas de place sur un axe logarithmique');
+    if (!r.vs_ng && !r.vs_intl) return drop.add('Limit known but comparison refused at the source');
+    if (v <= 0) return drop.add('Zero or negative value: no place on a logarithmic axis');
     const rng = (lng !== null && lng > 0) ? v / lng : null;
     const rit = (lit !== null && lit > 0) ? v / lit : null;
-    if (rng === null && rit === null) return drop.add('Limite egale a zero: rapport incalculable');
+    if (rng === null && rit === null) return drop.add('Limit equal to zero: ratio cannot be computed');
 
     rows.push([
       I.key('section', r.section), I.key('medium', r.medium),
@@ -167,12 +170,12 @@ function buildProfile() {
 
   const kept = [];
   M.rows.forEach((r) => {
-    if (r.record_role !== 'primary') return drop.add('Ligne recopiee d un autre rapport');
-    if (!/^LCCH/.test(r.section || '')) return drop.add('Section SBS: autre axe, pas de profil cotier');
-    if (/-ALL-/.test(r.station_id || '')) return drop.add('Resume de section, pas une station');
-    if (r.statistic !== 'value') return drop.add('Resume statistique et non une mesure');
-    if (num(r.value_std) === null) return drop.add('Pas de valeur convertie');
-    if (!geo[r.station_id]) return drop.add('Station sans coordonnees utilisables');
+    if (r.record_role !== 'primary') return drop.add('Row copied from another report');
+    if (!/^LCCH/.test(r.section || '')) return drop.add('SBS section: different alignment, no coastal profile');
+    if (/-ALL-/.test(r.station_id || '')) return drop.add('Section summary, not a station');
+    if (r.statistic !== 'value') return drop.add('Statistical summary, not a reading');
+    if (num(r.value_std) === null) return drop.add('No converted value');
+    if (!geo[r.station_id]) return drop.add('Station with no usable coordinates');
     kept.push(r);
   });
 
@@ -253,8 +256,8 @@ function buildTexture() {
 
   const rows = prim.filter((r) => {
     if (r.medium !== 'soil' || !/^(Sand|Silt|Clay)$/.test(r.parameter)) return false;
-    if (r.statistic !== 'value') { drop.add('Resume statistique (min, max, moyenne) et non une analyse'); return false; }
-    if (num(r.value_std) === null) { drop.add('Pas de valeur convertie'); return false; }
+    if (r.statistic !== 'value') { drop.add('Statistical summary (min, max, mean), not an analysis'); return false; }
+    if (num(r.value_std) === null) { drop.add('No converted value'); return false; }
     return true;
   });
 
@@ -284,7 +287,7 @@ function buildTexture() {
   Object.entries(samples).forEach(([k, s]) => {
     if (clash[k]) return drop.add('Echantillon ambigu: deux valeurs pour une meme composante');
     if (s.sand === undefined || s.silt === undefined || s.clay === undefined) {
-      return drop.add('Triplet incomplet: sable, limon ou argile manquant');
+      return drop.add('Incomplete triplet: sand, silt or clay missing');
     }
     const total = s.sand + s.silt + s.clay;
     if (total <= 0) return drop.add('Total nul');

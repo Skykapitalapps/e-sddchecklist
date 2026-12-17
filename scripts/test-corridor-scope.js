@@ -1,0 +1,94 @@
+#!/usr/bin/env node
+/* ---------------------------------------------------------------------------
+ * corridorSectionsFor(): the dashboard filter said in the corridor's words.
+ *
+ * This test exists because a wrong mapping is invisible. If "1C - Eleko" went
+ * to LCCH-S3 instead of LCCH-S1, the panel would still draw a confident set of
+ * charts -- for the wrong stretch of road. Nothing on screen would say so.
+ *
+ * The function is EXTRACTED from the real component, not copied: if it changes
+ * there, this test follows.
+ *
+ *   node scripts/test-corridor-scope.js
+ * ------------------------------------------------------------------------- */
+const fs = require('fs');
+const CIBLE = process.argv[2] || 'client/src/components/CorridorPanel.jsx';
+const src = fs.readFileSync(CIBLE, 'utf8');
+const i = src.indexOf('const AXIS_OF');
+const j = src.indexOf('export default function');
+const code = src.slice(i, j).replace(/^export /m, '');
+const corridorSectionsFor = new Function(code + '\nreturn corridorSectionsFor;')();
+
+// Les lignes dd_sites telles que le serveur les emet, reduites aux champs que
+// la fonction lit.
+const SITES = [
+  { site: 'ELEKO-YARD', site_name: 'Eleko Yard', project: 'LCCH', section: '1C - Eleko' },
+  { site: 'VI-YARD', site_name: 'V.G.C. Yard', project: 'LCCH', section: '1A - Victoria Island' },
+  { site: 'BRIDGES-2', site_name: 'Bridges & Structures 2', project: 'LCCH', section: '2 - Bridges & Structures' },
+  { site: 'SIRIWON-YARD', site_name: 'Siriwon Dredging Yard', project: 'LCCH', section: '2B - Siriwon' },
+  { site: 'UYO-YARD', site_name: 'Uyo Yard', project: 'LCCH', section: '3A - Uyo' },
+  { site: 'ONDO-YARD', site_name: 'Ondo Yard', project: 'LCCH', section: '4B - Ondo' },
+  { site: 'SOKOTO-YARD', site_name: 'Sokoto Yard', project: 'SBSH', section: '1A - Sokoto' },
+  { site: 'KEBBI-YARD', site_name: 'Kebbi Yard', project: 'SBSH', section: '2 - Kebbi' },
+  // 43 des 65 chantiers sont dans ce cas: aucun projet, aucune section.
+  { site: 'ABUJA-OFFICE', site_name: 'Abuja Office', project: null, section: null },
+  { site: 'ROLLUP:LCCH:1', site_name: 'Section 1 (whole section)', rollup_project: 'LCCH', rollup_digit: '1' },
+  { site: 'ROLLUP:SBSH:2', site_name: 'Section 2 (whole section)', rollup_project: 'SBSH', rollup_digit: '2' },
+];
+
+// Les six sections que portent reellement les fichiers du corridor.
+const REELLES = ['LCCH-S1', 'LCCH-S2', 'LCCH-S3', 'LCCH-S4', 'SBS-S1', 'SBS-S2'];
+
+let ko = 0; const lignes = [];
+function essai(nom, filtre, attenduSections, attenduExact) {
+  const r = corridorSectionsFor(filtre, SITES);
+  const got = r.sections === null ? 'null' : r.sections.join(',');
+  const ok = got === attenduSections && r.exact === attenduExact;
+  // Toute section rendue doit exister dans les fichiers du corridor.
+  const inventee = (r.sections || []).filter((s) => REELLES.indexOf(s) === -1);
+  if (!ok || inventee.length) ko++;
+  lignes.push((ok && !inventee.length ? '  ok  ' : '  KO  ') + nom
+    + '\n        sections: ' + got + (attenduSections === got ? '' : '   ATTENDU ' + attenduSections)
+    + '\n        exact: ' + r.exact + (r.exact === attenduExact ? '' : '   ATTENDU ' + attenduExact)
+    + (inventee.length ? '\n        SECTION INVENTEE: ' + inventee.join(',') : '')
+    + (r.why ? '\n        why: ' + r.why : ''));
+}
+
+// --- aucun filtre ---------------------------------------------------------
+essai('no filter at all', { org: '', site: '' }, 'null', true);
+
+// --- un chantier: il repond pour SA section, pas pour lui-meme -------------
+essai('Eleko Yard (1C) -> section 1', { site: 'ELEKO-YARD' }, 'LCCH-S1', false);
+essai('V.G.C. Yard (1A) -> section 1, la MEME', { site: 'VI-YARD' }, 'LCCH-S1', false);
+essai('Bridges 2 (section "2" sans lettre)', { site: 'BRIDGES-2' }, 'LCCH-S2', false);
+essai('Siriwon (2B) -> section 2', { site: 'SIRIWON-YARD' }, 'LCCH-S2', false);
+essai('Uyo (3A) -> section 3', { site: 'UYO-YARD' }, 'LCCH-S3', false);
+essai('Ondo (4B) -> section 4', { site: 'ONDO-YARD' }, 'LCCH-S4', false);
+// SBSH devient SBS: les consultants ont laisse tomber le H.
+essai('Sokoto (SBSH 1A) -> SBS-S1, pas SBSH-S1', { site: 'SOKOTO-YARD' }, 'SBS-S1', false);
+essai('Kebbi (SBSH 2) -> SBS-S2', { site: 'KEBBI-YARD' }, 'SBS-S2', false);
+
+// --- un chantier sans rattachement: on NE DEVINE PAS ----------------------
+essai('Abuja Office, sans projet ni section: pas de retrecissement',
+  { site: 'ABUJA-OFFICE' }, 'null', false);
+essai('un code de chantier inconnu: pas de retrecissement non plus',
+  { site: 'CHANTIER-FANTOME' }, 'null', false);
+
+// --- une sous-section entiere ---------------------------------------------
+essai('rollup LCCH section 1', { site: 'ROLLUP:LCCH:1' }, 'LCCH-S1', true);
+essai('rollup SBSH section 2 -> SBS-S2', { site: 'ROLLUP:SBSH:2' }, 'SBS-S2', true);
+
+// --- un projet entier ------------------------------------------------------
+essai('LCCH entier: ses quatre sections', { org: 'LCCH' }, 'LCCH-S1,LCCH-S2,LCCH-S3,LCCH-S4', true);
+essai('SBSH entier: ses deux sections', { org: 'SBSH' }, 'SBS-S1,SBS-S2', true);
+essai('projet par son nom long', { org: 'Lagos-Calabar Coastal Road' },
+  'LCCH-S1,LCCH-S2,LCCH-S3,LCCH-S4', true);
+essai('organisation inconnue: pas de retrecissement', { org: 'Hitech Construction' }, 'null', false);
+
+// --- le site l emporte sur l organisation ---------------------------------
+essai('org ET site: le site, plus precis, gagne',
+  { org: 'LCCH', site: 'KEBBI-YARD' }, 'SBS-S2', false);
+
+console.log(lignes.join('\n'));
+console.log('\n' + (lignes.length - ko) + '/' + lignes.length + ' passent.');
+process.exit(ko ? 1 : 0);

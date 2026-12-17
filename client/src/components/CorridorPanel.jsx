@@ -28,7 +28,81 @@ const PAGE_URL = '/corridor-mon/index.html';
 // hauteur de repli si la mesure echoue.
 const FALLBACK_HEIGHT = 1200;
 
-export default function CorridorPanel({ active = true, compact = false }) {
+// ---------------------------------------------------------------------------
+// The dashboard filter, said in the corridor's own words.
+//
+// The two registers do NOT share a vocabulary. The dashboard knows 65 yards
+// grouped into 13 named sub-sections ("1C - Eleko", "2 - Kebbi") under two
+// projects (LCCH, SBSH). The consultants' corridor files know six sections and
+// nothing else: LCCH-S1..S4 and SBS-S1..S2. There is no shared station id, no
+// shared parameter id, and no coordinate in the corridor JSON.
+//
+// What the two DO share is the project and the section NUMBER, and that is the
+// whole of the mapping: 1A, 1B and 1C are sub-sections of section 1, so all
+// three answer to LCCH-S1. Note that SBSH becomes SBS -- the consultants
+// dropped the H.
+//
+// Below the section there is nothing to map to. A yard is a compound; a
+// corridor station is a sampling point on the alignment. Filtering to one yard
+// therefore shows its whole section, and the panel SAYS so rather than letting
+// the reader believe the figures narrowed to that yard.
+const AXIS_OF = (project) =>
+  project === 'LCCH' ? 'LCCH' : project === 'SBSH' ? 'SBS' : null;
+const DIGIT_OF = (section) => (String(section || '').match(/^\s*(\d+)/) || [])[1] || null;
+const CORRIDOR_OF = (project, digit) => {
+  const axis = AXIS_OF(project);
+  return axis && digit ? axis + '-S' + digit : null;
+};
+
+export function corridorSectionsFor(filter, sites) {
+  const org = (filter && filter.org) || '';
+  const site = (filter && filter.site) || '';
+  const rows = Array.isArray(sites) ? sites : [];
+  const partout = { sections: null, label: 'All sections', exact: true, why: null };
+  if (!org && !site) return partout;
+
+  // A whole sub-section: the rollup row carries the project and the digit.
+  if (site.startsWith('ROLLUP:')) {
+    const r = rows.find((x) => x.site === site);
+    const sec = r && CORRIDOR_OF(r.rollup_project, r.rollup_digit);
+    return sec
+      ? { sections: [sec], label: 'Section ' + r.rollup_digit, exact: true, why: null }
+      : { ...partout, exact: false, why: 'that section does not appear in the corridor files' };
+  }
+
+  // One yard: it can only answer for its section, which is wider than it.
+  if (site) {
+    const r = rows.find((x) => x.site === site);
+    const digit = r && DIGIT_OF(r.section);
+    const sec = r && CORRIDOR_OF(r.project, digit);
+    if (sec) {
+      return {
+        sections: [sec], exact: false, label: (r.site_name || site) + ' → section ' + digit,
+        why: 'the corridor files stop at the section: a yard has no sampling points of its own',
+      };
+    }
+    // 43 of the 65 yards carry no project or section at all. Narrowing on a
+    // guess would be worse than not narrowing.
+    return {
+      ...partout, exact: false,
+      why: (r && r.site_name ? r.site_name : site) + ' is not attached to a project and section yet',
+    };
+  }
+
+  // A whole project: every section of that axis.
+  const axis = AXIS_OF(org)
+    || (org === 'Lagos-Calabar Coastal Road' ? 'LCCH'
+      : org === 'Sokoto-Badagry Super Highway' ? 'SBS' : null);
+  if (!axis) return { ...partout, exact: false };
+  const uniq = [...new Set(rows
+    .map((x) => CORRIDOR_OF(x.project || x.rollup_project, DIGIT_OF(x.section) || x.rollup_digit))
+    .filter((s) => s && s.startsWith(axis + '-')))].sort();
+  return uniq.length
+    ? { sections: uniq, label: org, exact: true, why: null }
+    : { ...partout, exact: false };
+}
+
+export default function CorridorPanel({ active = true, compact = false, scope = null }) {
   const frame = useRef(null);
   const [feed, setFeed] = useState(null);
   const [state, setState] = useState('loading'); // loading | live | error
@@ -55,10 +129,29 @@ export default function CorridorPanel({ active = true, compact = false }) {
   const applyFeed = useCallback(() => {
     const win = frame.current?.contentWindow;
     if (!win?.CORRIDOR || !feed) return;
+    // Le perimetre AVANT les donnees: setScope ne redessine que s il y a deja
+    // une charge, donc le poser d abord evite un premier dessin complet
+    // immediatement suivi d un seul dessin restreint.
+    try { win.CORRIDOR.setScope(sectionsKey ? sectionsKey.split(',') : null); }
+    catch { /* page pas prete */ }
     try { win.CORRIDOR.render(feed); } catch { /* la page affiche son propre message */ }
-  }, [feed]);
+  }, [feed, sectionsKey]);
 
   useEffect(() => { if (loaded) applyFeed(); }, [loaded, applyFeed]);
+
+  // Le filtre du tableau de bord change sans que les donnees bougent: la page
+  // se contente alors de redessiner ce qu elle a deja.
+  // Une CHAINE, pas l objet scope: le parent en fabrique un neuf a chaque
+  // rendu, et comme il se redessine deux fois par seconde pour mesurer la
+  // hauteur du cadre, dependre de l objet relancerait un redessin de 4 565
+  // points a cette cadence. La chaine ne change que quand le filtre change.
+  const sectionsKey = scope?.sections ? scope.sections.join(',') : '';
+  useEffect(() => {
+    if (!loaded) return;
+    const win = frame.current?.contentWindow;
+    const sections = sectionsKey ? sectionsKey.split(',') : null;
+    try { win?.CORRIDOR?.setScope(sections); } catch { /* page pas prete */ }
+  }, [loaded, sectionsKey]);
 
   // La hauteur du CONTENU, pas celle du cadre: le corps de la page porte un
   // padding bas, donc scrollHeight du documentElement est la bonne mesure et
@@ -104,28 +197,49 @@ export default function CorridorPanel({ active = true, compact = false }) {
   return (
     <>
       <div className="flex items-center gap-2 flex-wrap justify-end">
+        {/* Ce que le filtre du tableau de bord couvre ICI. Il n a pas la meme
+            portee que sur le reste de la page -- les fichiers du corridor
+            s arretent a la section -- et le taire laisserait croire que les
+            figures se sont resserrees sur un chantier. */}
+        {state === 'live' && scope?.sections && (
+          <Pill tone={scope.exact ? 'navy' : 'amber'}>
+            {scope.sections.length === 1 ? scope.sections[0]
+              : scope.sections.length + ' sections'}
+          </Pill>
+        )}
         {state === 'live' && counts && (
           <>
-            <Pill tone="navy">{counts.valeurs.toLocaleString('fr-FR')} valeurs comparables</Pill>
-            <Pill tone="navy">{counts.stations.toLocaleString('fr-FR')} stations</Pill>
+            <Pill tone="navy">{counts.valeurs.toLocaleString('en-US')} comparable values</Pill>
+            <Pill tone="navy">{counts.stations.toLocaleString('en-US')} stations</Pill>
           </>
         )}
-        {state === 'loading' && <Pill tone="navy">Chargement&hellip;</Pill>}
-        {state === 'error' && <Pill tone="red">Donnees indisponibles</Pill>}
-        <Btn tone="ghost" onClick={load} icon={ICON.chart}>Actualiser</Btn>
+        {state === 'loading' && <Pill tone="navy">Loading&hellip;</Pill>}
+        {state === 'error' && <Pill tone="red">Data unavailable</Pill>}
+        <Btn tone="ghost" onClick={load} icon={ICON.chart}>Refresh</Btn>
       </div>
+
+      {/* Pourquoi le filtre ne mord pas aussi fort qu ailleurs, en toutes
+          lettres. Un lecteur qui filtre sur un chantier et voit toute une
+          section doit savoir que ce n est pas une erreur. */}
+      {state === 'live' && scope?.why && (
+        <p className="mt-2 text-[12.5px] leading-relaxed" style={{ color: '#74777c' }}>
+          {scope.label}
+          {' — '}
+          {scope.why}.
+        </p>
+      )}
 
       {state === 'error' && (
         <div className="mt-3 rounded-lg border border-[#e3c9c5] bg-[#fdf1f0] px-4 py-3 text-[13px] text-[#7a2a22]">
-          Les mesures n&rsquo;ont pas pu etre chargees. Les figures ci-dessous restent
-          vides : elles ne contiennent aucune donnee par elles-memes, ce qui est
-          voulu. Reessayez, ou signalez-le si cela persiste.
+          The readings could not be loaded. The figures below stay empty: they hold
+          no data of their own, which is deliberate. Try again, or report it if it
+          keeps happening.
         </div>
       )}
 
       <iframe
         ref={frame}
-        title="Suivi environnemental du corridor"
+        title="Corridor environmental monitoring"
         src={PAGE_URL}
         onLoad={onLoad}
         scrolling="no"

@@ -24,9 +24,12 @@
   var BAD = U.BAD;
   var SEC_LABEL = U.SEC_LABEL;
   var MEDIA = [
-    ['air', 'Air'], ['groundwater', 'Eau souterraine'], ['surface_water', 'Eau de surface'],
-    ['soil', 'Sol'], ['sediment', 'Sediment'], ['noise', 'Bruit'],
+    ['air', 'Air'], ['groundwater', 'Groundwater'], ['surface_water', 'Surface water'],
+    ['soil', 'Soil'], ['sediment', 'Sediment'], ['noise', 'Noise'],
   ];
+  // Les ecouteurs et l observateur de taille ne se posent qu une fois, meme si
+  // init retourne a chaque changement de perimetre.
+  var branche = false;
 
   var D = null;      // le fichier charge
   var IDX = {};      // colonne -> position
@@ -54,15 +57,15 @@
     h += str(row, 'station', 'station') + '<br>';
     h += '<span class="dim">' + str(row, 'section', 'section') + ' · '
       + str(row, 'period', 'period') + '</span><br><br>';
-    h += 'Valeur imprimee : <b>' + get(row, 'printed') + '</b><br>';
+    h += 'Printed value: <b>' + get(row, 'printed') + '</b><br>';
     if (nd) {
-      h += '<span class="dim">Non detecte. La valeur reelle est sous ce seuil,'
-        + ' le point marque la limite de detection.</span><br>';
+      h += '<span class="dim">Not detected. The true value is below this threshold,'
+        + ' the point marks the detection limit.</span><br>';
     } else {
-      h += (ratio > 1 ? '<span class="hot">' + fmt(ratio) + ' fois la limite</span>'
-        : fmt(ratio) + ' fois la limite') + '<br>';
+      h += (ratio > 1 ? '<span class="hot">' + fmt(ratio) + ' times the limit</span>'
+        : fmt(ratio) + ' times the limit') + '<br>';
     }
-    h += '<span class="dim">Limite ' + (which === 'ng' ? 'nigeriane' : 'IFC / OMS') + '</span><br>';
+    h += '<span class="dim">Limit ' + (which === 'ng' ? 'Nigerian' : 'IFC / WHO') + '</span><br>';
     if (cav) h += '<br><span class="dim">' + D.caveat_labels[cav] + '</span><br>';
     else if (basis) h += '<br><span class="dim">' + basis + '</span><br>';
     h += '<br><span class="dim">' + str(row, 'source', 'source');
@@ -85,11 +88,25 @@
     var mi = D.dict.medium.indexOf(sel.medium);
     var si = sel.section ? D.dict.section.indexOf(sel.section) : -1;
     var rcol = IDX[sel.which === 'ng' ? 'ratio_ng' : 'ratio_intl'];
+    // Le perimetre du tableau de bord, traduit en indices une seule fois.
+    // Il s applique EN PLUS du selecteur: sans lui, l option "toutes les
+    // sections" voudrait dire les six du corridor, y compris celles que le
+    // filtre global vient d exclure.
+    var scope = window.CORRIDOR && window.CORRIDOR.scope;
+    var dedans = null;
+    if (scope) {
+      dedans = {};
+      scope.forEach(function (n) {
+        var k = D.dict.section.indexOf(n);
+        if (k !== -1) dedans[k] = true;
+      });
+    }
     var out = [];
     for (var i = 0; i < D.rows.length; i += 1) {
       var r = D.rows[i];
       if (r[IDX.medium] !== mi) continue;
       if (si !== -1 && r[IDX.section] !== si) continue;
+      if (dedans && !dedans[r[IDX.section]]) continue;
       if (r[rcol] === null) continue;
       out.push(r);
     }
@@ -107,9 +124,9 @@
     var rows = selectRows(sel);
     if (!rows.length) {
       host.appendChild(el('div', 'empty',
-        'Aucune valeur de ce milieu n est comparee a une limite '
-        + (sel.which === 'ng' ? 'nigeriane' : 'IFC / OMS')
-        + (sel.section ? ' dans ' + sel.section : '') + '.'));
+        'No reading in this medium is compared with a '
+        + (sel.which === 'ng' ? 'Nigerian limit' : 'IFC / WHO limit')
+        + (sel.section ? ' in ' + sel.section : '') + '.'));
       return;
     }
 
@@ -191,14 +208,14 @@
 
     svg.append('text').attr('class', 'axis-note')
       .attr('x', ML + innerW).attr('y', H - MB + 31).attr('text-anchor', 'end')
-      .text('valeur ÷ limite (echelle logarithmique)');
+      .text('value ÷ limit (logarithmic scale)');
 
     // La ligne de limite.
     svg.append('line')
       .attr('x1', x(1)).attr('x2', x(1)).attr('y1', MT - 12).attr('y2', H - MB + 2)
       .attr('stroke', BAD).attr('stroke-width', 1.6);
     svg.append('text').attr('class', 'lim-txt')
-      .attr('x', x(1) + 4).attr('y', MT - 15).text('limite = 1');
+      .attr('x', x(1) + 4).attr('y', MT - 15).text('limit = 1');
 
     // Un bruit reproductible: le meme point doit retomber au meme endroit a
     // chaque dessin, sinon la figure change toute seule sous les yeux.
@@ -295,7 +312,7 @@
     svg.append('text').attr('class', 'cnt-txt')
       .attr('x', ML + innerW + 10).attr('y', MT - 15)
       .attr('font-weight', '600').attr('fill', '#44506a')
-      .text('au-dessus / mesures');
+      .text('over / readings');
 
     writeNotes(rows, rcol, sel, notes);
   }
@@ -309,30 +326,30 @@
     var overCav = over.filter(function (r) { return get(r, 'caveat'); }).length;
 
     var n1 = el('p', 'note');
-    n1.innerHTML = '<b>' + plural(measured.length, 'mesure', 'mesures') + '</b> comparee'
-      + (measured.length === 1 ? '' : 's') + ' a une limite '
-      + (sel.which === 'ng' ? 'nigeriane' : 'IFC / OMS') + '. '
+    n1.innerHTML = '<b>' + plural(measured.length, 'reading', 'readings') + '</b> compared'
+      + ' with a '
+      + (sel.which === 'ng' ? 'Nigerian limit' : 'IFC / WHO limit') + '. '
       + (over.length
-        ? '<b>' + over.length + '</b> sont au-dessus, soit '
+        ? '<b>' + over.length + '</b> are over, that is '
           + Math.round((over.length / measured.length) * 100) + ' %.'
-        : 'Aucune n est au-dessus.')
-      + (nd ? ' S y ajoutent <b>' + nd + '</b> non-detections, exclues de ce compte : '
-        + 'on ne peut pas dire d une valeur non detectee si elle respecte une limite '
-        + 'tant qu on ne sait pas ou elle se trouve.' : '');
+        : 'None is over.')
+      + (nd ? ' On top of those, <b>' + nd + '</b> non-detections, left out of this count: '
+        + 'a non-detected value cannot be said to meet a limit '
+        + 'while we do not know where it lies.' : '');
     host.appendChild(n1);
 
     if (overCav) {
       var n2 = el('p', 'note warn');
-      n2.innerHTML = '<b>' + overCav + ' des ' + over.length + ' depassements</b> reposent sur une '
-        + 'comparaison qui porte une reserve ecrite dans la source : periode de moyenne '
-        + 'differente, ou prelevement ponctuel oppose a une limite de moyenne. '
-        + 'Ils sont traces en cercle creux. Ce ne sont pas des comparaisons annulees, '
-        + 'mais elles ne valent pas une mesure faite dans les conditions de la norme.';
+      n2.innerHTML = '<b>' + overCav + ' of ' + over.length + ' exceedances</b> rest on a '
+        + 'comparison carrying a caveat written in the source: averaging period '
+        + 'different one, or a spot sample held against an average limit. '
+        + 'They are drawn as hollow circles. These are not cancelled comparisons, '
+        + 'but they are not worth a reading taken under the standard conditions.';
       host.appendChild(n2);
     } else if (cav.length) {
       var n3 = el('p', 'note');
-      n3.innerHTML = plural(cav.length, 'mesure porte', 'mesures portent') + ' une reserve de '
-        + 'comparaison (cercle creux), mais aucune d elles ne depasse sa limite.';
+      n3.innerHTML = plural(cav.length, 'reading carries', 'readings carry') + ' a caveat of '
+        + 'comparison (hollow circle), but none of them is over its limit.';
       host.appendChild(n3);
     }
 
@@ -343,7 +360,7 @@
       var missing = SECTIONS.filter(function (s) { return !present.has(s); });
       if (missing.length) {
         var n4 = el('p', 'note');
-        n4.innerHTML = 'Sans donnee comparable pour ce milieu : <b>'
+        n4.innerHTML = 'No comparable data for this medium: <b>'
           + missing.map(function (s) { return SEC_LABEL[s] || s; }).join(', ') + '</b>.';
         host.appendChild(n4);
       }
@@ -366,9 +383,9 @@
     });
 
     var marks = [
-      ['disque', 'comparaison directe'],
-      ['cercle', 'comparaison avec reserve'],
-      ['chevron', 'non detecte (valeur sous le seuil)'],
+      ['disque', 'direct comparison'],
+      ['cercle', 'comparison with a caveat'],
+      ['chevron', 'not detected (value below the threshold)'],
     ];
     marks.forEach(function (m) {
       var row = el('div', 'legend-row');
@@ -395,18 +412,18 @@
     host.replaceChildren();
     var total = D.dropped.reduce(function (a, d) { return a + d.n; }, 0);
     var sum = el('summary', null,
-      'Sur les ' + D.total_rows_in_source.toLocaleString('fr-FR') + ' lignes du fichier source, '
-      + total.toLocaleString('fr-FR') + ' ne sont pas dessinees. Voir pourquoi.');
+      'Of the ' + D.total_rows_in_source.toLocaleString('en-US') + ' rows of the source file, '
+      + total.toLocaleString('en-US') + ' are not drawn. See why.');
     host.appendChild(sum);
     var t = el('table');
     D.dropped.forEach(function (d) {
       var tr = el('tr');
-      tr.appendChild(el('td', null, d.n.toLocaleString('fr-FR')));
-      tr.appendChild(el('td', null, d.why));
+      tr.appendChild(el('td', null, d.n.toLocaleString('en-US')));
+      tr.appendChild(el('td', null, U.motif(d.why)));
       t.appendChild(tr);
     });
     var tr2 = el('tr');
-    tr2.appendChild(el('td', null, D.rows.length.toLocaleString('fr-FR')));
+    tr2.appendChild(el('td', null, D.rows.length.toLocaleString('en-US')));
     var td = el('td', null, 'dessinables');
     td.style.fontWeight = '600';
     td.style.color = '#0f1b2d';
@@ -417,24 +434,39 @@
 
   // --- mise en place --------------------------------------------------------
   function fillSelects() {
+    // replaceChildren et non appendChild en boucle: setScope redessine, donc
+    // fillSelects peut tourner plusieurs fois, et sans cela chaque passage
+    // ajoutait une copie de toutes les options.
     var m = document.getElementById('f-medium');
+    var garde = m.value;
+    m.replaceChildren();
     MEDIA.forEach(function (p) {
       if (D.dict.medium.indexOf(p[0]) === -1) return;
       var o = el('option', null, p[1]);
       o.value = p[0];
       m.appendChild(o);
     });
+    if (garde) m.value = garde;
 
     var s = document.getElementById('f-section');
-    var all = el('option', null, 'Toutes les sections');
+    s.replaceChildren();
+    // Les sections que le tableau de bord laisse voir, et elles seules: offrir
+    // une section hors perimetre produirait un graphique qui contredit le
+    // filtre affiche en haut de la page.
+    var visibles = U.sectionsInScope(D.dict.section);
+    var all = el('option', null,
+      visibles.length === 1 ? (SEC_LABEL[visibles[0]] || visibles[0]) : 'All sections');
     all.value = '';
     s.appendChild(all);
-    SECTIONS.forEach(function (name) {
-      if (D.dict.section.indexOf(name) === -1) return;
-      var o = el('option', null, SEC_LABEL[name] || name);
-      o.value = name;
-      s.appendChild(o);
-    });
+    if (visibles.length > 1) {
+      visibles.forEach(function (name) {
+        var o = el('option', null, SEC_LABEL[name] || name);
+        o.value = name;
+        s.appendChild(o);
+      });
+    }
+    // Une seule section possible: le selecteur n a plus de choix a offrir.
+    s.disabled = visibles.length <= 1;
   }
 
   // La page ne va rien chercher: l application lui remet les donnees, qu elle a
@@ -445,13 +477,20 @@
     fillSelects();
     buildLegend();
     buildDropped();
-    ['f-limit', 'f-medium', 'f-section'].forEach(function (id) {
-      document.getElementById(id).addEventListener('change', draw);
-    });
+    // Une seule fois. init retourne a chaque changement de perimetre, et sans
+    // ce garde chaque passage ajoutait un ecouteur de plus et un observateur
+    // de taille de plus: au troisieme filtre, draw tournait trois fois par
+    // clic sur un jeu de 4 565 points.
+    if (!branche) {
+      branche = true;
+      ['f-limit', 'f-medium', 'f-section'].forEach(function (id) {
+        document.getElementById(id).addEventListener('change', draw);
+      });
+      var t = null;
+      new ResizeObserver(function () { clearTimeout(t); t = setTimeout(draw, 160); })
+        .observe(document.getElementById('c-ratio'));
+    }
     draw();
-    var t = null;
-    new ResizeObserver(function () { clearTimeout(t); t = setTimeout(draw, 160); })
-      .observe(document.getElementById('c-ratio'));
   }
 
   window.CORRIDOR.register('ratio', init, 'c-ratio');

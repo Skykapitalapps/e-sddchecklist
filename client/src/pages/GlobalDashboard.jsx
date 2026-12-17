@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../api';
 import { Btn, C, ICON, Pill } from '../components/ui';
-import CorridorPanel from '../components/CorridorPanel';
+import CorridorPanel, { corridorSectionsFor } from '../components/CorridorPanel';
 import ExternalGrievances from './grv/ExternalGrievances';
 import PlacesMap from './PlacesMap';
 import { buildPrintMap } from './printMap';
@@ -681,25 +681,29 @@ export default function GlobalDashboard({ user }) {
           redessineraient au plancher en partant, puis de nouveau au retour.
           Un conteneur qui deborde-cache ne touche ni la largeur ni la hauteur
           du cadre: rien a l interieur ne s en apercoit. */}
-      {envSeen && (
+      {envSeen && (() => {
+        // Le filtre du cadre, dit dans les mots du corridor. Calcule ici parce
+        // que c est le seul endroit qui a les deux: le filtre publie par le
+        // cadre, et dd_sites qui porte le projet et la section de chaque
+        // chantier. La traduction elle-meme vit avec le panneau, et son test
+        // est scripts/test-corridor-scope.js.
+        const f = frameFilter ? JSON.parse(frameFilter) : { org: '', site: '' };
+        const corridorScope = corridorSectionsFor(f, feed?.dd_sites);
+        return (
         <div
           className={tab === ENVIRONMENT ? `${GUTTER} pt-6 pb-8` : 'h-0 overflow-hidden'}
           aria-hidden={tab !== ENVIRONMENT}
         >
-          <div className="mb-3 flex items-end justify-between gap-4 flex-wrap">
-            <div>
-              <h2 className="text-[19px] font-semibold tracking-[-0.01em]" style={{ color: C.ink }}>
-                Corridor monitoring
-              </h2>
-              <p className="text-[13px] mt-1 max-w-[80ch]" style={{ color: C.muted }}>
-                Les mesures des consultants le long des deux corridors, comparees a leurs
-                limites. Chaque valeur reste rattachee a sa page d&rsquo;origine.
-              </p>
-            </div>
-          </div>
-          <CorridorPanel active={tab === ENVIRONMENT} />
+          {/* No heading here. Inside the dashboard the corridor figures are one
+              more group of the Environment tab, and every other group is
+              introduced by a small sk-label inside the frame -- a 19px h2 in
+              the app's own type made this one block look like a second page
+              grafted onto the first. The standalone /corridor-monitoring route
+              keeps its title, because there the panel IS the page. */}
+          <CorridorPanel active={tab === ENVIRONMENT} scope={corridorScope} />
         </div>
-      )}
+        );
+      })()}
 
       {/* The External Grievances tab's content: the Grievance Tracker itself --
           the same header, KPI cards and Dashboard / All / Open / Closed tabs,
