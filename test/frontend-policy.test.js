@@ -14,6 +14,16 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 
+function stripHtmlComments(input) {
+  let prev;
+  let out = input;
+  do {
+    prev = out;
+    out = out.replace(/<!--[\s\S]*?-->/g, '');
+  } while (out !== prev);
+  return out;
+}
+
 function cspDirectives() {
   const vercel = JSON.parse(read('vercel.json'));
   const all = vercel.headers.find(h => h.source === '/(.*)');
@@ -45,7 +55,7 @@ for (const page of ['client/public/index.html', 'client/public/esg-dash/index.ht
       assert.ok(!/^(https?:)?\/\//i.test(src), `${page} loads a script from another site: ${src}`);
       assert.equal(m[2].trim(), '', `<script src> with a body in ${page}`);
     }
-    assert.ok(!/\son[a-z]+\s*=\s*["']/i.test(html.replace(/<!--[\s\S]*?-->/g, '')),
+    assert.ok(!/\son[a-z]+\s*=\s*["']/i.test(stripHtmlComments(html)),
       `inline event handler (onclick=...) in ${page}: attach it from a .js file`);
   });
 }
