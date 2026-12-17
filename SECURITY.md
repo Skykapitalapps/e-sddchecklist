@@ -1,0 +1,64 @@
+# Security notes for contributors
+
+The short version of what the code relies on. If a change has to break one of
+these, talk about it in the pull request first.
+
+## Run the tests
+
+```
+npm test
+```
+
+They need no database and no network (`test/helpers/harness.js` replaces
+Supabase with an in-memory copy). GitHub runs them, plus `npm audit` and a
+client build, on every pull request (`.github/workflows/ci.yml`). CodeQL code
+scanning runs too, and its results are under the repository's Security tab.
+
+## Front end
+
+- **No inline script.** The page policy (CSP in `vercel.json`) runs only script
+  files served by this site. `<script>…</script>` in an HTML page, `onclick="…"`
+  attributes, `eval` and scripts from a CDN are refused **in production only**.
+  Put code in a `.js` file next to the page. `test/frontend-policy.test.js`
+  fails if one slips in.
+- **Libraries come from npm, not from a CDN.** MapLibre is copied out of
+  `node_modules` by `client/scripts/copy-vendor.js`. Tailwind is compiled at
+  build time (`client/tailwind.config.js`). Write class names out in full,
+  because `bg-${tone}` is never generated.
+- **The session is an HttpOnly cookie.** The browser code never sees the token.
+  Don't put tokens in `localStorage`, and don't send `Authorization` headers
+  from the browser. `client/src/api.js` adds the anti-forgery header
+  `X-Requested-With` that the server requires on every change, so always call
+  the API through it.
+- **Raw HTML (`innerHTML`, `setHTML`, `dangerouslySetInnerHTML`) escapes every
+  value** with an `esc()` helper, or builds the DOM with `textContent` instead.
+  The reviewed places are listed in `test/frontend-policy.test.js`. A new one
+  needs the same care and a line there.
+
+## Server
+
+- **Every route that reads or writes client data uses `req.db`**, never the raw
+  `supabase` client. `req.db` is limited to the caller's workspace. Ids that
+  come from the browser (project, section, register…) are checked with
+  `ownsRow` / `foreignRef` before they are stored.
+- **Access comes from the account row, not from the token.** `requireAuth`
+  re-reads the role, scope and workspace on every request.
+- **Errors never reach the caller.** Log the detail with `console.error` and
+  answer with a generic message.
+- **Security events** (sign-ins, failures, account changes) go through
+  `logEvent` in `server/audit.js`. Never log a password, token or hash.
+- **Login and password-change limits** are counted in the database
+  (`sharedLimiter`). They work per server instance until
+  `scripts/add-security-log-and-limits.sql` has been run.
+
+## Secrets
+
+- `.env` is never committed. On Vercel the secrets are environment variables.
+- Never paste a key or password into a chat, an issue or a commit. If one leaks,
+  rotate it first and clean up after.
+- **This repository is public.** Anything committed, including in the history,
+  can be read by anyone.
+
+## Reporting a problem
+
+Tell the project owner directly rather than opening a public issue.

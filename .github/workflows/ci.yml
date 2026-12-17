@@ -1,0 +1,61 @@
+# Runs on every pull request and every push to main. A red check means a change
+# broke a security test, pulled in a known-vulnerable library, or broke the
+# build -- look at it before merging.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Read-only token: nothing in this workflow writes to the repository.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    name: Security tests + server audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      # The security regression tests: no network, no real database.
+      - run: npm test
+      # Libraries the deployed server actually runs (dev tools excluded).
+      - run: npm audit --omit=dev --audit-level=high
+
+  client:
+    name: Client build + audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+      - run: npm ci --ignore-scripts
+      # Critical only: react-scripts (the build tool) still carries two
+      # high-severity advisories in its local development server, which never
+      # runs in production. Anything critical fails the check.
+      - run: npm audit --audit-level=critical
+      - run: npm run build
+        env:
+          CI: false # react-scripts would otherwise fail the build on lint warnings

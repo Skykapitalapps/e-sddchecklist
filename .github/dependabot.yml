@@ -1,0 +1,34 @@
+# Dependabot opens a pull request when a library this project uses gets a
+# security fix (and, once a week, for routine updates). Each one runs CI, so a
+# green check means the update builds and passes the security tests.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      server-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /client
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      client-minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Majors that need a planned migration, not an automatic bump.
+      - dependency-name: react-scripts
+      - dependency-name: maplibre-gl
+        update-types: [version-update:semver-major]
+      - dependency-name: tailwindcss
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
