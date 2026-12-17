@@ -893,7 +893,15 @@
     if (!bad) drawn = build(el, res.map((r) => (Array.isArray(r.data) ? r.data : []))) !== false;
     if (failed) failed.hidden = !bad || res.every((r) => r.status === 'ok' || r.status === 'connect');
     if (empty) empty.hidden = bad || drawn;
-    if (!drawn) el.replaceChildren();
+    if (!drawn) {
+      el.replaceChildren();
+      // Un dessin qui ne tourne pas ne peut rien defaire: la ligne
+      // au-dessus saute build() des qu une source echoue. Ce qu un
+      // passage precedent avait pose -- une note de bas de carte, une
+      // legende masquee -- survivrait donc a la carte qu il decrivait.
+      // Ici est le seul endroit qui tourne a tous les coups.
+      if (typeof SK.resetCardChrome === 'function') SK.resetCardChrome(el);
+    }
   });
 
   /* ---------------------------------------------------------------- overview: board briefing */

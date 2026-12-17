@@ -184,10 +184,76 @@
     el.replaceChildren(track, keys);
   });
 
+  /* A line of qualification under a chart, for a card whose bars are right but
+     would be read wrong without it. Built here because index.html gives these
+     cards a .sk-note only in their head, where scopesrc already writes the
+     source and there is no room for a sentence.
+
+     ONE NODE PER PLOT, REUSED. A drawing runs again on every filter change, so
+     appending a fresh paragraph each time would stack copies under the chart.
+     Taken out of the page rather than emptied when the caveat lifts, because
+     .sk-note keeps its top margin when it holds nothing. */
+  const CARD_NOTES = new WeakMap();
+  const cardNote = (el, text) => {
+    let note = CARD_NOTES.get(el);
+    if (!text) { if (note) note.remove(); return; }
+    if (!note) {
+      note = document.createElement('p');
+      note.className = 'sk-note';
+      CARD_NOTES.set(el, note);
+    }
+    note.textContent = text;
+    // After the plot, where .sk-empty and .sk-failed sit, so it reads as a
+    // footnote to the bars rather than as part of the heading.
+    if (!note.parentNode) el.after(note);
+  };
+
+  // The heading of the card a calc feeds, read off the page instead of
+  // repeated here: every card already names its source in a scopesrc span, so
+  // the markup stays the only place that pairs a calc with a title. Matched on
+  // the dataset value rather than inside the selector, so an id this file did
+  // not choose can never break the query.
+  // Rend a une carte son etat neutre: ni note de bas de carte, ni legende
+  // masquee. Appele par SK.chart quand le dessin n a pas eu lieu, parce
+  // qu un dessin qui ne tourne pas ne peut pas se nettoyer lui-meme.
+  SK.resetCardChrome = (el) => {
+    cardNote(el, null);
+    const box = el && el.closest ? el.closest('.sk-chart') : null;
+    const legend = box && box.querySelector('.sk-legend');
+    if (legend) legend.hidden = false;
+  };
+
+  const cardTitleFor = (id) => {
+    const src = [...document.querySelectorAll('#dash-root [data-draw="scopesrc"][data-src]')]
+      .find((n) => n.dataset.src === id);
+    const box = src && src.closest('.sk-chart');
+    const h = box && box.querySelector('.sk-h3');
+    return h ? h.textContent.trim() : null;
+  };
+
+  /* scope_same_as names another card whose calc returns these very rows. The
+     calc sets it when the filtered source has a single column to answer both
+     questions -- the employee register records a trade and no separate job
+     role -- so the two cards are one measurement under two headings. Left
+     unsaid, a lender reads the second chart as a second source agreeing with
+     the first. scope_dimension says what the bars actually count. */
+  const sameAsNote = (r) => {
+    if (!r || !r.scope_same_as) return null;
+    const twin = cardTitleFor(r.scope_same_as);
+    const col = r.scope_dimension ? 'one ' + r.scope_dimension + ' column' : 'a single column';
+    return 'These are the same rows as '
+      + (twin ? '\u201c' + twin + '\u201d on this tab' : 'another breakdown on this tab')
+      + ': under a site or section filter the only per-yard source is the employee register, whose '
+      + col + ' answers both cards. One breakdown shown twice, not a second measurement.';
+  };
+
   // The three breakdowns the HR report truncates. The row holding everyone the
   // report does not itemise is drawn in a different colour and labelled, so it
   // cannot be mistaken for a department or a site of its own.
   const hrRanked = (name, id, iconMap) => SK.chart(name, [id], (el, [rows]) => {
+    // Said before the early return, so the line clears with the card instead
+    // of outliving the rows it describes.
+    cardNote(el, rows.length ? sameAsNote(rows[0]) : null);
     if (!rows.length) return false;
     // On paper the 65-site list is a page of its own. Cap it, and say so in
     // the rolled-up row rather than quietly cutting the tail off.
@@ -237,10 +303,52 @@
   hrRanked('ch_hr_depts', 'hr_department_rows', 'dept');
   hrRanked('ch_hr_roles', 'hr_role_rows', null);
 
-  // Headcount by month. One bar today; it becomes a trend as snapshots are
-  // added, which is the whole point of taking one every month.
+  /* Headcount by month. One bar today; it becomes a trend as snapshots are
+     added, which is the whole point of taking one every month.
+
+     TWO SHAPES, BECAUSE THE TWO SOURCES ANSWER DIFFERENTLY. The company-wide
+     monthly report splits a month into direct employees and subcontractor
+     workers. The per-yard table inside the same report does not, so under a
+     filter hr_months returns own_staff and subcontractors null on every row,
+     the figure under headcount, and split_known 'no' to say which it is.
+     Stacking those two null series drew an empty card on top of numbers that
+     were there -- a card a reader takes for "nobody on this yard". */
+  const HR_TREND_SOLO = 'Total headcount only. The split between direct employees and subcontractor '
+    + 'workers is reported company-wide and not by yard, so it cannot be shown under this filter.';
+  // Un zero du releve mensuel est un VRAI zero: le releve a ete depose et
+  // il ne compte personne sur ce chantier ce mois-la. SK.bars saute les
+  // valeurs nulles, donc la carte ne dessine rien -- et la phrase
+  // ci-dessus affirmerait alors qu un total est a l ecran. Quinze
+  // chantiers sont dans ce cas. On dit ce que le releve dit, au lieu
+  // d expliquer un blanc par la seule absence de partage.
+  const HR_TREND_NOBODY = (when) => 'The monthly workforce report was filed for this '
+    + 'selection' + (when ? ' (' + when + ')' : '') + ' and records nobody on it, so there '
+    + 'is no bar to draw. That is a reported zero, not a missing report.';
   SK.chart('ch_hr_trend', ['hr_months'], (el, [rows]) => {
+    const solo = !!rows.length && rows[0].split_known === 'no';
+    // Les mois reellement renseignes, et si l un d eux compte quelqu un.
+    const counted = rows.filter((r) => r.headcount !== null && r.headcount !== undefined);
+    const anyone = counted.some((r) => (+r.headcount || 0) > 0);
+    // The legend offers a split these bars do not have, and its first swatch
+    // would label the single bar "Direct employees". Off the card while that
+    // is untrue, back on the moment it is true again.
+    const box = el.closest('.sk-chart');
+    const legend = box && box.querySelector('.sk-legend');
+    if (legend) legend.hidden = solo;
+    cardNote(el, !solo ? null
+      : (anyone ? HR_TREND_SOLO
+        : HR_TREND_NOBODY(counted.map((r) => month(r)).join(', '))));
     if (!rows.length) return false;
+    if (solo) {
+      // No "Total" line here: active and headcount carry the same figure under
+      // this source, and printing it twice invites a hunt for the difference.
+      SK.bars(el, {
+        rows, series: [{ key: 'headcount', label: 'Headcount', color: 'var(--sk-ink)' }],
+        stacked: true, xLabel: month, height: chartH(200),
+        tip: (r, ss) => ({ title: monthLong(r), lines: lines(r, ss, 'int') }),
+      });
+      return;
+    }
     SK.bars(el, {
       rows, series: SK.shown(SK.legend(el)), stacked: true, xLabel: month, height: chartH(200),
       tip: (r, ss) => ({ title: monthLong(r), lines: lines(r, ss, 'int').concat([{ label: 'Total', value: fmt(r.active, 'int') }]) }),
