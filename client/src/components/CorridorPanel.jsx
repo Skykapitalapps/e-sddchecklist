@@ -124,6 +124,18 @@ export default function CorridorPanel({ active = true, compact = false, scope = 
     return () => { alive = false; };
   }, []);
 
+  // Une CHAINE, pas l objet scope: le parent en fabrique un neuf a chaque
+  // rendu, et comme il se redessine deux fois par seconde pour mesurer la
+  // hauteur du cadre, dependre de l objet relancerait un redessin de 4 565
+  // points a cette cadence. La chaine ne change que quand le filtre change.
+  //
+  // DECLAREE ICI, avant applyFeed, et il faut qu elle y reste: le tableau de
+  // dependances de applyFeed la lit, et ce tableau est evalue pendant le
+  // rendu. Plus bas, elle etait dans sa zone morte temporelle et le rendu
+  // levait "Cannot access 'sectionsKey' before initialization" -- tout
+  // l onglet Environment tombait sur la page d erreur.
+  const sectionsKey = scope?.sections ? scope.sections.join(',') : '';
+
   // Meme origine, donc les donnees peuvent etre remises directement. La page
   // redessine ses trois figures a partir de ce qu elle recoit.
   const applyFeed = useCallback(() => {
@@ -141,11 +153,6 @@ export default function CorridorPanel({ active = true, compact = false, scope = 
 
   // Le filtre du tableau de bord change sans que les donnees bougent: la page
   // se contente alors de redessiner ce qu elle a deja.
-  // Une CHAINE, pas l objet scope: le parent en fabrique un neuf a chaque
-  // rendu, et comme il se redessine deux fois par seconde pour mesurer la
-  // hauteur du cadre, dependre de l objet relancerait un redessin de 4 565
-  // points a cette cadence. La chaine ne change que quand le filtre change.
-  const sectionsKey = scope?.sections ? scope.sections.join(',') : '';
   useEffect(() => {
     if (!loaded) return;
     const win = frame.current?.contentWindow;
