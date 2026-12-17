@@ -412,45 +412,6 @@
     });
   });
 
-  // What the HR system itself is flagging. These are data-quality items, and
-  // they are listed first because they decide how much of the rest of the tab
-  // can be relied on.
-  dash.draw('hr_attn', (el) => {
-    const res = dash.data('hr_attention');
-    if (res.status === 'loading') return;
-    const card = el.closest('.sk-card');
-    const empty = card && card.querySelector('.sk-empty');
-    const failed = card && card.querySelector('.sk-failed');
-    el.classList.remove('dash-skeleton');
-    const rows = res.status === 'ok' && Array.isArray(res.data) ? res.data : [];
-    if (failed) failed.hidden = res.status === 'ok';
-    if (empty) empty.hidden = !(res.status === 'ok' && !rows.length);
-    el.replaceChildren();
-    const SEV = { bad: 'sk-sev-critical', watch: 'sk-sev-medium', none: 'sk-sev-low' };
-    const ICON = { reporting: 'file', division: 'useralert', site: 'pin', department: 'briefcase', punches: 'clock' };
-    rows.forEach((r) => {
-      const li = document.createElement('li');
-      li.className = 'sk-alert ' + (SEV[r.tone] || 'sk-sev-low');
-      const ic = document.createElement('span');
-      ic.className = 'sk-alert-ic';
-      ic.appendChild(SK.icon(ICON[r.key] || 'alert'));
-      const body = document.createElement('span');
-      body.className = 'sk-alert-body';
-      const h = document.createElement('span');
-      h.className = 'sk-alert-text';
-      h.textContent = r.title;
-      const d = document.createElement('span');
-      d.className = 'sk-note';
-      d.textContent = r.detail;
-      body.append(h, d);
-      const n = document.createElement('b');
-      n.className = 'sk-alert-n';
-      n.textContent = SK.format(r.count, 'int');
-      li.append(ic, body, n);
-      el.appendChild(li);
-    });
-  });
-
 
   /* ------------------------------------------------------------ filter scope */
 
