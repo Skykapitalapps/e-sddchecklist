@@ -13,19 +13,27 @@ import MultiSelectDropdown from '../../components/MultiSelectDropdown';
 const ESCALATED_LEVELS = ['level_3_senior_management', 'level_4_external_mediator', 'level_5_federal_ministry_works'];
 
 const STATUS_META = {
-  open:   { bg: 'bg-blue-50',  text: 'text-blue-700',  label: 'Open'   },
-  closed: { bg: 'bg-gray-100', text: 'text-gray-600',  label: 'Closed' },
+  // Navy, comme la tuile et la pastille d'onglet : un dossier ouvert est du
+  // travail en cours, pas une alerte. Le bleu en faisait une troisieme couleur
+  // pour la meme chose sur un seul ecran.
+  open:   { bg: 'bg-[#faf3e0]', text: 'text-[#152238]', ring: 'ring-[#ebdcc0]', dot: 'bg-[#152238]', label: 'Open'   },
+  closed: { bg: 'bg-[#faf3e0]', text: 'text-[#1E1C10]', ring: 'ring-[#ebdcc0]', dot: 'bg-[#8c826e]', label: 'Closed' },
 };
 const RISK_META = {
-  high:   { bg: 'bg-red-100',   text: 'text-red-700',   label: 'High'   },
-  medium: { bg: 'bg-amber-100', text: 'text-amber-700', label: 'Medium' },
-  low:    { bg: 'bg-green-100', text: 'text-green-700', label: 'Low'    },
+  high:   { bg: 'bg-[#fee2e2]', text: 'text-[#dc2626]', ring: 'ring-[#fecaca]', dot: 'bg-[#ef4444]', label: 'High'   },
+  medium: { bg: 'bg-[#fffbeb]', text: 'text-[#d97706]', ring: 'ring-[#fde68a]', dot: 'bg-[#f59e0b]', label: 'Medium' },
+  low:    { bg: 'bg-[#ecfdf5]', text: 'text-[#10b981]', ring: 'ring-[#a7f3d0]', dot: 'bg-[#10b981]', label: 'Low'    },
 };
 
 function Badge({ type, value }) {
   const meta = type === 'risk' ? RISK_META[value] : STATUS_META[value];
-  if (!meta) return <span className="text-xs text-gray-400 capitalize">{value || '—'}</span>;
-  return <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-semibold ${meta.bg} ${meta.text}`}>{meta.label}</span>;
+  if (!meta) return <span className="text-[11.5px] capitalize text-[#8c826e]">{value || '—'}</span>;
+  return (
+    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium ring-1 ring-inset ${meta.bg} ${meta.text} ${meta.ring}`}>
+      <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${meta.dot}`} />
+      {meta.label}
+    </span>
+  );
 }
 
 // ── Follow-up rule ──────────────────────────────────────────────────────────
@@ -123,19 +131,19 @@ function GrievanceForms({ grievance, canAttach, canRemove, only, onChange, compa
       {kinds.map(kind => {
         const mine = (files || []).filter(f => f.doc_type === kind.type);
         return (
-          <div key={kind.type} className={`rounded-xl border ${mine.length ? 'border-gray-200 bg-white' : 'border-dashed border-gray-300 bg-gray-50/60'} px-4 py-3`}>
+          <div key={kind.type} className={`rounded-lg border ${mine.length ? 'border-[#ebdcc0] bg-white' : 'border-dashed border-[#d9ccb2] bg-[#efe8d5]'} px-4 py-3`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0">
-                <p className="text-sm font-bold text-[#152238]">
+                <p className="text-[13px] font-semibold text-[#1E1C10]">
                   {kind.label}
                   {mine.length > 0
-                    ? <span className="ml-2 px-1.5 py-0.5 rounded text-[10px] font-bold bg-green-100 text-green-700">uploaded</span>
-                    : <span className="ml-2 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-700">missing</span>}
+                    ? <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-[#ecfdf5] px-2 py-0.5 text-[10.5px] font-medium text-[#10b981] ring-1 ring-inset ring-[#a7f3d0]"><span className="h-1.5 w-1.5 rounded-full bg-[#10b981] shrink-0" />uploaded</span>
+                    : <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-[#fffbeb] px-2 py-0.5 text-[10.5px] font-medium text-[#d97706] ring-1 ring-inset ring-[#fde68a]"><span className="h-1.5 w-1.5 rounded-full bg-[#f59e0b] shrink-0" />missing</span>}
                 </p>
-                {!compact && <p className="text-[11px] text-gray-400 mt-0.5">{kind.hint}</p>}
+                {!compact && <p className="text-[11px] text-[#8c826e] mt-1">{kind.hint}</p>}
               </div>
               {canAttach && (
-                <label className="px-3 py-1.5 text-xs font-bold text-white bg-[#152238] rounded-lg hover:bg-[#1d2e49] cursor-pointer whitespace-nowrap">
+                <label className="px-3 py-1.5 text-[12px] font-semibold text-white bg-[#152238] rounded-lg shadow-sm transition-colors hover:bg-[#1d2e49] cursor-pointer whitespace-nowrap">
                   {busy === kind.type ? 'Uploading…' : mine.length ? 'Add another' : 'Upload'}
                   <input type="file" accept={ACCEPT} className="hidden" disabled={!!busy}
                     onChange={e => { upload(kind.type, e.target.files?.[0]); e.target.value = ''; }} />
@@ -143,41 +151,43 @@ function GrievanceForms({ grievance, canAttach, canRemove, only, onChange, compa
               )}
             </div>
 
-            {files === null && <p className="text-xs text-gray-400 mt-2">Loading…</p>}
+            {files === null && <p className="text-[12px] text-[#8c826e] mt-2">Loading…</p>}
             {mine.map(f => (
-              <div key={f.id} className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                <button onClick={() => open(f)} className="font-semibold text-[#152238] hover:underline truncate max-w-[280px]">
+              <div key={f.id} className="mt-2 flex flex-wrap items-center gap-2 text-[12px]">
+                <button onClick={() => open(f)} className="font-semibold text-[#152238] hover:underline truncate max-w-[280px] transition-colors">
                   📄 {f.filename}
                 </button>
-                <span className="text-gray-400">
+                <span className="text-[#8c826e] tabular-nums">
                   {f.uploaded_by} · {new Date(f.uploaded_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
                 </span>
                 {canRemove && (
-                  <button onClick={() => remove(f)} className="ml-auto text-red-500 hover:text-red-700 font-semibold">Remove</button>
+                  <button onClick={() => remove(f)} className="ml-auto text-[#dc2626] hover:text-[#912018] font-semibold transition-colors">Remove</button>
                 )}
               </div>
             ))}
           </div>
         );
       })}
-      {error && <p className="text-xs text-red-600">{error}</p>}
+      {error && <p className="text-[12px] text-[#dc2626]">{error}</p>}
     </div>
   );
 }
 
 // ── Design tokens ───────────────────────────────────────────────────────────
-// Warm ivory page, navy ink, sand-tinted controls. Kept here so the dashboard
-// and the tables below it do not drift apart.
+// White cards on a near-white page, outlined in cool grey, with navy kept as
+// ink and primary. The same values as components/ui.jsx, so the dashboard,
+// the tables below it and the rest of the app cannot drift apart.
 const C = {
-  page:   '#fff9ec',
+  page:   '#faf3e0',
   sand:   '#faf3e0',
   navy:   '#152238',
   navyLt: '#1d2e49',
   line:   '#ebdcc0',
   line2:  '#e5dcbf',
   ctrl:   '#d9ccb2',
-  muted:  '#74777c',
-  ink:    '#1e1c10',
+  muted:  '#74777C',
+  ink:    '#1E1C10',
+  faint:  '#8c826e',
 };
 
 // A small glyph per grievance category, so the breakdown reads at a glance
@@ -198,6 +208,12 @@ const ICON = {
   check:      'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z',
   speaker:    'M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z',
   info:       'M12 16v-4m0-4h.01',
+  // The dashboard tiles below reach for these four as well; they are the same
+  // paths as components/ui.jsx, which this file keeps its own copy of.
+  clock:      'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z',
+  users:      'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z',
+  doc:        'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z',
+  chart:      'M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z',
 };
 
 // Category → colour + glyph. Falls back to a neutral pair for anything new,
@@ -231,34 +247,33 @@ function Glyph({ d, className = '', style, stroke = 1.75 }) {
 
 function KPICard({ label, value, sub, accent, valueColor, tintBg, tintBorder, iconPath, hint }) {
   return (
-    <div className="bg-white rounded-lg border p-4 flex flex-col justify-between relative overflow-hidden"
-      style={{ borderColor: C.line2 }}>
-      <div className="h-1 absolute top-0 inset-x-0" style={{ background: accent }} />
-      <div className="flex items-center justify-between mb-1" style={{ color: C.muted }}>
-        <div className="flex items-center gap-1 min-w-0">
-          <span className="text-[11px] font-bold uppercase tracking-wider truncate">{label}</span>
+    <div className="px-4 py-3.5 flex flex-col justify-between relative overflow-hidden">
+      <div className="h-1 absolute top-0 inset-x-0 hidden" style={{ background: accent }} />
+      <div className="flex items-center justify-between mb-2.5" style={{ color: C.faint }}>
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span className="text-[11px] font-medium uppercase tracking-[0.08em] truncate">{label}</span>
           {hint && (
             <span title={hint} className="shrink-0 cursor-help">
-              <svg className="w-3.5 h-3.5 text-gray-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+              <svg className="w-3.5 h-3.5 text-[#8c826e]" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                 <circle cx="12" cy="12" r="10" /><line x1="12" x2="12" y1="16" y2="12" /><line x1="12" x2="12.01" y1="8" y2="8" />
               </svg>
             </span>
           )}
         </div>
         {iconPath && (
-          <div className="w-7 h-7 rounded-md border flex items-center justify-center shrink-0"
+          <div className="w-8 h-8 rounded-lg border flex items-center justify-center shrink-0"
             style={{ background: tintBg, borderColor: tintBorder }}>
             <Glyph d={iconPath} className="w-4 h-4" />
           </div>
         )}
       </div>
       <div className="my-1">
-        <span className="text-[34px] font-extrabold tracking-tight leading-none" style={{ color: valueColor }}>
+        <span className="text-[26px] font-semibold tracking-[-0.02em] leading-none tabular-nums" style={{ color: valueColor }}>
           {value ?? '—'}
         </span>
       </div>
       {sub && (
-        <div className="flex items-center gap-1.5 text-[12px] mt-1" style={{ color: C.muted }}>
+        <div className="flex items-center gap-1.5 text-[12px] mt-2 tabular-nums" style={{ color: C.muted }}>
           <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: accent }} />
           <span className="truncate">{sub}</span>
         </div>
@@ -271,7 +286,7 @@ function KPICard({ label, value, sub, accent, valueColor, tintBg, tintBorder, ic
 // column needs an icon and the full category name, which a recharts axis tick
 // cannot carry without clipping.
 function NatureBreakdown({ data }) {
-  if (!data.length) return <div className="text-center py-12 text-gray-300 text-sm">No data</div>;
+  if (!data.length) return <div className="text-center py-12 text-[13px] text-[#8c826e]">No data</div>;
   const max = Math.max(...data.map(d => d.value));
   // Round the axis up to something readable: 15, 30, 45, 60 ...
   const step = max <= 20 ? 5 : max <= 60 ? 15 : 25;
@@ -286,19 +301,19 @@ function NatureBreakdown({ data }) {
           <div key={name} className="flex items-center gap-3">
             <div className="w-40 sm:w-48 text-right flex items-center justify-end gap-1.5 shrink-0">
               <Glyph d={icon} className="w-3.5 h-3.5 shrink-0" style={{ color }} />
-              <span className="text-[11px] truncate" style={{ color: '#44474b' }} title={name}>{name}</span>
+              <span className="text-[11px] truncate" style={{ color: C.muted }} title={name}>{name}</span>
             </div>
-            <div className="flex-1 h-4 relative" title={`${value} grievance${value !== 1 ? 's' : ''}`}>
-              <div className="h-full rounded-sm" style={{ width: `${(value / top) * 100}%`, background: color }} />
+            <div className="flex-1 h-4 relative rounded-[3px] bg-[#e5dcbf]" title={`${value} grievance${value !== 1 ? 's' : ''}`}>
+              <div className="h-full rounded-[3px]" style={{ width: `${(value / top) * 100}%`, background: color }} />
             </div>
-            <span className="w-8 text-[11px] font-semibold tabular-nums shrink-0" style={{ color: C.muted }}>{value}</span>
+            <span className="w-8 text-[11px] font-semibold tabular-nums shrink-0" style={{ color: C.ink }}>{value}</span>
           </div>
         );
       })}
       <div className="flex items-center gap-3 pt-2">
         <span className="w-40 sm:w-48 shrink-0" />
-        <div className="flex-1 border-t relative flex justify-between text-[10px] pt-1"
-          style={{ borderColor: '#c4c6cb', color: C.muted }}>
+        <div className="flex-1 border-t relative flex justify-between text-[10px] pt-1.5 tabular-nums"
+          style={{ borderColor: '#ebdcc0', color: C.faint }}>
           {ticks.map(t => <span key={t}>{t}</span>)}
         </div>
         <span className="w-8 shrink-0" />
@@ -634,6 +649,7 @@ export default function ExternalGrievances({
 
   const totalOpen   = grievances.filter(g => g.status === 'open').length;
   const totalClosed = grievances.filter(g => g.status === 'closed').length;
+  const CLOSURE_TARGET = 80;
   const closureRate = grievances.length > 0 ? Math.round((totalClosed / grievances.length) * 100) : 0;
   const today = new Date().toISOString().split('T')[0];
   const overdue   = grievances.filter(g => g.status === 'open' && g.deadline && g.deadline < today).length;
@@ -647,7 +663,9 @@ export default function ExternalGrievances({
   const TABS = [
     { key: 'dashboard',  label: 'Dashboard' },
     { key: 'all',        label: `All (${grievances.length})` },
-    { key: 'open',       label: `Open (${totalOpen})`,   dot: '#ef4444' },
+    // Same reading as the Open tile above: work in progress is not a failure,
+    // so the tab carries the neutral navy while Closed keeps the green.
+    { key: 'open',       label: `Open (${totalOpen})`,   dot: C.navy },
     { key: 'closed',     label: `Closed (${totalClosed})`, dot: '#10b981' },
     { key: 'activities', label: `ESG Activities (${activities.length})` },
   ];
@@ -687,7 +705,7 @@ export default function ExternalGrievances({
       <div>
 
         {/* ── HEADER ── */}
-        <div className="bg-white rounded-xl border p-5 mb-4" style={{ borderColor: C.line }}>
+        <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-[0_1px_2px_rgba(16,24,40,0.04),0_1px_3px_rgba(16,24,40,0.06)] px-6 py-5 mb-5">
           <div className="flex flex-wrap items-center gap-4">
             {/* Logo + title */}
             <div className="flex items-center gap-3 mr-4">
@@ -696,8 +714,8 @@ export default function ExternalGrievances({
               <img src="/hitech-logo.png" alt="Hitech" width="56" height="56"
                 className="flex-shrink-0 rounded-lg object-contain" />
               <div>
-                <h1 className="text-xl font-black text-[#152238]">Grievance Tracker</h1>
-                <p className="text-xs text-gray-400">{isAuditor ? `Audit view — ${auditScopeName || 'loading…'}` : 'All Projects — 2025 & 2026'}</p>
+                <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.02em] text-[#1E1C10]">Grievance Tracker</h1>
+                <p className="text-[13px] text-[#74777C] mt-1">{isAuditor ? `Audit view — ${auditScopeName || 'loading…'}` : 'All Projects — 2025 & 2026'}</p>
               </div>
             </div>
 
@@ -705,7 +723,7 @@ export default function ExternalGrievances({
             <div className="flex flex-wrap gap-2 flex-1">
               {showScopeFilters && (
                 <select value={filters.project_id} onChange={e => setFilters(f=>({...f, project_id: e.target.value, sub_section_ids: []}))}
-                  className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#152238] min-w-[140px]">
+                  className="min-w-[140px] rounded-lg border border-[#d9ccb2] bg-white px-3 py-2 text-[13px] font-medium text-[#1E1C10] shadow-sm focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10">
                   <option value="">Project — All</option>
                   {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
@@ -717,34 +735,34 @@ export default function ExternalGrievances({
                   emptyText={`No sub-sections${filters.project_id ? ' for this project' : ''}.`} />
               )}
               {scopeActive && (
-                <span className="px-3 py-2 text-sm font-bold text-[#152238] bg-blue-50 border border-blue-200 rounded-lg">
+                <span className="inline-flex items-center px-3 py-2 text-[13px] font-semibold text-[#1d4ed8] bg-[#eff6ff] border border-[#bfdbfe] rounded-lg">
                   {scopeReaches
                     ? `${scopeProject || 'Dashboard filter'}${scopeSections ? ' · ' + scopeSections.split('|').join(', ') : ''}`
                     : 'No grievance section in this selection'}
                 </span>
               )}
               {isAuditor && auditScopeName && (
-                <span className="px-3 py-2 text-sm font-bold text-[#152238] bg-amber-50 border border-amber-200 rounded-lg">
+                <span className="inline-flex items-center px-3 py-2 text-[13px] font-semibold text-[#d97706] bg-[#fffbeb] border border-[#fde68a] rounded-lg">
                   🔒 {auditScopeName}
                 </span>
               )}
               <select value={filters.escalation_level} onChange={e => setFilters(f=>({...f, escalation_level: e.target.value}))}
-                className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#152238] min-w-[160px]">
+                className="min-w-[160px] rounded-lg border border-[#d9ccb2] bg-white px-3 py-2 text-[13px] font-medium text-[#1E1C10] shadow-sm focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10">
                 <option value="">Escalation — All</option>
                 {escalationLevels.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}
               </select>
               <select value={filters.nature_of_grievance} onChange={e => setFilters(f=>({...f, nature_of_grievance: e.target.value}))}
-                className="px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-[#152238] min-w-[160px]">
+                className="min-w-[160px] rounded-lg border border-[#d9ccb2] bg-white px-3 py-2 text-[13px] font-medium text-[#1E1C10] shadow-sm focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10">
                 <option value="">Nature — All</option>
                 {natureOptions.map(n => <option key={n} value={n}>{n.replace(/_/g,' ')}</option>)}
               </select>
               <input type="date" value={filters.from} onChange={e => setFilters(f=>({...f, from: e.target.value}))}
-                className="px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#152238]" />
+                className="rounded-lg border border-[#d9ccb2] bg-white px-3 py-2 text-[13px] text-[#1E1C10] shadow-sm tabular-nums focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10" />
               <input type="date" value={filters.to} onChange={e => setFilters(f=>({...f, to: e.target.value}))}
-                className="px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#152238]" />
+                className="rounded-lg border border-[#d9ccb2] bg-white px-3 py-2 text-[13px] text-[#1E1C10] shadow-sm tabular-nums focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10" />
               {hasActiveFilters && !scopeActive && (
                 <button onClick={() => setFilters({project_id:'',sub_section_ids:[],escalation_level:'',from:'',to:'',risk_significance:'',nature_of_grievance:''})}
-                  className="px-3 py-2 text-xs font-semibold text-red-600 border border-red-200 rounded-lg hover:bg-red-50 transition-colors">
+                  className="px-3.5 py-2 text-[13px] font-semibold text-[#dc2626] bg-white border border-[#fecaca] rounded-lg shadow-sm transition-colors hover:bg-[#fee2e2]">
                   Clear Filters
                 </button>
               )}
@@ -752,15 +770,15 @@ export default function ExternalGrievances({
 
             {/* Actions */}
             <div className="flex gap-2">
-              <button onClick={exportCSV} className="px-3 py-2 text-xs font-medium text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors">
+              <button onClick={exportCSV} className="px-3.5 py-2 text-[13px] font-semibold text-[#1E1C10] bg-white border border-[#d9ccb2] rounded-lg shadow-sm transition-colors hover:bg-[#faf3e0]">
                 Export CSV
               </button>
               <button onClick={openReport}
-                className="px-3 py-2 text-xs font-bold text-white bg-[#152238] rounded-lg hover:bg-[#1d2e49] transition-colors">
+                className="px-3.5 py-2 text-[13px] font-semibold text-white bg-[#152238] rounded-lg shadow-sm transition-colors hover:bg-[#1d2e49]">
                 Report — PDF / Excel
               </button>
               {!isAuditor && (
-                <button onClick={() => navigate('/grv/submit')} className="px-3 py-2 text-xs font-semibold bg-[#152238] text-white rounded-lg hover:bg-[#1d2e49] transition-colors">
+                <button onClick={() => navigate('/grv/submit')} className="px-3.5 py-2 text-[13px] font-semibold bg-[#152238] text-white rounded-lg shadow-sm transition-colors hover:bg-[#1d2e49]">
                   + New
                 </button>
               )}
@@ -769,11 +787,16 @@ export default function ExternalGrievances({
         </div>
 
         {/* ── FOLLOW-UP ALERT — the same count as the KPI card ── */}
+        {/* It therefore carries that card's colour and that card's glyph.
+            It was red with a heart while the card beside it was
+            amber with a speaker: one number, two verdicts. Follow-up is a
+            warning; the red on this page belongs to the grievances that are
+            actually past their deadline. */}
         {followUps.length > 0 && (
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-2.5"
-            style={{ background: '#fef2f2', borderColor: '#fecaca' }}>
-            <div className="flex items-center gap-2.5 text-[13px]" style={{ color: '#991b1b' }}>
-              <Glyph d={ICON.heart} className="w-[19px] h-[19px] shrink-0" style={{ color: '#ef4444' }} stroke={2} />
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3.5"
+            style={{ background: '#fffbeb', borderColor: '#fde68a' }}>
+            <div className="flex items-center gap-2.5 text-[13px]" style={{ color: '#d97706' }}>
+              <Glyph d={ICON.speaker} className="w-[18px] h-[18px] shrink-0" style={{ color: '#f59e0b' }} stroke={2} />
               <span>
                 <strong className="font-semibold">
                   {followUps.length} open grievance{followUps.length !== 1 ? 's need' : ' needs'} follow-up
@@ -782,7 +805,7 @@ export default function ExternalGrievances({
             </div>
             <button
               onClick={() => { setTab('open'); setLateOnly(true); }}
-              className="px-3.5 py-1 rounded bg-[#dc2626] text-white font-semibold text-[12px] hover:bg-[#b91c1c] transition-colors shrink-0">
+              className="px-3.5 py-2 rounded-lg bg-[#d97706] text-white font-semibold text-[13px] shadow-sm hover:bg-[#b45309] transition-colors shrink-0">
               View them
             </button>
           </div>
@@ -790,14 +813,14 @@ export default function ExternalGrievances({
 
         {/* ── TABS + RISK PILLS ── */}
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <div className="inline-flex items-center bg-white border p-1 rounded-lg" style={{ borderColor: C.line }}>
+          <div className="inline-flex items-center border p-1 rounded-lg flex-wrap gap-1" style={{ borderColor: C.line, background: C.sand }}>
             {TABS.map(t => (
               <button key={t.key} onClick={() => setTab(t.key)}
-                className={`px-3.5 py-1 rounded-md text-[13px] transition-colors flex items-center gap-1.5 ${
-                  tab === t.key ? 'text-white font-semibold' : 'font-medium hover:opacity-80'
+                className={`px-3.5 py-1.5 rounded-md text-[13px] transition-colors flex items-center gap-1.5 ${
+                  tab === t.key ? 'bg-white font-semibold shadow-sm' : 'font-medium hover:bg-white/70'
                 }`}
-                style={tab === t.key ? { background: C.navy } : { color: '#44474b' }}>
-                {t.dot && <span className="w-2 h-2 rounded-full" style={{ background: t.dot }} />}
+                style={tab === t.key ? { color: C.navy } : { color: C.muted }}>
+                {t.dot && <span className="w-1.5 h-1.5 rounded-full" style={{ background: t.dot }} />}
                 {t.label}
               </button>
             ))}
@@ -805,17 +828,17 @@ export default function ExternalGrievances({
 
           {/* Risk filter pills */}
           <div className="flex items-center gap-2">
-            <span className="text-[10px] uppercase font-bold tracking-wider" style={{ color: C.muted }}>Risk Significance</span>
+            <span className="text-[11px] uppercase font-medium tracking-[0.08em]" style={{ color: C.faint }}>Risk Significance</span>
             <div className="inline-flex items-center gap-1.5">
               {['high','medium','low'].map(r => {
                 const on = filters.risk_significance === r;
-                const tone = r === 'high' ? '#dc2626' : r === 'medium' ? '#d97706' : '#059669';
+                const tone = r === 'high' ? '#dc2626' : r === 'medium' ? '#d97706' : '#10b981';
                 return (
                   <button key={r} onClick={() => setFilters(f => ({...f, risk_significance: on ? '' : r}))}
-                    className="px-3 py-0.5 rounded-full text-[12px] font-medium border transition-colors"
+                    className="px-3 py-1 rounded-full text-[12px] font-medium border shadow-sm transition-colors"
                     style={on
                       ? { background: tone, color: '#fff', borderColor: tone }
-                      : { background: '#fff', color: '#44474b', borderColor: C.ctrl }}>
+                      : { background: '#fff', color: C.muted, borderColor: C.ctrl }}>
                     {r}
                   </button>
                 );
@@ -826,32 +849,37 @@ export default function ExternalGrievances({
 
         {/* ══════ DASHBOARD ══════ */}
         {tab === 'dashboard' && (
-          <div className="space-y-4">
+          <div className="space-y-5">
 
             {/* KPI row 1 */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-x-0 sm:divide-x divide-[#ebdcc0] overflow-hidden rounded-lg border border-[#ebdcc0] bg-[#efe8d5]">
               <KPICard label="Total Grievances" value={grievances.length} sub="All grievances"
                 accent={C.navy} valueColor={C.navy} tintBg={C.sand} tintBorder={C.line} iconPath={ICON.book} />
               <KPICard label="Open Grievances" value={totalOpen} sub="Awaiting resolution" hint="Not yet closed"
-                accent="#ef4444" valueColor="#dc2626" tintBg="#fee2e2" tintBorder="#fecaca" iconPath={ICON.info} />
+                accent={C.navy} valueColor={C.navy} tintBg={C.sand} tintBorder={C.line} iconPath={ICON.doc} />
               <KPICard label="Closed Grievances" value={totalClosed} sub="Successfully resolved" hint="Closed with a resolving solution on file"
                 accent="#10b981" valueColor="#10b981" tintBg="#ecfdf5" tintBorder="#a7f3d0" iconPath={ICON.check} />
               <KPICard label="Closure Rate (%)" value={`${closureRate}%`} sub="Target: 80%"
-                accent="#1d4ed8" valueColor="#1d4ed8" tintBg="#eff6ff" tintBorder="#bfdbfe" iconPath={ICON.check} />
+                hint={closureRate >= CLOSURE_TARGET ? `At or above the ${CLOSURE_TARGET}% target` : `${CLOSURE_TARGET - closureRate} points below the ${CLOSURE_TARGET}% target`}
+                accent={closureRate >= CLOSURE_TARGET ? '#10b981' : '#f59e0b'}
+                valueColor={closureRate >= CLOSURE_TARGET ? '#10b981' : '#d97706'}
+                tintBg={closureRate >= CLOSURE_TARGET ? '#ecfdf5' : '#fffbeb'}
+                tintBorder={closureRate >= CLOSURE_TARGET ? '#a7f3d0' : '#fde68a'}
+                iconPath={ICON.chart} />
             </div>
 
             {/* KPI row 2 — three distinct things, no overlap:
                 nobody has touched it / past its deadline / raised up the chain. */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 divide-x-0 md:divide-x divide-[#ebdcc0] overflow-hidden rounded-lg border border-[#ebdcc0] bg-[#efe8d5]">
               <KPICard label="Needs Follow-Up" value={followUps.length} sub={`Flagged, or untouched ${FOLLOW_UP_DAYS}+ days`}
-                accent="#ef4444" valueColor="#dc2626" tintBg="#fee2e2" tintBorder="#fecaca" iconPath={ICON.heart} />
+                accent="#f59e0b" valueColor="#d97706" tintBg="#fffbeb" tintBorder="#fde68a" iconPath={ICON.speaker} />
               <KPICard label="Overdue Grievances" value={overdue} sub="Open, past their deadline"
-                accent="#f59e0b" valueColor="#d97706" tintBg="#fffbeb" tintBorder="#fde68a" iconPath={ICON.bolt} />
+                accent="#ef4444" valueColor="#dc2626" tintBg="#fee2e2" tintBorder="#fecaca" iconPath={ICON.clock} />
               <KPICard label="Escalated Grievances" value={escalated} sub="At L3 and above — require attention"
-                accent="#2563eb" valueColor="#d97706" tintBg="#eff6ff" tintBorder="#bfdbfe" iconPath={ICON.bank} />
+                accent="#ef4444" valueColor="#dc2626" tintBg="#fee2e2" tintBorder="#fecaca" iconPath={ICON.users} />
             </div>
             {flaggedButClosed > 0 && (
-              <p className="text-[11px] italic -mt-1" style={{ color: '#8c826e' }}>
+              <p className="text-[11px] italic -mt-1" style={{ color: C.faint }}>
                 {flaggedButClosed} closed grievance{flaggedButClosed !== 1 ? 's' : ''} still carry the
                 “follow-up required” flag from when they were open. Closed cases are not counted above.
               </p>
@@ -859,9 +887,9 @@ export default function ExternalGrievances({
 
             {/* Breakdown */}
             <div>
-              <p className="text-[11px] uppercase font-bold tracking-wider mb-2" style={{ color: C.muted }}>Breakdown</p>
-              <div className="bg-white rounded-xl border p-6" style={{ borderColor: C.line }}>
-                <div className="text-center font-bold text-[16px] mb-6" style={{ color: C.navy }}>
+              <p className="text-[11px] uppercase font-medium tracking-[0.08em] mb-2.5" style={{ color: C.faint }}>Breakdown</p>
+              <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-[0_1px_2px_rgba(16,24,40,0.04),0_1px_3px_rgba(16,24,40,0.06)] p-6">
+                <div className="text-center text-[15px] font-semibold tracking-[-0.01em] mb-6" style={{ color: C.ink }}>
                   Nature of Grievances
                 </div>
                 <NatureBreakdown data={natureData} />
@@ -870,17 +898,17 @@ export default function ExternalGrievances({
 
             {/* Monthly trend */}
             {stats?.byMonth && (
-              <div className="bg-white rounded-xl border p-6" style={{ borderColor: C.line }}>
-                <div className="text-[15px] font-bold mb-4" style={{ color: C.navy }}>Monthly Trend</div>
+              <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-[0_1px_2px_rgba(16,24,40,0.04),0_1px_3px_rgba(16,24,40,0.06)] p-6">
+                <div className="text-[15px] font-semibold tracking-[-0.01em] mb-4" style={{ color: C.ink }}>Monthly Trend</div>
                 <ResponsiveContainer width="100%" height={220}>
                   <BarChart data={stats.byMonth} barSize={16} barGap={2} margin={{ left: 0, right: 8, top: 8, bottom: 0 }}>
-                    <CartesianGrid vertical={false} stroke="#f0e6d2" strokeDasharray="3 3" />
-                    <XAxis dataKey="month" tick={{ fontSize: 10, fill: '#666' }} axisLine={{ stroke: C.ctrl }} tickLine={false} />
-                    <YAxis allowDecimals={false} tick={{ fontSize: 9, fill: '#888' }} axisLine={false} tickLine={false} width={32} />
+                    <CartesianGrid vertical={false} stroke="#e5dcbf" strokeDasharray="3 3" />
+                    <XAxis dataKey="month" tick={{ fontSize: 10, fill: '#74777C' }} axisLine={{ stroke: '#ebdcc0' }} tickLine={false} />
+                    <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: '#8c826e' }} axisLine={false} tickLine={false} width={32} />
                     <Tooltip cursor={{ fill: 'rgba(21,34,56,0.04)' }} />
                     <Legend wrapperStyle={{ fontSize: 11 }} />
-                    <Bar dataKey="total"  name="Received" fill={C.navy}  radius={[1,1,0,0]} />
-                    <Bar dataKey="closed" name="Closed"   fill="#10B981" radius={[1,1,0,0]} />
+                    <Bar dataKey="total"  name="Received" fill={C.navy}  radius={[2,2,0,0]} />
+                    <Bar dataKey="closed" name="Closed"   fill="#10b981" radius={[2,2,0,0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -890,71 +918,77 @@ export default function ExternalGrievances({
                 Escalated card counts — so the number is actionable instead of
                 something to go hunting for. */}
             {escalatedRows.length > 0 && (
-              <div className="bg-white rounded-xl border overflow-hidden" style={{ borderColor: C.line }}>
-                <div className="p-5 border-b" style={{ borderColor: C.line2 }}>
+              <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-[0_1px_2px_rgba(16,24,40,0.04),0_1px_3px_rgba(16,24,40,0.06)] overflow-hidden">
+                <div className="px-6 py-5 border-b" style={{ borderColor: C.line }}>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h2 className="font-bold text-[17px]" style={{ color: C.navy }}>Priority action — escalated grievances</h2>
-                    <span className="px-2 py-0.5 rounded-full bg-[#dc2626] text-white text-[11px] font-bold">
+                    <h2 className="text-[19px] font-semibold tracking-[-0.01em]" style={{ color: C.ink }}>Priority action — escalated grievances</h2>
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#fee2e2] text-[#dc2626] ring-1 ring-inset ring-[#fecaca] text-[11.5px] font-medium tabular-nums">
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#ef4444] shrink-0" />
                       {escalatedRows.length} at L3 and above
                     </span>
                   </div>
-                  <p className="text-[12px] mt-0.5" style={{ color: C.muted }}>
+                  <p className="text-[13px] mt-1" style={{ color: C.muted }}>
                     Raised beyond the project team — senior management, external mediation or the Federal Ministry of Works.
                   </p>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-[13px]">
                     <thead>
-                      <tr className="text-[11px] uppercase tracking-wider border-b"
-                        style={{ background: C.sand, color: C.muted, borderColor: C.line2 }}>
+                      <tr className="border-b text-left"
+                        style={{ background: C.sand, borderColor: '#ebdcc0' }}>
                         {['Ref','Category','Community','Risk','Escalation','Deadline',''].map(h => (
-                          <th key={h} className="py-3 px-4 font-bold">{h}</th>
+                          <th key={h} className="py-2.5 px-4 text-[11px] font-semibold uppercase tracking-[0.06em]" style={{ color: C.muted }}>{h}</th>
                         ))}
                       </tr>
                     </thead>
-                    <tbody className="divide-y" style={{ borderColor: '#f0e8d4', color: C.ink }}>
+                    <tbody className="divide-y divide-[#e5dcbf]" style={{ color: C.ink }}>
                       {escalatedRows.map(g => {
                         const st = natureStyle(g.nature_of_grievance);
                         const late = g.status === 'open' && g.deadline && g.deadline < today;
                         return (
-                          <tr key={g.id} className="hover:bg-[#fbf7ed] transition-colors">
-                            <td className="py-3 px-4 font-mono font-semibold whitespace-nowrap" style={{ color: C.navy }}>{g.section_ref || g.reference_no}{g.section_ref && <span className="block text-[10px] font-normal text-gray-400">{g.reference_no}</span>}</td>
+                          <tr key={g.id} className="transition-colors hover:bg-[#efe8d5]">
+                            <td className="py-3 px-4 font-mono text-[13px] font-semibold whitespace-nowrap tabular-nums" style={{ color: C.ink }}>{g.section_ref || g.reference_no}{g.section_ref && <span className="mt-0.5 block font-mono text-[10.5px] font-normal tabular-nums text-[#8c826e]">{g.reference_no}</span>}</td>
                             <td className="py-3 px-4">
                               <div className="flex items-center gap-2">
-                                <div className="w-6 h-6 rounded border flex items-center justify-center shrink-0"
-                                  style={{ background: '#fff', borderColor: C.line2, color: st.color }}>
+                                <div className="w-7 h-7 rounded-lg border flex items-center justify-center shrink-0"
+                                  style={{ background: '#fff', borderColor: C.line, color: st.color }}>
                                   <Glyph d={st.icon} className="w-3.5 h-3.5" />
                                 </div>
                                 <div className="min-w-0">
-                                  <div className="font-semibold truncate max-w-[260px]" style={{ color: C.navy }}>
+                                  <div className="text-[13px] font-semibold truncate max-w-[260px]" style={{ color: C.ink }}>
                                     {g.nature_of_grievance || '—'}
                                   </div>
-                                  <div className="text-[11px] truncate max-w-[260px]" style={{ color: C.muted }}>
+                                  <div className="text-[12px] truncate max-w-[260px] mt-0.5" style={{ color: C.muted }}>
                                     {g.issue_description || ''}
                                   </div>
                                 </div>
                               </div>
                             </td>
                             <td className="py-3 px-4">
-                              <div className="font-medium">{g.community_name || '—'}</div>
-                              <div className="text-[11px]" style={{ color: C.muted }}>
+                              <div className="text-[13px] font-medium">{g.community_name || '—'}</div>
+                              <div className="text-[12px] mt-0.5" style={{ color: C.muted }}>
                                 {[g.project_name, g.sub_section_name].filter(Boolean).join(' · ')}
                               </div>
                             </td>
                             <td className="py-3 px-4"><Badge type="risk" value={g.risk_significance} /></td>
+                            {/* Every row in this table is L3 or above, which is
+                                the breach the Escalated card counts in red. The
+                                chip carried the same blue that card was taken
+                                off, so the level read as a reference instead of
+                                the reason the row is here. */}
                             <td className="py-3 px-4">
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold border whitespace-nowrap"
-                                style={{ background: '#eff6ff', color: '#1e40af', borderColor: '#bfdbfe' }}>
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-medium ring-1 ring-inset whitespace-nowrap bg-[#fee2e2] text-[#dc2626] ring-[#fecaca]">
+                                <span className="h-1.5 w-1.5 rounded-full bg-[#ef4444] shrink-0" />
                                 {escalationLevels.find(l => l.value === g.escalation_level)?.label || g.escalation_level}
                               </span>
                             </td>
-                            <td className="py-3 px-4 font-medium whitespace-nowrap" style={{ color: late ? '#dc2626' : C.muted }}>
+                            <td className="py-3 px-4 text-[13px] font-medium whitespace-nowrap tabular-nums" style={{ color: late ? '#dc2626' : C.muted }}>
                               {g.deadline ? (late ? `Overdue — ${g.deadline}` : g.deadline) : '—'}
                             </td>
                             <td className="py-3 px-4 text-right">
                               <button onClick={() => setSelected(g)}
-                                className="px-3 py-1 rounded font-semibold text-[11px] border transition-colors hover:bg-[#e9dfc7]"
-                                style={{ background: C.sand, color: C.navy, borderColor: C.ctrl }}>
+                                className="px-3 py-1.5 rounded-lg font-semibold text-[12px] border shadow-sm transition-colors hover:bg-[#faf3e0]"
+                                style={{ background: '#fff', color: C.navy, borderColor: C.ctrl }}>
                                 Open
                               </button>
                             </td>
@@ -972,52 +1006,52 @@ export default function ExternalGrievances({
         {/* ══════ ESG ACTIVITIES ══════ */}
         {tab === 'activities' && (
           <div>
-            <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-sm overflow-hidden">
-              <div className="px-5 py-3 border-b border-gray-100 flex items-center justify-between">
+            <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-[0_1px_2px_rgba(16,24,40,0.04),0_1px_3px_rgba(16,24,40,0.06)] overflow-hidden">
+              <div className="px-6 py-4 border-b border-[#ebdcc0] flex items-center justify-between">
                 <div>
-                  <span className="text-sm font-semibold text-gray-700">{activities.length} activit{activities.length !== 1 ? 'ies' : 'y'}</span>
-                  <span className="text-xs text-gray-400 ml-2">Everything done for the community: meetings, trainings, donations, consultations...</span>
+                  <span className="text-[13px] font-semibold text-[#1E1C10] tabular-nums">{activities.length} activit{activities.length !== 1 ? 'ies' : 'y'}</span>
+                  <span className="text-[12px] text-[#74777C] ml-2">Everything done for the community: meetings, trainings, donations, consultations...</span>
                 </div>
                 {isAdmin && (
                   <button onClick={() => { setActForm(emptyActivity); setActError(''); setActivityModal(true); }}
-                    className="px-3 py-2 text-xs font-semibold bg-[#152238] text-white rounded-lg hover:bg-[#1d2e49] transition-colors">
+                    className="px-3.5 py-2 text-[13px] font-semibold bg-[#152238] text-white rounded-lg shadow-sm transition-colors hover:bg-[#1d2e49]">
                     + Record Activity
                   </button>
                 )}
               </div>
               <div className="overflow-x-auto">
-                <table className="min-w-full text-sm">
+                <table className="min-w-full text-[13px]">
                   <thead>
-                    <tr className="bg-gray-50/80 border-b border-gray-100 text-left">
+                    <tr className="bg-[#faf3e0] border-b border-[#ebdcc0] text-left">
                       {['Date','Project','Community','Activity','Participants','Conducted By','Actions'].map(h => (
-                        <th key={h} className="px-4 py-3 text-xs font-bold text-gray-400 uppercase tracking-wider whitespace-nowrap">{h}</th>
+                        <th key={h} className="px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#74777C] whitespace-nowrap">{h}</th>
                       ))}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-50">
-                    {loading && <tr><td colSpan={7} className="px-4 py-10 text-center text-gray-400 text-sm">Loading...</td></tr>}
+                  <tbody className="divide-y divide-[#e5dcbf]">
+                    {loading && <tr><td colSpan={7} className="px-4 py-12 text-center text-[13px] text-[#74777C]">Loading...</td></tr>}
                     {!loading && activities.length === 0 && (
-                      <tr><td colSpan={7} className="px-4 py-10 text-center text-gray-400 text-sm">
+                      <tr><td colSpan={7} className="px-4 py-12 text-center text-[13px] text-[#74777C]">
                         No activities recorded yet.{isAdmin ? ' Click "+ Record Activity" to add the first one.' : ''}
                       </td></tr>
                     )}
                     {activities.map(a => (
-                      <tr key={a.id} className="hover:bg-amber-50/20 transition-colors">
-                        <td className="px-4 py-3 text-xs text-gray-500 whitespace-nowrap">{a.activity_date || '—'}</td>
-                        <td className="px-4 py-3 text-xs font-medium text-gray-700 whitespace-nowrap">
+                      <tr key={a.id} className="transition-colors hover:bg-[#efe8d5]">
+                        <td className="px-4 py-3 text-[13px] text-[#74777C] whitespace-nowrap tabular-nums">{a.activity_date || '—'}</td>
+                        <td className="px-4 py-3 text-[13px] font-medium text-[#1E1C10] whitespace-nowrap">
                           {a.project_name || '—'}{a.sub_section_name ? ` — ${a.sub_section_name}` : ''}
                         </td>
-                        <td className="px-4 py-3 text-xs text-gray-500 whitespace-nowrap">{a.community_name || '—'}</td>
+                        <td className="px-4 py-3 text-[13px] text-[#74777C] whitespace-nowrap tabular-nums">{a.community_name || '—'}</td>
                         <td className="px-4 py-3">
-                          <p className="text-xs font-semibold text-gray-800">{a.title}</p>
-                          {a.description && <p className="text-xs text-gray-400 max-w-[320px] whitespace-pre-wrap break-words mt-0.5">{a.description}</p>}
+                          <p className="text-[13px] font-semibold text-[#1E1C10]">{a.title}</p>
+                          {a.description && <p className="text-[12px] text-[#74777C] max-w-[320px] whitespace-pre-wrap break-words mt-1">{a.description}</p>}
                         </td>
-                        <td className="px-4 py-3 text-xs text-gray-500 whitespace-nowrap">{a.participants ?? '—'}</td>
-                        <td className="px-4 py-3 text-xs text-gray-500 whitespace-nowrap">{a.conducted_by || '—'}</td>
+                        <td className="px-4 py-3 text-[13px] text-[#74777C] whitespace-nowrap tabular-nums">{a.participants ?? '—'}</td>
+                        <td className="px-4 py-3 text-[13px] text-[#74777C] whitespace-nowrap tabular-nums">{a.conducted_by || '—'}</td>
                         <td className="px-4 py-3 whitespace-nowrap">
                           {isAdmin && (
                             <button onClick={() => deleteActivity(a.id)}
-                              className="px-2 py-1 text-xs bg-red-50 text-red-600 rounded-lg hover:bg-red-100 transition-colors">
+                              className="px-2.5 py-1 text-[12px] font-semibold text-[#dc2626] bg-white border border-[#fecaca] rounded-lg shadow-sm hover:bg-[#fee2e2] transition-colors">
                               Del
                             </button>
                           )}
@@ -1035,65 +1069,69 @@ export default function ExternalGrievances({
         {tab !== 'dashboard' && tab !== 'activities' && (
           <div>
             {/* Search */}
-            <div className="mb-3 flex gap-2 items-center">
+            <div className="mb-4 flex gap-2 items-center">
               <input type="text" placeholder="Search reference, community, description..." value={search}
                 onChange={e => setSearch(e.target.value)}
-                className="flex-1 px-4 py-2.5 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#152238] bg-white shadow-sm" />
+                className="flex-1 rounded-lg border border-[#d9ccb2] bg-white px-3.5 py-2.5 text-[13px] text-[#1E1C10] shadow-sm placeholder:text-[#8c826e] focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10" />
               {lateOnly && (
                 <button onClick={() => setLateOnly(false)}
-                  className="px-3 py-2 text-xs font-bold text-red-700 bg-red-50 border border-red-200 rounded-xl hover:bg-red-100 transition-colors whitespace-nowrap">
+                  className="px-3.5 py-2 text-[12px] font-semibold text-[#dc2626] bg-[#fee2e2] border border-[#fecaca] rounded-lg shadow-sm hover:bg-[#fee4e2] transition-colors whitespace-nowrap">
                   ⏰ Needs follow-up only ✕
                 </button>
               )}
             </div>
 
-            <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-sm overflow-hidden">
-              <div className="px-5 py-3 border-b border-gray-100 flex items-center justify-between">
-                <span className="text-sm font-semibold text-gray-700">{displayed.length} record{displayed.length !== 1 ? 's' : ''}</span>
-                {tab === 'open' && <span className="text-xs text-gray-400">Click "Close" on any row to resolve a grievance</span>}
+            <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-[0_1px_2px_rgba(16,24,40,0.04),0_1px_3px_rgba(16,24,40,0.06)] overflow-hidden">
+              <div className="px-6 py-4 border-b border-[#ebdcc0] flex items-center justify-between">
+                <span className="text-[13px] font-semibold text-[#1E1C10] tabular-nums">{displayed.length} record{displayed.length !== 1 ? 's' : ''}</span>
+                {tab === 'open' && <span className="text-[12px] text-[#74777C]">Click "Close" on any row to resolve a grievance</span>}
               </div>
               <div className="overflow-x-auto">
-                <table className="min-w-full text-sm">
+                <table className="min-w-full text-[13px]">
                   <thead>
-                    <tr className="bg-gray-50/80 border-b border-gray-100 text-left">
+                    <tr className="bg-[#faf3e0] border-b border-[#ebdcc0] text-left">
                       {['Ref','Date','Project','Community','Nature','Risk','Forms','Status','Actions'].map(h => (
-                        <th key={h} className="px-4 py-3 text-xs font-bold text-gray-400 uppercase tracking-wider whitespace-nowrap">{h}</th>
+                        <th key={h} className="px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#74777C] whitespace-nowrap">{h}</th>
                       ))}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-50">
-                    {loading && <tr><td colSpan={9} className="px-4 py-10 text-center text-gray-400 text-sm">Loading...</td></tr>}
-                    {!loading && displayed.length === 0 && <tr><td colSpan={9} className="px-4 py-10 text-center text-gray-400 text-sm">No grievances found.</td></tr>}
+                  <tbody className="divide-y divide-[#e5dcbf]">
+                    {loading && <tr><td colSpan={9} className="px-4 py-12 text-center text-[13px] text-[#74777C]">Loading...</td></tr>}
+                    {!loading && displayed.length === 0 && <tr><td colSpan={9} className="px-4 py-12 text-center text-[13px] text-[#74777C]">No grievances found.</td></tr>}
                     {displayed.map(g => (
-                      <tr key={g.id} className="hover:bg-amber-50/20 transition-colors group">
-                        <td className="px-4 py-3 font-mono text-xs font-bold text-[#152238] whitespace-nowrap">{g.section_ref || g.reference_no}{g.section_ref && <span className="block text-[10px] font-normal text-gray-400">{g.reference_no}</span>}</td>
-                        <td className="px-4 py-3 text-xs text-gray-500 whitespace-nowrap">{g.date_of_receipt || '—'}</td>
-                        <td className="px-4 py-3 text-xs font-medium text-gray-700 whitespace-nowrap">{g.project_name || '—'}</td>
-                        <td className="px-4 py-3 text-xs text-gray-500 whitespace-nowrap">{g.community_name || '—'}</td>
-                        <td className="px-4 py-3 text-xs text-gray-500 max-w-[160px] truncate">{g.nature_of_grievance?.replace(/_/g,' ') || '—'}</td>
+                      <tr key={g.id} className="transition-colors hover:bg-[#efe8d5] group">
+                        <td className="px-4 py-3 font-mono text-[13px] font-semibold text-[#1E1C10] whitespace-nowrap tabular-nums">{g.section_ref || g.reference_no}{g.section_ref && <span className="mt-0.5 block font-mono text-[10.5px] font-normal tabular-nums text-[#8c826e]">{g.reference_no}</span>}</td>
+                        <td className="px-4 py-3 text-[13px] text-[#74777C] whitespace-nowrap tabular-nums">{g.date_of_receipt || '—'}</td>
+                        <td className="px-4 py-3 text-[13px] font-medium text-[#1E1C10] whitespace-nowrap">{g.project_name || '—'}</td>
+                        <td className="px-4 py-3 text-[13px] text-[#74777C] whitespace-nowrap tabular-nums">{g.community_name || '—'}</td>
+                        <td className="px-4 py-3 text-[13px] text-[#74777C] max-w-[160px] truncate">{g.nature_of_grievance?.replace(/_/g,' ') || '—'}</td>
                         <td className="px-4 py-3 whitespace-nowrap"><Badge type="risk" value={g.risk_significance} /></td>
                         {/* Which signed forms are on file. A closed grievance
                             without its closing form is the gap a lender finds. */}
                         <td className="px-4 py-3 whitespace-nowrap">
                           <span title={g.has_grievance_form ? 'Grievance form on file' : 'Grievance form missing'}
-                            className={`text-xs font-bold ${g.has_grievance_form ? 'text-green-600' : 'text-gray-300'}`}>
+                            className={`text-[13px] ${g.has_grievance_form ? 'text-[#10b981]' : 'text-[#d9ccb2]'}`}>
                             {g.has_grievance_form ? '📄' : '○'}
                           </span>
                           <span title={g.has_closing_form ? 'Closing form on file'
                             : g.status === 'closed' ? 'Closed without a closing form' : 'Closing form not uploaded yet'}
-                            className={`ml-1.5 text-xs font-bold ${
-                              g.has_closing_form ? 'text-green-600'
-                                : g.status === 'closed' ? 'text-red-500' : 'text-gray-300'}`}>
+                            className={`ml-1.5 text-[13px] ${
+                              g.has_closing_form ? 'text-[#10b981]'
+                                : g.status === 'closed' ? 'text-[#ef4444]' : 'text-[#d9ccb2]'}`}>
                             {g.has_closing_form ? '📄' : g.status === 'closed' ? '⚠' : '○'}
                           </span>
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap">
                           <Badge type="status" value={g.status} />
+                          {/* Amber, like the Needs Follow-Up card and the banner:
+                              the same flag cannot be a warning on the dashboard
+                              and a breach in the table. */}
                           {needsFollowUp(g) && (
                             <span title={isStale(g)
                               ? `No activity for ${daysSinceActivity(g)} days`
                               : 'Flagged as requiring follow-up'}
-                              className="ml-1.5 inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-700">
+                              className="ml-1.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-medium bg-[#fffbeb] text-[#d97706] ring-1 ring-inset ring-[#fde68a] tabular-nums">
+                              <span className="h-1.5 w-1.5 rounded-full bg-[#f59e0b] shrink-0" />
                               ⏰ {isStale(g) ? `${daysSinceActivity(g)} d` : 'flagged'}
                             </span>
                           )}
@@ -1101,24 +1139,24 @@ export default function ExternalGrievances({
                         <td className="px-4 py-3 whitespace-nowrap">
                           <div className="flex gap-1.5">
                             <button onClick={() => setSelected(g)}
-                              className="px-2 py-1 text-xs bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors">
+                              className="px-2.5 py-1 text-[12px] font-semibold text-[#1E1C10] bg-white border border-[#d9ccb2] rounded-lg shadow-sm hover:bg-[#faf3e0] transition-colors">
                               View
                             </button>
                             {canClose && (
                               <button
                                 onClick={() => initiateClose(g)}
                                 disabled={closingId === g.id}
-                                className={`px-2 py-1 text-xs font-semibold rounded-lg transition-colors disabled:opacity-50 ${
+                                className={`px-2.5 py-1 text-[12px] font-semibold rounded-lg ring-1 ring-inset transition-colors disabled:opacity-50 ${
                                   g.status === 'open'
-                                    ? 'bg-green-100 text-green-700 hover:bg-green-200'
-                                    : 'bg-blue-100 text-blue-700 hover:bg-blue-200'
+                                    ? 'bg-[#ecfdf5] text-[#10b981] ring-[#a7f3d0] hover:bg-[#d1fadf]'
+                                    : 'bg-[#eff6ff] text-[#1d4ed8] ring-[#bfdbfe] hover:bg-[#d1e9ff]'
                                 }`}>
                                 {closingId === g.id ? '...' : g.status === 'open' ? 'Close' : 'Reopen'}
                               </button>
                             )}
                             {isAdmin && (
                               <button onClick={() => handleDelete(g.id)}
-                                className="px-2 py-1 text-xs bg-red-50 text-red-600 rounded-lg hover:bg-red-100 transition-colors">
+                                className="px-2.5 py-1 text-[12px] font-semibold text-[#dc2626] bg-white border border-[#fecaca] rounded-lg shadow-sm hover:bg-[#fee2e2] transition-colors">
                                 Del
                               </button>
                             )}
@@ -1136,56 +1174,56 @@ export default function ExternalGrievances({
 
       {/* ── PDF REPORT ── */}
       {reportOpen && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setReportOpen(false)}>
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg" onClick={e => e.stopPropagation()}>
-            <div className="px-6 pt-5 pb-4 border-b border-gray-100">
-              <p className="text-base font-black text-[#152238]">Grievance report</p>
-              <p className="text-xs text-gray-400 mt-0.5">
+        <div className="fixed inset-0 bg-[#1E1C10]/40 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={() => setReportOpen(false)}>
+          <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-[0_20px_40px_-12px_rgba(16,24,40,0.25)] w-full max-w-lg" onClick={e => e.stopPropagation()}>
+            <div className="px-6 pt-5 pb-4 border-b border-[#ebdcc0]">
+              <p className="text-[17px] font-semibold tracking-[-0.01em] text-[#1E1C10]">Grievance report</p>
+              <p className="text-[12px] text-[#74777C] mt-1">
                 The dashboard figures plus the full open and closed lists — as a PDF to send out,
                 or as an Excel workbook to filter and pivot.
               </p>
             </div>
-            <div className="px-6 py-5 space-y-4">
+            <div className="px-6 py-5 space-y-5">
               <div>
-                <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1.5">Project</label>
+                <label className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#8c826e] mb-1.5">Project</label>
                 <select value={report.project_id}
                   onChange={e => setReport(r => ({ ...r, project_id: e.target.value, sub_section_ids: [] }))}
-                  className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white">
+                  className="w-full rounded-lg border border-[#d9ccb2] bg-white px-3 py-2 text-[13px] font-medium text-[#1E1C10] shadow-sm focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10">
                   <option value="">All projects</option>
                   {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1.5">Sub-sections</label>
+                <label className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#8c826e] mb-1.5">Sub-sections</label>
                 <MultiSelectDropdown label="Sub-sections" groups={reportSubGroups} width="w-full"
                   selected={report.sub_section_ids}
                   onChange={v => setReport(r => ({ ...r, sub_section_ids: v.map(String) }))}
                   emptyText="No sub-sections for this project." />
-                <p className="text-[11px] text-gray-400 mt-1">Leave empty for the whole project.</p>
+                <p className="text-[11px] text-[#8c826e] mt-1.5">Leave empty for the whole project.</p>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1.5">Received from</label>
+                  <label className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#8c826e] mb-1.5">Received from</label>
                   <input type="date" value={report.from} onChange={e => setReport(r => ({ ...r, from: e.target.value }))}
-                    className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg" />
+                    className="w-full rounded-lg border border-[#d9ccb2] bg-white px-3 py-2 text-[13px] text-[#1E1C10] shadow-sm tabular-nums focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10" />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1.5">to</label>
+                  <label className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#8c826e] mb-1.5">to</label>
                   <input type="date" value={report.to} onChange={e => setReport(r => ({ ...r, to: e.target.value }))}
-                    className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg" />
+                    className="w-full rounded-lg border border-[#d9ccb2] bg-white px-3 py-2 text-[13px] text-[#1E1C10] shadow-sm tabular-nums focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10" />
                 </div>
               </div>
-              {reportError && <p className="text-xs text-red-600">{reportError}</p>}
+              {reportError && <p className="text-[12px] text-[#dc2626]">{reportError}</p>}
             </div>
-            <div className="px-6 pb-5 flex gap-3 justify-end">
+            <div className="px-6 py-4 flex gap-3 justify-end border-t border-[#ebdcc0]">
               <button onClick={() => setReportOpen(false)}
-                className="px-4 py-2 text-sm font-semibold text-gray-600 border border-gray-200 rounded-xl hover:bg-gray-50">Cancel</button>
+                className="px-3.5 py-2 text-[13px] font-semibold text-[#1E1C10] bg-white border border-[#d9ccb2] rounded-lg shadow-sm transition-colors hover:bg-[#faf3e0]">Cancel</button>
               <button onClick={() => makeReport('excel')} disabled={!!reportBusy}
-                className="px-4 py-2 text-sm font-bold text-[#15803d] bg-green-50 border border-green-200 rounded-xl hover:bg-green-100 disabled:opacity-50">
+                className="px-3.5 py-2 text-[13px] font-semibold text-[#10b981] bg-[#ecfdf5] border border-[#a7f3d0] rounded-lg shadow-sm transition-colors hover:bg-[#d1fadf] disabled:opacity-50">
                 {reportBusy === 'excel' ? 'Building…' : 'Download Excel'}
               </button>
               <button onClick={() => makeReport('pdf')} disabled={!!reportBusy}
-                className="px-4 py-2 text-sm font-bold bg-[#152238] text-white rounded-xl hover:bg-[#1d2e49] disabled:opacity-50">
+                className="px-3.5 py-2 text-[13px] font-semibold bg-[#152238] text-white rounded-lg shadow-sm transition-colors hover:bg-[#1d2e49] disabled:opacity-50">
                 {reportBusy === 'pdf' ? 'Building…' : 'Download PDF'}
               </button>
             </div>
@@ -1195,42 +1233,42 @@ export default function ExternalGrievances({
 
       {/* ── RECORD ACTIVITY MODAL ── */}
       {activityModal && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setActivityModal(false)}>
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-            <div className="px-6 pt-5 pb-4 border-b border-gray-100">
-              <p className="text-base font-black text-[#152238]">Record an ESG Activity</p>
-              <p className="text-xs text-gray-400 mt-0.5">Something done for the community (meeting, training, donation, consultation...)</p>
+        <div className="fixed inset-0 bg-[#1E1C10]/40 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={() => setActivityModal(false)}>
+          <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-[0_20px_40px_-12px_rgba(16,24,40,0.25)] w-full max-w-lg max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+            <div className="px-6 pt-5 pb-4 border-b border-[#ebdcc0]">
+              <p className="text-[17px] font-semibold tracking-[-0.01em] text-[#1E1C10]">Record an ESG Activity</p>
+              <p className="text-[12px] text-[#74777C] mt-1">Something done for the community (meeting, training, donation, consultation...)</p>
             </div>
-            <div className="px-6 py-5 space-y-4">
+            <div className="px-6 py-5 space-y-5">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1.5">Date <span className="text-red-500">*</span></label>
+                  <label className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#8c826e] mb-1.5">Date <span className="text-[#ef4444]">*</span></label>
                   <input type="date" value={actForm.activity_date}
                     onChange={e => { setActForm(f => ({...f, activity_date: e.target.value})); setActError(''); }}
-                    className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#152238]" />
+                    className="w-full rounded-lg border border-[#d9ccb2] bg-white px-3 py-2 text-[13px] text-[#1E1C10] shadow-sm placeholder:text-[#8c826e] focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10" />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1.5">Community</label>
+                  <label className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#8c826e] mb-1.5">Community</label>
                   <input type="text" value={actForm.community_name} placeholder="e.g. Kpone village"
                     onChange={e => setActForm(f => ({...f, community_name: e.target.value}))}
-                    className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#152238]" />
+                    className="w-full rounded-lg border border-[#d9ccb2] bg-white px-3 py-2 text-[13px] text-[#1E1C10] shadow-sm placeholder:text-[#8c826e] focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10" />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1.5">Project</label>
+                  <label className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#8c826e] mb-1.5">Project</label>
                   <select value={actForm.project_id}
                     onChange={e => setActForm(f => ({...f, project_id: e.target.value, sub_section_id: ''}))}
-                    className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-[#152238]">
+                    className="w-full rounded-lg border border-[#d9ccb2] bg-white px-3 py-2 text-[13px] font-medium text-[#1E1C10] shadow-sm focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10">
                     <option value="">— None —</option>
                     {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1.5">Sub Section</label>
+                  <label className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#8c826e] mb-1.5">Sub Section</label>
                   <select value={actForm.sub_section_id}
                     onChange={e => setActForm(f => ({...f, sub_section_id: e.target.value}))}
-                    className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-[#152238]">
+                    className="w-full rounded-lg border border-[#d9ccb2] bg-white px-3 py-2 text-[13px] font-medium text-[#1E1C10] shadow-sm focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10">
                     <option value="">— None —</option>
                     {projects.flatMap(p => (p.grv_sub_sections || []).map(s => ({ ...s, projectId: p.id })))
                       .filter(s => !actForm.project_id || s.projectId === parseInt(actForm.project_id))
@@ -1239,40 +1277,40 @@ export default function ExternalGrievances({
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1.5">Activity <span className="text-red-500">*</span></label>
+                <label className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#8c826e] mb-1.5">Activity <span className="text-[#ef4444]">*</span></label>
                 <input type="text" value={actForm.title} placeholder="e.g. School supplies donation"
                   onChange={e => { setActForm(f => ({...f, title: e.target.value})); setActError(''); }}
-                  className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#152238]" />
+                  className="w-full rounded-lg border border-[#d9ccb2] bg-white px-3 py-2 text-[13px] text-[#1E1C10] shadow-sm placeholder:text-[#8c826e] focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10" />
               </div>
               <div>
-                <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1.5">Description</label>
+                <label className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#8c826e] mb-1.5">Description</label>
                 <textarea rows={3} value={actForm.description} placeholder="What was done, for whom, and the outcome..."
                   onChange={e => setActForm(f => ({...f, description: e.target.value}))}
-                  className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#152238] resize-y" />
+                  className="w-full rounded-lg border border-[#d9ccb2] bg-white px-3 py-2 text-[13px] text-[#1E1C10] shadow-sm placeholder:text-[#8c826e] focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10 resize-y" />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1.5">Participants</label>
+                  <label className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#8c826e] mb-1.5">Participants</label>
                   <input type="number" min="0" value={actForm.participants} placeholder="e.g. 45"
                     onChange={e => setActForm(f => ({...f, participants: e.target.value}))}
-                    className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#152238]" />
+                    className="w-full rounded-lg border border-[#d9ccb2] bg-white px-3 py-2 text-[13px] text-[#1E1C10] shadow-sm placeholder:text-[#8c826e] focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10" />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1.5">Conducted By</label>
+                  <label className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#8c826e] mb-1.5">Conducted By</label>
                   <input type="text" value={actForm.conducted_by} placeholder="e.g. Site E&S team"
                     onChange={e => setActForm(f => ({...f, conducted_by: e.target.value}))}
-                    className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#152238]" />
+                    className="w-full rounded-lg border border-[#d9ccb2] bg-white px-3 py-2 text-[13px] text-[#1E1C10] shadow-sm placeholder:text-[#8c826e] focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10" />
                 </div>
               </div>
-              {actError && <p className="text-xs text-red-600">{actError}</p>}
+              {actError && <p className="text-[12px] text-[#dc2626]">{actError}</p>}
             </div>
-            <div className="px-6 pb-5 flex gap-3 justify-end">
+            <div className="px-6 py-4 flex gap-3 justify-end border-t border-[#ebdcc0]">
               <button onClick={() => setActivityModal(false)}
-                className="px-4 py-2 text-sm font-semibold text-gray-600 border border-gray-200 rounded-xl hover:bg-gray-50">
+                className="px-3.5 py-2 text-[13px] font-semibold text-[#1E1C10] bg-white border border-[#d9ccb2] rounded-lg shadow-sm transition-colors hover:bg-[#faf3e0]">
                 Cancel
               </button>
               <button onClick={saveActivity} disabled={actSaving}
-                className="px-4 py-2 text-sm font-bold bg-[#152238] text-white rounded-xl hover:bg-[#1d2e49] transition-colors disabled:opacity-50">
+                className="px-3.5 py-2 text-[13px] font-semibold bg-[#152238] text-white rounded-lg shadow-sm transition-colors hover:bg-[#1d2e49] disabled:opacity-50">
                 {actSaving ? 'Saving...' : 'Save Activity'}
               </button>
             </div>
@@ -1282,51 +1320,51 @@ export default function ExternalGrievances({
 
       {/* ── CLOSE MODAL ── */}
       {closeModal && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setCloseModal(null)}>
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-md" onClick={e => e.stopPropagation()}>
-            <div className="px-6 pt-5 pb-4 border-b border-gray-100">
-              <p className="text-base font-black text-[#152238]">Close Grievance</p>
-              <p className="text-xs text-gray-400 mt-0.5 font-mono">{closeModal.reference_no}</p>
+        <div className="fixed inset-0 bg-[#1E1C10]/40 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={() => setCloseModal(null)}>
+          <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-[0_20px_40px_-12px_rgba(16,24,40,0.25)] w-full max-w-md" onClick={e => e.stopPropagation()}>
+            <div className="px-6 pt-5 pb-4 border-b border-[#ebdcc0]">
+              <p className="text-[17px] font-semibold tracking-[-0.01em] text-[#1E1C10]">Close Grievance</p>
+              <p className="text-[12px] text-[#74777C] mt-1 font-mono tabular-nums">{closeModal.reference_no}</p>
             </div>
-            <div className="px-6 py-5 space-y-4">
+            <div className="px-6 py-5 space-y-5">
               {closeModal.proposed_resolution && (
-                <div className="bg-amber-50 border border-amber-200 rounded-xl p-3">
-                  <p className="text-xs font-bold text-amber-700 uppercase tracking-wider mb-1">Proposed Resolution</p>
-                  <p className="text-sm text-gray-700 leading-relaxed">{closeModal.proposed_resolution}</p>
+                <div className="bg-[#efe8d5] border border-[#ebdcc0] rounded-lg p-4">
+                  <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#8c826e] mb-1.5">Proposed Resolution</p>
+                  <p className="text-[13px] text-[#1E1C10] leading-relaxed">{closeModal.proposed_resolution}</p>
                 </div>
               )}
               <div>
-                <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-2">
-                  Resolving Solution <span className="text-red-500">*</span>
+                <label className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#8c826e] mb-2">
+                  Resolving Solution <span className="text-[#ef4444]">*</span>
                 </label>
                 <textarea
                   rows={6}
                   value={closeSolution}
                   onChange={e => { setCloseSolution(e.target.value); setCloseError(''); }}
                   placeholder="Describe in full the actions taken to resolve this grievance, the outcome reached, and any agreements made with the complainant..."
-                  className="w-full px-3 py-2.5 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#152238] resize-y"
+                  className="w-full rounded-lg border border-[#d9ccb2] bg-white px-3 py-2.5 text-[13px] text-[#1E1C10] shadow-sm placeholder:text-[#8c826e] focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10 resize-y"
                 />
-                <p className="text-xs text-gray-400 mt-1">The proposed resolution is pre-filled — expand it into the full final solution.</p>
+                <p className="text-[12px] text-[#74777C] mt-1.5">The proposed resolution is pre-filled — expand it into the full final solution.</p>
               </div>
               <div>
-                <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-2">
-                  Signed closing form <span className="text-red-500">*</span>
+                <label className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#8c826e] mb-2">
+                  Signed closing form <span className="text-[#ef4444]">*</span>
                 </label>
                 <GrievanceForms grievance={closeModal} canAttach={!isAuditor} canRemove={canClose} only="closing_form" compact
                   onChange={() => { setCloseHasForm(true); setCloseError(''); loadAll(); }} />
-                <p className="text-xs text-gray-400 mt-1">
+                <p className="text-[12px] text-[#74777C] mt-1.5">
                   A grievance cannot be closed without it — it is the evidence a lender asks for.
                 </p>
               </div>
-              {closeError && <p className="text-xs text-red-600">{closeError}</p>}
+              {closeError && <p className="text-[12px] text-[#dc2626]">{closeError}</p>}
             </div>
-            <div className="px-6 pb-5 flex gap-3 justify-end">
+            <div className="px-6 py-4 flex gap-3 justify-end border-t border-[#ebdcc0]">
               <button onClick={() => setCloseModal(null)}
-                className="px-4 py-2 text-sm font-semibold text-gray-600 border border-gray-200 rounded-xl hover:bg-gray-50">
+                className="px-3.5 py-2 text-[13px] font-semibold text-[#1E1C10] bg-white border border-[#d9ccb2] rounded-lg shadow-sm transition-colors hover:bg-[#faf3e0]">
                 Cancel
               </button>
               <button onClick={submitCloseModal}
-                className="px-4 py-2 text-sm font-bold bg-green-600 text-white rounded-xl hover:bg-green-700 transition-colors">
+                className="px-3.5 py-2 text-[13px] font-semibold bg-[#10b981] text-white rounded-lg shadow-sm hover:bg-[#05603a] transition-colors">
                 ✓ Confirm Close
               </button>
             </div>
@@ -1336,36 +1374,39 @@ export default function ExternalGrievances({
 
       {/* ── DETAIL PANEL ── */}
       {selected && (
-        <div className="fixed inset-0 bg-black/40 z-50 flex items-end sm:items-center justify-center p-4" onClick={() => setSelected(null)}>
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
-            <div className="sticky top-0 bg-white px-5 pt-4 pb-3 border-b border-gray-100 flex items-center justify-between">
+        <div className="fixed inset-0 bg-[#1E1C10]/40 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-4" onClick={() => setSelected(null)}>
+          <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-[0_20px_40px_-12px_rgba(16,24,40,0.25)] w-full max-w-lg max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+            <div className="sticky top-0 z-10 bg-white px-6 pt-5 pb-4 border-b border-[#ebdcc0] flex items-center justify-between">
               <div>
-                <p className="font-mono text-sm font-bold text-[#152238]">{selected.section_ref || selected.reference_no}</p>{selected.section_ref && <p className="font-mono text-[10px] text-gray-400">{selected.reference_no}</p>}
-                <p className="text-xs text-gray-400">{selected.project_name}{selected.sub_section_name ? ` — ${selected.sub_section_name}` : ''}</p>
+                <p className="font-mono text-[14px] font-semibold text-[#1E1C10] tabular-nums">{selected.section_ref || selected.reference_no}</p>{selected.section_ref && <p className="font-mono text-[10.5px] text-[#8c826e] tabular-nums mt-0.5">{selected.reference_no}</p>}
+                <p className="text-[12px] text-[#74777C] mt-1">{selected.project_name}{selected.sub_section_name ? ` — ${selected.sub_section_name}` : ''}</p>
               </div>
               <div className="flex items-center gap-2">
                 {canClose && (
                   <button onClick={() => initiateClose(selected)} disabled={closingId === selected.id}
-                    className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors ${
+                    className={`px-3 py-1.5 text-[12px] font-semibold text-white rounded-lg shadow-sm transition-colors ${
                       selected.status === 'open'
-                        ? 'bg-green-600 text-white hover:bg-green-700'
-                        : 'bg-blue-600 text-white hover:bg-blue-700'
+                        ? 'bg-[#10b981] hover:bg-[#05603a]'
+                        : 'bg-[#1d4ed8] hover:bg-[#1849a9]'
                     }`}>
                     {closingId === selected.id ? '...' : selected.status === 'open' ? '✓ Mark Closed' : '↩ Reopen'}
                   </button>
                 )}
-                <button onClick={() => setSelected(null)} className="text-gray-400 hover:text-gray-600 p-1">
+                <button onClick={() => setSelected(null)} className="p-1 rounded-lg text-[#8c826e] hover:bg-[#faf3e0] hover:text-[#1E1C10] transition-colors">
                   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                   </svg>
                 </button>
               </div>
             </div>
-            <div className="px-5 py-4 space-y-2.5">
+            <div className="px-6 py-5 space-y-1">
               {[
                 ['Status',           <Badge type="status" value={selected.status} />],
+                // Amber, like the banner, the card and the row badge: one rule
+                // for follow-up means one colour for it everywhere.
                 ['Follow-up', needsFollowUp(selected)
-                  ? <span className="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-700">
+                  ? <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-medium bg-[#fffbeb] text-[#d97706] ring-1 ring-inset ring-[#fde68a]">
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#f59e0b] shrink-0" />
                       ⏰ Needed — {isStale(selected)
                         ? `no activity for ${daysSinceActivity(selected)} days`
                         : 'flagged as requiring follow-up'}
@@ -1390,14 +1431,14 @@ export default function ExternalGrievances({
                 ['Closed At',        selected.closed_at ? new Date(selected.closed_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : null],
                 ['Submitted by',     selected.submitted_by],
               ].filter(([,v]) => v && v !== '—').map(([label, value]) => (
-                <div key={label} className="grid grid-cols-5 gap-2 py-1.5 border-b border-gray-50 last:border-0">
-                  <span className="col-span-2 text-xs font-semibold text-gray-400 uppercase tracking-wide pt-0.5">{label}</span>
-                  <span className="col-span-3 text-sm text-gray-800 whitespace-pre-wrap break-words">{value}</span>
+                <div key={label} className="grid grid-cols-5 gap-3 py-2.5 border-b border-[#e5dcbf] last:border-0">
+                  <span className="col-span-2 text-[11px] font-medium text-[#8c826e] uppercase tracking-[0.08em] pt-0.5">{label}</span>
+                  <span className="col-span-3 text-[13px] text-[#1E1C10] whitespace-pre-wrap break-words tabular-nums">{value}</span>
                 </div>
               ))}
 
-              <div className="pt-4">
-                <p className="text-xs font-bold text-gray-400 uppercase tracking-wide mb-2">Forms</p>
+              <div className="pt-5">
+                <p className="text-[11px] font-medium text-[#8c826e] uppercase tracking-[0.08em] mb-2.5">Forms</p>
                 <GrievanceForms grievance={selected} canAttach={!isAuditor} canRemove={canClose} onChange={loadAll} />
               </div>
             </div>

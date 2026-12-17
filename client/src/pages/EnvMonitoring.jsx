@@ -6,7 +6,7 @@ import api from '../api';
 import EnvCampaignGrid from '../components/EnvCampaignGrid';
 import {
   Page, PageHeader, Card, CardHead, Stat, Toolbar, Tabs, Segmented,
-  selectCls, Note, Btn, Pill, Th, C, ICON,
+  selectCls, Note, Btn, Pill, Th, C, TONE, ICON,
 } from '../components/ui';
 
 const DOMAINS = [
@@ -30,9 +30,10 @@ function isExceedance(value, limit) {
   return typeof value === 'number' && limit != null && value > limit;
 }
 
-// Form controls inside the modals: sand-tinted like the rest of the app.
-const inputCls = 'w-full px-3 py-2 text-sm rounded-md border bg-[#faf3e0] border-[#d9ccb2] text-[#1e1c10] placeholder:text-[#9a9384] focus:outline-none focus:ring-1 focus:ring-[#152238]';
-const labelCls = 'block text-[11px] font-bold uppercase tracking-wider mb-1.5 text-[#74777c]';
+// Form controls inside the modals: white fields on a grey control border, so a
+// field reads as a field without tinting the panel it sits on.
+const inputCls = 'w-full rounded-lg border border-[#d9ccb2] bg-white px-3 py-2 text-[13px] text-[#1E1C10] shadow-sm placeholder:text-[#8c826e] focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10';
+const labelCls = 'block text-[11px] font-medium uppercase tracking-[0.08em] mb-1.5 text-[#8c826e]';
 
 export default function EnvMonitoring({ user }) {
   const isAdmin = user?.role === 'admin';
@@ -97,6 +98,16 @@ export default function EnvMonitoring({ user }) {
   const exceedCount = displayed.reduce((acc, s) =>
     acc + params.filter(p => isExceedance(s.values[p.id], p.limit_value)).length, 0);
   const stationCount = new Set(displayed.map(s => s.station)).size;
+  // "Within the limits" is only a judgement when a limit exists AND something
+  // was measured against it. No limit on the tab, or nothing in view, is not
+  // reassurance: the figure is then a dash in neutral navy, never a green zero.
+  // A limit somewhere on the tab and some rows in view is not enough either --
+  // a station visited for the parameters that carry no limit was never judged,
+  // and a zero out of nothing checked is silence, not an all-clear. So the
+  // green needs at least one reading actually compared against a limit.
+  const comparedCount = displayed.reduce((acc, s) =>
+    acc + params.filter(p => p.limit_value != null && typeof s.values[p.id] === 'number').length, 0);
+  const limitChecked = comparedCount > 0;
 
   const extraCol = domain === 'noise' ? { key: 'zone_type', label: 'Zone' }
     : (domain === 'top_soil' || domain === 'bottom_soil') ? { key: 'texture', label: 'Texture' }
@@ -183,10 +194,10 @@ export default function EnvMonitoring({ user }) {
       </div>
 
       {/* ── FILTERS ── */}
-      <Toolbar right={<span className="text-[12px]" style={{ color: C.muted }}>
+      <Toolbar right={<span className="text-[12px] tabular-nums" style={{ color: C.muted }}>
         {displayed.length} reading{displayed.length !== 1 ? 's' : ''} in view
       </span>}>
-        <span className="text-[10px] font-bold uppercase tracking-wider mr-1" style={{ color: C.muted }}>Filters</span>
+        <span className="text-[11px] font-medium uppercase tracking-[0.08em] mr-1" style={{ color: C.faint }}>Filters</span>
         <select value={filters.project_id} className={selectCls}
           onChange={e => setFilters(f => ({ ...f, project_id: e.target.value, sub_section_id: '' }))}>
           <option value="">All Projects</option>
@@ -215,16 +226,18 @@ export default function EnvMonitoring({ user }) {
       </Toolbar>
 
       {/* ── FIGURES ── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-5">
         <Stat label="Stations" value={stationCount} tone="navy" icon={ICON.map}
           sub={`${domainLabel} monitoring points`} />
-        <Stat label="Campaigns" value={periods.length} tone="blue" icon={ICON.clock}
+        <Stat label="Campaigns" value={periods.length} tone="navy" icon={ICON.clock}
           sub={periods.length ? `Latest ${periods[periods.length - 1]}` : 'Nothing recorded yet'} />
         <Stat label="Readings" value={displayed.length} tone="navy" icon={ICON.beaker}
           sub={filtersOn ? 'Matching the filters above' : 'All readings on this tab'} />
-        <Stat label="Above Limit" value={exceedCount} tone={exceedCount > 0 ? 'red' : 'green'} icon={ICON.shield}
+        <Stat label="Above Limit" value={limitChecked ? exceedCount : null} icon={ICON.shield}
+          tone={!limitChecked ? 'navy' : exceedCount > 0 ? 'red' : 'green'}
           sub={!hasLimits ? 'No limit set on this tab'
-            : exceedCount > 0 ? 'Values over the compliance limit' : 'Everything within the limits'} />
+            : !limitChecked ? 'No readings to check yet'
+              : exceedCount > 0 ? 'Values over the compliance limit' : 'Everything within the limits'} />
       </div>
 
       {/* ── EVOLUTION (TRENDS) ── */}
@@ -242,13 +255,13 @@ export default function EnvMonitoring({ user }) {
           };
         });
         return (
-          <div className="space-y-4">
+          <div className="space-y-5">
             {allPeriods.length <= 1 && (
               <Note tone="blue" title={`Only ${allPeriods[0] || 'the baseline'} is recorded on this tab so far`}>
                 Each new quarterly campaign you enter adds a point to every curve — that is how the evolution builds up over time.
               </Note>
             )}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
               {params.map(p => {
                 const data = trendFor(p);
                 const hasAny = data.some(d => d.value != null);
@@ -259,11 +272,13 @@ export default function EnvMonitoring({ user }) {
                     <CardHead plain title={p.name} right={
                       <div className="flex items-center gap-2">
                         {over && <Pill tone="red">above limit</Pill>}
-                        {p.limit_value != null && <Pill tone="amber">limit {p.limit_value}</Pill>}
+                        {/* The limit is a reference, not a verdict: amber read
+                            as if every parameter carrying one were in trouble. */}
+                        {p.limit_value != null && <Pill tone="blue">limit {p.limit_value}</Pill>}
                       </div>
                     } />
-                    <div className="px-4 pt-3 pb-4">
-                      <p className="text-[12px] mb-2" style={{ color: C.muted }}>
+                    <div className="px-6 pt-4 pb-5">
+                      <p className="text-[12px] mb-3 tabular-nums" style={{ color: C.muted }}>
                         {filters.station || 'Average of all stations in view'}
                         {latest ? ` · latest ${latest.value}${p.unit ? ` ${p.unit}` : ''}` : ''}
                       </p>
@@ -274,7 +289,7 @@ export default function EnvMonitoring({ user }) {
                       ) : (
                         <ResponsiveContainer width="100%" height={160}>
                           <LineChart data={data} margin={{ left: 0, right: 16, top: 8, bottom: 0 }}>
-                            <CartesianGrid vertical={false} stroke={C.line} />
+                            <CartesianGrid vertical={false} stroke={C.line2} />
                             <XAxis dataKey="period" tick={{ fontSize: 11, fill: C.muted }}
                               axisLine={{ stroke: C.line }} tickLine={false} />
                             <YAxis tick={{ fontSize: 11, fill: C.muted }} width={44}
@@ -284,9 +299,12 @@ export default function EnvMonitoring({ user }) {
                                 return top > 0 ? Math.ceil(top * 1.15 * 100) / 100 : 1;
                               }]} />
                             <Tooltip formatter={v => [v, p.unit || p.name]}
-                              contentStyle={{ borderRadius: 8, border: `1px solid ${C.line}`, fontSize: 12 }} />
+                              contentStyle={{
+                                borderRadius: 10, border: `1px solid ${C.line}`, fontSize: 12,
+                                color: C.ink, boxShadow: '0 4px 12px rgba(16,24,40,0.08)',
+                              }} />
                             {p.limit_value != null && (
-                              <ReferenceLine y={p.limit_value} stroke="#dc2626" strokeDasharray="5 4" strokeWidth={1.5} />
+                              <ReferenceLine y={p.limit_value} stroke="#ef4444" strokeDasharray="5 4" strokeWidth={1.5} />
                             )}
                             <Line type="monotone" dataKey="value" stroke={C.navy} strokeWidth={2}
                               connectNulls dot={{ r: 3.5, fill: C.navy }} />
@@ -310,7 +328,7 @@ export default function EnvMonitoring({ user }) {
           <CardHead title={`${displayed.length} reading${displayed.length !== 1 ? 's' : ''} · ${domainLabel}`}
             right={<span className="text-[12px]" style={{ color: C.muted }}>Values above the limit are shown in red</span>} />
           <div className="overflow-x-auto">
-            <table className="min-w-full text-sm">
+            <table className="min-w-full text-[13px]">
               <thead>
                 <tr>
                   <Th className="sticky left-0 z-10 whitespace-nowrap">Station</Th>
@@ -319,45 +337,48 @@ export default function EnvMonitoring({ user }) {
                   {params.map(p => <Th key={p.id} className="whitespace-nowrap">{p.name}</Th>)}
                   {isAdmin && <Th className="whitespace-nowrap">Actions</Th>}
                 </tr>
+                {/* The limit row states the threshold the values are read
+                    against. It is a reference, so it is blue: in amber the
+                    whole row read as a standing warning. */}
                 {hasLimits && (
                   <tr>
-                    <th className="px-4 py-2 text-left text-[11px] font-bold whitespace-nowrap sticky left-0 z-10"
-                      style={{ background: '#fffbeb', color: '#b45309' }}>LIMIT</th>
-                    <th className="px-4 py-2" style={{ background: '#fffbeb' }} />
-                    {extraCol && <th className="px-4 py-2" style={{ background: '#fffbeb' }} />}
+                    <th className="px-4 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.06em] whitespace-nowrap sticky left-0 z-10"
+                      style={{ background: TONE.blue.bg, color: TONE.blue.value }}>LIMIT</th>
+                    <th className="px-4 py-2" style={{ background: TONE.blue.bg }} />
+                    {extraCol && <th className="px-4 py-2" style={{ background: TONE.blue.bg }} />}
                     {params.map(p => (
-                      <th key={p.id} className="px-3 py-2 text-left text-[11px] font-bold whitespace-nowrap"
-                        style={{ background: '#fffbeb', color: '#b45309' }}>
+                      <th key={p.id} className="px-3 py-2 text-left text-[11px] font-semibold whitespace-nowrap tabular-nums"
+                        style={{ background: TONE.blue.bg, color: TONE.blue.value }}>
                         {p.limit_value != null ? p.limit_value : '—'}
                       </th>
                     ))}
-                    {isAdmin && <th className="px-4 py-2" style={{ background: '#fffbeb' }} />}
+                    {isAdmin && <th className="px-4 py-2" style={{ background: TONE.blue.bg }} />}
                   </tr>
                 )}
               </thead>
               <tbody className="divide-y" style={{ borderColor: C.line2 }}>
                 {loading && (
-                  <tr><td colSpan={99} className="px-4 py-10 text-center text-sm" style={{ color: C.muted }}>Loading…</td></tr>
+                  <tr><td colSpan={99} className="px-4 py-12 text-center text-[13px]" style={{ color: C.muted }}>Loading…</td></tr>
                 )}
                 {!loading && displayed.length === 0 && (
-                  <tr><td colSpan={99} className="px-4 py-10 text-center text-sm" style={{ color: C.muted }}>
+                  <tr><td colSpan={99} className="px-4 py-12 text-center text-[13px]" style={{ color: C.muted }}>
                     No readings yet for this tab.{isAdmin ? ' Use "Add Reading", or import the Excel template.' : ''}
                   </td></tr>
                 )}
                 {displayed.map(s => (
-                  <tr key={s.id} className="hover:bg-[#faf3e0]/50 transition-colors">
-                    <td className="px-4 py-2.5 text-[13px] font-bold whitespace-nowrap sticky left-0 z-10 bg-white"
+                  <tr key={s.id} className="bg-white transition-colors hover:bg-[#efe8d5]">
+                    <td className="px-4 py-3 text-[13px] font-semibold whitespace-nowrap sticky left-0 z-10 bg-inherit"
                       style={{ color: C.navy }}>
                       {s.station}
-                      <p className="text-[11px] font-normal" style={{ color: C.muted }}>
+                      <p className="text-[11px] font-normal mt-0.5" style={{ color: C.muted }}>
                         {s.project_name}{s.sub_section_name ? ` — ${s.sub_section_name}` : ''}
                       </p>
                     </td>
-                    <td className="px-4 py-2.5 text-[13px] whitespace-nowrap font-medium" style={{ color: C.ink }}>
+                    <td className="px-4 py-3 text-[13px] whitespace-nowrap font-medium tabular-nums" style={{ color: C.ink }}>
                       {/baseline/i.test(s.period) ? <Pill tone="blue">{s.period}</Pill> : s.period}
                     </td>
                     {extraCol && (
-                      <td className="px-4 py-2.5 text-[13px] whitespace-nowrap" style={{ color: C.muted }}>
+                      <td className="px-4 py-3 text-[13px] whitespace-nowrap" style={{ color: C.muted }}>
                         {s[extraCol.key] || '—'}
                       </td>
                     )}
@@ -365,15 +386,15 @@ export default function EnvMonitoring({ user }) {
                       const v = s.values[p.id];
                       const over = isExceedance(v, p.limit_value);
                       return (
-                        <td key={p.id} className="px-3 py-2.5 text-[13px] whitespace-nowrap"
-                          style={over ? { background: '#fee2e2', color: '#b91c1c', fontWeight: 800 }
+                        <td key={p.id} className="px-3 py-3 text-[13px] whitespace-nowrap tabular-nums"
+                          style={over ? { background: '#fee2e2', color: '#dc2626', fontWeight: 700 }
                             : { color: v === undefined ? C.faint : C.ink }}>
                           {v === undefined ? '—' : String(v)}
                         </td>
                       );
                     })}
                     {isAdmin && (
-                      <td className="px-4 py-2.5 whitespace-nowrap">
+                      <td className="px-4 py-3 whitespace-nowrap">
                         <div className="flex gap-1.5">
                           <Btn tone="sand" onClick={() => openEdit(s)}>Edit</Btn>
                           <Btn tone="danger" onClick={() => deleteSample(s.id)}>Del</Btn>
@@ -390,27 +411,27 @@ export default function EnvMonitoring({ user }) {
 
       {/* ── ADD / EDIT READING MODAL ── */}
       {sampleModal && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setSampleModal(null)}>
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto border"
+        <div className="fixed inset-0 bg-[#1E1C10]/40 z-50 flex items-center justify-center p-4" onClick={() => setSampleModal(null)}>
+          <div className="bg-white rounded-xl shadow-[0_20px_40px_-12px_rgba(16,24,40,0.25)] w-full max-w-2xl max-h-[90vh] overflow-y-auto border"
             style={{ borderColor: C.line }} onClick={e => e.stopPropagation()}>
-            <div className="px-6 pt-5 pb-4 border-b" style={{ borderColor: C.line2 }}>
-              <p className="text-base font-bold" style={{ color: C.navy }}>
+            <div className="px-6 pt-5 pb-4 border-b" style={{ borderColor: C.line }}>
+              <p className="text-[16px] font-semibold tracking-[-0.01em]" style={{ color: C.ink }}>
                 {sampleModal.id ? 'Edit Reading' : 'Add Reading'} — {domainLabel}
               </p>
-              <p className="text-[12px] mt-0.5" style={{ color: C.muted }}>
+              <p className="text-[12px] mt-1" style={{ color: C.muted }}>
                 One station, one campaign. Leave a value empty if it was not measured.
               </p>
             </div>
-            <div className="px-6 py-5 space-y-4">
-              <div className="grid grid-cols-2 gap-3">
+            <div className="px-6 py-5 space-y-5">
+              <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className={labelCls}>Campaign <span className="text-red-500">*</span></label>
+                  <label className={labelCls}>Campaign <span className="text-[#ef4444]">*</span></label>
                   <input type="text" value={sampleModal.period} placeholder="e.g. Q1 2026 or ESIA Baseline" list="env-periods"
                     onChange={e => { setSampleModal(m => ({ ...m, period: e.target.value })); setSampleError(''); }} className={inputCls} />
                   <datalist id="env-periods">{periods.map(p => <option key={p} value={p} />)}</datalist>
                 </div>
                 <div>
-                  <label className={labelCls}>Station <span className="text-red-500">*</span></label>
+                  <label className={labelCls}>Station <span className="text-[#ef4444]">*</span></label>
                   <input type="text" value={sampleModal.station} placeholder="e.g. AQ/M/N1 - Ch 0+000" list="env-stations"
                     onChange={e => {
                       const v = e.target.value;
@@ -429,13 +450,13 @@ export default function EnvMonitoring({ user }) {
                       });
                       setSampleError('');
                     }} className={inputCls} />
-                  <p className="text-[11px] mt-1" style={{ color: C.muted }}>
+                  <p className="text-[11px] mt-1.5" style={{ color: C.faint }}>
                     Pick an existing station to reuse its coordinates, or type a new name and set them below.
                   </p>
                   <datalist id="env-stations">{stations.map(s => <option key={s} value={s} />)}</datalist>
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className={labelCls}>Project</label>
                   <select value={sampleModal.project_id}
@@ -457,7 +478,7 @@ export default function EnvMonitoring({ user }) {
                   </select>
                 </div>
               </div>
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-3 gap-4">
                 <div>
                   <label className={labelCls}>Latitude</label>
                   <input type="number" step="any" value={sampleModal.latitude} placeholder="e.g. 13.7306"
@@ -492,14 +513,14 @@ export default function EnvMonitoring({ user }) {
               </div>
 
               <div className="pt-1 border-t" style={{ borderColor: C.line2 }}>
-                <p className="text-[11px] font-bold uppercase tracking-wider mb-2 mt-3" style={{ color: C.muted }}>
+                <p className="text-[11px] font-medium uppercase tracking-[0.08em] mb-3 mt-4" style={{ color: C.faint }}>
                   Measured values
                 </p>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
                   {params.map(p => (
                     <div key={p.id}>
-                      <label className="block text-[11px] font-semibold mb-1" style={{ color: C.muted }}>
-                        {p.name}{p.limit_value != null && <span className="text-amber-600"> · limit {p.limit_value}</span>}
+                      <label className="block text-[11px] font-medium mb-1.5" style={{ color: C.muted }}>
+                        {p.name}{p.limit_value != null && <span className="tabular-nums" style={{ color: TONE.blue.value }}> · limit {p.limit_value}</span>}
                       </label>
                       <input type="text" value={sampleModal.values[p.id] ?? ''}
                         onChange={e => setSampleModal(m => ({ ...m, values: { ...m.values, [p.id]: e.target.value } }))}
@@ -508,9 +529,9 @@ export default function EnvMonitoring({ user }) {
                   ))}
                 </div>
               </div>
-              {sampleError && <p className="text-[13px] text-red-600">{sampleError}</p>}
+              {sampleError && <p className="text-[13px] font-medium text-[#dc2626]">{sampleError}</p>}
             </div>
-            <div className="px-6 pb-5 flex gap-2 justify-end">
+            <div className="px-6 py-4 border-t border-[#e5dcbf] flex gap-2.5 justify-end">
               <Btn onClick={() => setSampleModal(null)}>Cancel</Btn>
               <Btn tone="primary" onClick={saveSample} disabled={saving}>
                 {saving ? 'Saving…' : 'Save Reading'}
@@ -522,36 +543,36 @@ export default function EnvMonitoring({ user }) {
 
       {/* ── MANAGE PARAMETERS MODAL ── */}
       {paramsModal && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setParamsModal(false)}>
-          <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg max-h-[85vh] overflow-y-auto border"
+        <div className="fixed inset-0 bg-[#1E1C10]/40 z-50 flex items-center justify-center p-4" onClick={() => setParamsModal(false)}>
+          <div className="bg-white rounded-xl shadow-[0_20px_40px_-12px_rgba(16,24,40,0.25)] w-full max-w-lg max-h-[85vh] overflow-y-auto border"
             style={{ borderColor: C.line }} onClick={e => e.stopPropagation()}>
-            <div className="px-6 pt-5 pb-4 border-b" style={{ borderColor: C.line2 }}>
-              <p className="text-base font-bold" style={{ color: C.navy }}>Parameters — {domainLabel}</p>
-              <p className="text-[12px] mt-0.5" style={{ color: C.muted }}>
+            <div className="px-6 pt-5 pb-4 border-b" style={{ borderColor: C.line }}>
+              <p className="text-[16px] font-semibold tracking-[-0.01em]" style={{ color: C.ink }}>Parameters — {domainLabel}</p>
+              <p className="text-[12px] mt-1" style={{ color: C.muted }}>
                 The measured indicators of this tab and their compliance limit. Add new ones as the template evolves.
               </p>
             </div>
-            <div className="px-6 py-4 space-y-2">
+            <div className="px-6 py-5 space-y-1">
               {params.map(p => (
-                <div key={p.id} className="flex items-center gap-2 py-1 border-b" style={{ borderColor: C.line2 }}>
-                  <span className="flex-1 text-[13px]" style={{ color: C.ink }}>{p.name}</span>
+                <div key={p.id} className="flex items-center gap-2.5 py-2 border-b" style={{ borderColor: C.line2 }}>
+                  <span className="flex-1 text-[13px] font-medium" style={{ color: C.ink }}>{p.name}</span>
                   <input type="number" step="any" defaultValue={p.limit_value ?? ''} placeholder="limit"
                     onBlur={e => { if (String(p.limit_value ?? '') !== e.target.value) updateParamLimit(p, e.target.value); }}
-                    className={`${inputCls} w-24`} />
+                    className={`${inputCls} w-24 text-right tabular-nums`} />
                   <Btn tone="danger" onClick={() => deleteParam(p)}>Del</Btn>
                 </div>
               ))}
-              <div className="flex items-center gap-2 pt-3">
+              <div className="flex items-center gap-2.5 pt-4">
                 <input type="text" value={newParam.name} placeholder="New parameter, e.g. Pb (ug/m3)"
                   onChange={e => setNewParam(n => ({ ...n, name: e.target.value }))}
                   className={`${inputCls} flex-1`} />
                 <input type="number" step="any" value={newParam.limit_value} placeholder="limit"
                   onChange={e => setNewParam(n => ({ ...n, limit_value: e.target.value }))}
-                  className={`${inputCls} w-24`} />
+                  className={`${inputCls} w-24 text-right tabular-nums`} />
                 <Btn tone="primary" onClick={addParam}>Add</Btn>
               </div>
             </div>
-            <div className="px-6 pb-5 flex justify-end">
+            <div className="px-6 py-4 border-t border-[#e5dcbf] flex justify-end">
               <Btn onClick={() => setParamsModal(false)}>Close</Btn>
             </div>
           </div>

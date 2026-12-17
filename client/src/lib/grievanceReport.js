@@ -13,19 +13,20 @@
 // The screen's palette, so the page reads as the dashboard rather than as a
 // different document about the same numbers.
 const NAVY  = [21, 34, 56];      // #152238
-const PAGE  = [255, 249, 236];   // #fff9ec  ivory
-const SAND  = [250, 243, 224];   // #faf3e0
-const LINE  = [235, 220, 192];   // #ebdcc0  card outline
-const GREY  = [116, 119, 124];   // #74777c  secondary text
-const INK   = [30, 28, 16];
-const LIGHT = [250, 243, 224];
-const RED   = [239, 68, 68];
-const REDV  = [220, 38, 38];
-const GREEN = [16, 185, 129];
-const AMBER = [245, 158, 11];
-const AMBRV = [217, 119, 6];
-const BLUE  = [37, 99, 235];
-const BLUEV = [29, 78, 216];
+const PAGE  = [249, 250, 251];   // #faf3e0  page background
+const SAND  = [249, 250, 251];   // #faf3e0  table header
+const LINE  = [228, 231, 236];   // #ebdcc0  card outline
+const GREY  = [102, 112, 133];   // #74777C  secondary text
+const INK   = [16, 24, 40];      // #1E1C10  heading and body ink
+const LIGHT = [242, 244, 247];   // #e5dcbf  inner divider
+const RED   = [240, 68, 56];     // #ef4444  red dot
+const REDV  = [180, 35, 24];     // #dc2626  red text
+const GREEN = [18, 183, 106];    // #10b981  green dot
+const GREENV = [2, 122, 72];     // #10b981  green text
+const AMBER = [247, 144, 9];     // #f59e0b  amber dot
+const AMBRV = [181, 71, 8];      // #d97706  amber text
+const BLUE  = [41, 112, 255];    // #2563eb  blue dot
+const BLUEV = [23, 92, 211];     // #1d4ed8  blue text
 
 // One fixed colour per category, matching the screen — so a brown bar means
 // employment there and here.
@@ -143,7 +144,7 @@ export async function buildGrievanceReport({ grievances, projectName, sectionNam
   const row1 = [
     ['Total Grievances', grievances.length, 'All grievances', NAVY, NAVY],
     ['Open Grievances', open.length, 'Awaiting resolution', RED, REDV],
-    ['Closed Grievances', closed.length, 'Successfully resolved', GREEN, GREEN],
+    ['Closed Grievances', closed.length, 'Successfully resolved', GREEN, GREENV],
     ['Closure Rate (%)', `${closureRate}%`, 'Target: 80%', BLUE, BLUEV],
   ];
   const w1 = (W - 2 * M - 3 * GAP) / 4;
@@ -153,7 +154,7 @@ export async function buildGrievanceReport({ grievances, projectName, sectionNam
   const row2 = [
     ['Needs Follow-Up', followUp.length, `Flagged, or untouched ${FOLLOW_UP_DAYS}+ days`, RED, REDV],
     ['Overdue Grievances', overdue.length, 'Open, past their deadline', AMBER, AMBRV],
-    ['Escalated Grievances', escalated.length, 'At L3 and above', BLUE, AMBRV],
+    ['Escalated Grievances', escalated.length, 'At L3 and above', BLUE, BLUEV],
   ];
   const w2 = (W - 2 * M - 2 * GAP) / 3;
   row2.forEach((c, i) => kpi(M + i * (w2 + GAP), y2, w2, 62, ...c));

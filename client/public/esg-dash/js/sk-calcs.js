@@ -27,8 +27,41 @@ const DESIG = (name) => {
   return m ? { full: (m[1] + (m[2] || '')).toLowerCase(), digit: m[1] } : null;
 };
 
+/* Ce qu’une selection atteint reellement du registre operationnel.
+
+   Une section ne peut atteindre que les chantiers que la carte des lieux y a
+   rattaches. 44 des 65 chantiers n’en portent aucune, et ils pesent la moitie
+   de l’effectif : un chiffre de section est donc un plancher, pas une mesure,
+   tant que la feuille de rattachement n’est pas remplie.
+
+   Rendu visible plutot que corrige, parce qu’il n’y a rien a corriger ici :
+   l’information manque a la source. Les compteurs d’accidents et de deces
+   impriment cette couverture au lieu d’un zero nu, sur demande expresse du
+   proprietaire, averti que le seul deces de la periode est sur un chantier
+   sans section et reste donc invisible a tout filtre section. */
+const sectionCoverage = (erpAll, keys) => {
+  const all = erpAll || [];
+  if (!all.length) return null;
+  const unplaced = all.filter((r) => !r.section).length;
+  if (!keys) return { reached: all.length, placed: all.length - unplaced, unplaced, partial: false };
+  const reached = all.filter((r) => keys.has(r.site));
+  return {
+    reached: reached.length,
+    placed: all.length - unplaced,
+    unplaced,
+    // Vrai des qu’un chantier du registre echappe a tout filtre section.
+    partial: unplaced > 0,
+  };
+};
+
 let SITE_KEY_CACHE = { site: undefined, org: undefined, keys: null };
 
+// La resolution de perimetre est exposee plus bas sous window.SK_SCOPE,
+// pour que les exports n en ecrivent pas une seconde. Deux resolutions qui
+// divergent, c est un document imprime qui contredit l ecran -- et c est
+// exactement ce qui est arrive: l export Section refaisait le calcul sans
+// verifier la route, donc "Kebbi Section 2" lui renvoyait les chantiers du
+// Lagos-Calabar et le document sortait vide.
 const siteKeys = () => {
   const { org, site } = dash.params();
   if (!site) return null;
@@ -42,6 +75,31 @@ const siteKeys = () => {
   const dd = data('dd_sites');
   const keys = new Set([site]);
 
+  // Une section entiere, au-dessus de ses sous-sections.
+  //
+  // Le registre numerote une route 1A, 1B, 1C, 2, 2B. Demander "la
+  // section 1" revenait a lire Victoria Island, Eko Akete et Eleko
+  // separement et a les additionner a la main. Le serveur offre
+  // desormais une option parente par route et par chiffre de tete, codee
+  // ROLLUP:PROJET:CHIFFRE, et elle atteint ici tous les chantiers de ce
+  // chiffre sur cette route -- pas ceux du meme chiffre sur l autre.
+  const roll = /^ROLLUP:([^:]+):(\d+)$/.exec(site);
+  if (roll) {
+    erp.forEach((r) => {
+      if (r.project !== roll[1] || !r.section) return;
+      const d = String(r.section).match(/^\s*(\d+)/);
+      if (d && d[1] === roll[2]) keys.add(r.site);
+    });
+    // Les doleances de la route portent une section ecrite autrement
+    // ("Sokoto Section 1") : meme route, meme chiffre de tete.
+    dd.forEach((r) => {
+      if (!matchesProject(r, roll[1])) return;
+      const d = DESIG(r.site_name);
+      if (d && d.digit === roll[2]) keys.add(r.site);
+    });
+    SITE_KEY_CACHE = { site, org, keys };
+    return keys;
+  }
   const yard = erp.find((r) => r.site === site);
   const section = dd.find((r) => r.site === site);
 
@@ -55,15 +113,41 @@ const siteKeys = () => {
     loose.forEach((r) => keys.add(r.site));
   }
 
-  // The other direction is deliberately NOT taken. A section would have to
-  // reach every yard on it, and the place map places 21 of 65 — so the clinic
-  // and HR figures would be computed over whichever fraction happens to be
-  // placed. Filtering to Section 1c, where the period's one death occurred,
-  // reported zero fatalities in green, because ELEKO-YARD is unplaced and the
-  // yards that remain reported none. A section stays out of scope for the
-  // operational registers until every yard carries a project; see
-  // scripts/yard-placement-worksheet.csv.
-  void section;
+  // A section reaches the yards the place map puts on it.
+  //
+  // This direction was closed until now, and the reason is still true: the
+  // place map places 21 of 65 yards, so a section computes its clinic and HR
+  // figures over whichever fraction happens to be placed. Filtering to Section
+  // 1c, where the period's one death occurred, reported zero fatalities,
+  // because ELEKO-YARD carries no section and the yards that remain reported
+  // none. A confident zero over a partial register is the one outcome this
+  // dashboard exists to prevent.
+  //
+  // It is opened because the owner needs to filter by section and asked for it.
+  // What makes that safe is not this function but the coverage travelling with
+  // it: sectionCoverage() counts how much of the register a section actually
+  // reaches, filter_scope carries it, and the safety counters print that
+  // coverage instead of a bare number. A section reaching one yard of three
+  // says so. Fill scripts/yard-placement-worksheet.csv and the caveat lifts on
+  // its own -- nothing here needs changing once every yard carries a section.
+  if (section) {
+    const want = DESIG(section.site_name);
+    // The road has to agree, not only the designator. "1A - Sokoto" on the
+    // SBSH and "1A - Victoria Island" on the LCCH both read as 1a, so matching
+    // on the number alone handed a Sokoto section the Lagos yards and would
+    // have put two different highways in one filtered PDF.
+    const road = Object.keys(ROAD_ALIASES).find((p) => matchesProject(section, p)) || null;
+    const onRoad = road ? erp.filter((r) => r.project === road) : [];
+    const exact = onRoad.filter((r) => {
+      const d = r.section ? DESIG(r.section) : null;
+      return d && want && d.full === want.full;
+    });
+    const loose = exact.length ? exact : onRoad.filter((r) => {
+      const d = r.section ? DESIG(r.section) : null;
+      return d && want && d.digit === want.digit;
+    });
+    loose.forEach((r) => keys.add(r.site));
+  }
 
   SITE_KEY_CACHE = { site, org, keys };
   return keys;
@@ -785,6 +869,25 @@ dash.calc('environment_sites', {
   },
 });
 
+// La limite se redige a partir de ce qui existe vraiment. Interpoler un
+// limit_max absent donnait "5 - null" a l'ecran pour l'oxygene dissous,
+// qui est un plancher et n'a pas de plafond ; une unite absente donnait
+// "<= 45 null" sur toute la nappe et le bruit.
+const limitText = (r) => {
+  const u = r.unit ? ' ' + r.unit : '';
+  const lo = r.limit_min === null || r.limit_min === undefined ? null : r.limit_min;
+  const hi = r.limit_max === null || r.limit_max === undefined ? null : r.limit_max;
+  if (lo !== null && hi !== null) return lo + '\u2013' + hi + u;
+  if (hi !== null) return '\u2264 ' + hi + u;
+  if (lo !== null) return '\u2265 ' + lo + u;
+  return null;
+};
+
+// Une baseline que personne n'a jugee n'est pas une baseline fiable : elle
+// est non evaluee. Les faire tomber sur 'yes' affichait six parametres sans
+// aucun chiffre de reference comme credibles.
+const trustText = (c) => (c === 'No' ? 'no' : c === 'Doubtful' ? 'doubtful' : c === 'Yes' ? 'yes' : 'not assessed');
+
 dash.calc('monitoring', {
   title: 'Environment: monitoring campaigns (KPI 123)',
   description: 'Readings outside their limit values in each monitoring campaign up to the end of the period, for the filters. The last campaign is marked latest, the one before it before.',
@@ -794,11 +897,15 @@ dash.calc('monitoring', {
     if (!cur) return [];
     const { org, site } = dash.params();
     const end = new Date(Date.UTC(+cur.to.slice(0, 4), +cur.to.slice(5, 7), 0)).toISOString().slice(0, 10);
-    const rs = readings.filter((r) => orgOk(r) && siteOk(r) && r.campaign_date <= end);
+    // La garde sur campaign_date etait implicite : null <= date est faux par
+    // coercition, ce qui ecartait la baseline par accident plutot que par regle.
+    const rs = readings.filter((r) => orgOk(r) && siteOk(r) && r.campaign_date && r.campaign_date <= end);
     const outside = (r) => (r.limit_max !== null && +r.value > +r.limit_max) || (r.limit_min !== null && +r.value < +r.limit_min);
     const camps = d3.groups(rs, (r) => r.campaign_date).sort((a, b) => d3.ascending(a[0], b[0]));
     return camps.map(([date, g], i) => ({
-      campaign_date: date, readings: g.length, exceedances: g.filter(outside).length,
+      // Seules les mesures qui ont une limite entrent au denominateur, sinon
+      // le taux de depassement se dilue dans des mesures inscorables.
+      campaign_date: date, readings: g.filter((r) => r.scorable !== false).length, exceedances: g.filter(outside).length,
       latest: i === camps.length - 1 ? 'yes' : i === camps.length - 2 ? 'before' : 'no',
     }));
   },
@@ -813,12 +920,15 @@ dash.calc('monitoring_exceedances', {
     if (!cur) return [];
     const { org, site } = dash.params();
     const end = new Date(Date.UTC(+cur.to.slice(0, 4), +cur.to.slice(5, 7), 0)).toISOString().slice(0, 10);
-    const rs = readings.filter((r) => orgOk(r) && siteOk(r) && r.campaign_date <= end);
+    const rs = readings.filter((r) => orgOk(r) && siteOk(r) && r.campaign_date && r.campaign_date <= end);
     const latest = d3.max(rs, (r) => r.campaign_date);
     const outside = (r) => (r.limit_max !== null && +r.value > +r.limit_max) || (r.limit_min !== null && +r.value < +r.limit_min);
     return rs.filter((r) => r.campaign_date === latest && outside(r)).map((r) => ({
-      key: r.station + ' · ' + r.parameter, parameter: r.parameter, station: r.station, value: +r.value,
-      limit: r.limit_min !== null ? `${r.limit_min}–${r.limit_max} ${r.unit}` : `≤ ${r.limit_max} ${r.unit}`, unit: r.unit,
+      // Le domaine entre dans la cle : les deux profondeurs de sol echantillonnent
+      // les memes stations pour des parametres homonymes, et une ligne ecrasait l'autre.
+      key: (r.domain || '') + ' · ' + r.station + ' · ' + r.parameter,
+      parameter: r.parameter, station: r.station, domain: r.domain || null, value: +r.value,
+      limit: limitText(r), unit: r.unit,
     }));
   },
 });
@@ -837,20 +947,28 @@ dash.calc('monitoring_vs_baseline', {
     const latest = d3.max(rs, (r) => r.campaign_date);
     const now = rs.filter((r) => r.campaign_date === latest);
 
-    return d3.groups(now, (r) => r.parameter).map(([parameter, g]) => {
+    return d3.groups(now, (r) => (r.domain || '') + String.fromCharCode(31) + r.parameter).map(([, g]) => {
       const mean = d3.mean(g, (r) => +r.value);
       const first = g[0];
+      const parameter = first.parameter;
       const bmin = first.baseline_min, bmax = first.baseline_max;
       const outside = (r) => (r.limit_max !== null && +r.value > +r.limit_max)
                           || (r.limit_min !== null && +r.value < +r.limit_min);
       // Sans baseline chiffree il n'y a rien a comparer : direction reste vide
       // plutot que de prendre "inside" par defaut, qui serait une affirmation.
       let direction = null;
-      if (bmin !== null && bmax !== null && mean !== undefined) {
+      // Un ecart de plus de cent fois entre la mesure et l'etendue de reference
+      // n'est pas un changement de l'environnement, c'est un desaccord d'unite.
+      // Le CO est etiquete µg/m3 et saisi en mg/m3 : sans cette garde il se lit
+      // "below" a chaque campagne, soit un air mille fois plus pur qu'avant
+      // travaux. On prefere ne rien affirmer plutot que d'affirmer cela.
+      const scaleOff = bmin !== null && bmax !== null && mean !== undefined && mean !== 0
+        && (mean > bmax * 100 || mean * 100 < bmin);
+      if (bmin !== null && bmax !== null && mean !== undefined && !scaleOff) {
         direction = mean > bmax ? 'above' : mean < bmin ? 'below' : 'inside';
       }
       return {
-        key: parameter,
+        key: (first.domain || '') + ' / ' + parameter,
         parameter,
         unit: first.unit || null,
         domain: first.domain || null,
@@ -861,11 +979,81 @@ dash.calc('monitoring_vs_baseline', {
         baseline_avg: first.baseline_avg,
         baseline_max: bmax,
         direction,
+        // Rendu visible plutot que tu, pour que la case vide s'explique.
+        unit_mismatch: scaleOff ? 'yes' : null,
         exceedances: g.filter(outside).length,
-        limit: first.limit_min !== null ? `${first.limit_min}–${first.limit_max}` : (first.limit_max !== null ? `≤ ${first.limit_max}` : null),
-        baseline_trusted: first.baseline_confidence === 'No' ? 'no' : (first.baseline_confidence === 'Doubtful' ? 'doubtful' : 'yes'),
+        limit: limitText(first),
+        baseline_trusted: trustText(first.baseline_confidence),
       };
     }).sort((a, b) => d3.descending(a.exceedances, b.exceedances) || d3.ascending(a.parameter, b.parameter));
+  },
+});
+
+/* ------------------------------------------------------------------ environment: the ESIA reference */
+// Les trois cartes de campagne ne s'allument qu'une fois un trimestre saisi.
+// La baseline, elle, est deja la : 950 mesures qui ne s'affichaient nulle part.
+// C'est la reference contre laquelle tout le suivi sera lu, donc elle se montre,
+// y compris la ou le fichier ESIA juge lui-meme sa propre mesure non credible.
+dash.calc('env_baseline', {
+  title: 'Environment: the ESIA baseline, parameter by parameter',
+  description: 'The state the ESIA recorded before works began: the range measured across its stations, the regulatory limit that applies, and whether the ESIA file itself judges that baseline credible. A parameter whose baseline is not credible is kept and flagged rather than dropped, because a reading compared against a wrong reference reads as a change that never happened.',
+  inputs: ['dd_env_monitoring'],
+  fn: (readings) => {
+    const rs = (readings || []).filter((r) => orgOk(r) && siteOk(r) && r.is_baseline);
+    if (!rs.length) return [];
+    const RANK = { no: 0, doubtful: 1, yes: 2 };
+    return d3.groups(rs, (r) => (r.domain || '') + String.fromCharCode(31) + r.parameter).map(([, g]) => {
+      const first = g[0];
+      const parameter = first.parameter;
+      const vals = g.map((r) => +r.value).filter((v) => Number.isFinite(v));
+      const trusted = trustText(first.baseline_confidence);
+      return {
+        key: (first.domain || '') + ' / ' + parameter,
+        parameter,
+        unit: first.unit || null,
+        domain: first.domain || null,
+        // Stations distinctes, pas nombre de relevés : les deux coincident
+        // aujourd'hui parce que l'ESIA a mesure chaque parametre une fois par
+        // station, et cesseront de coincider des le premier doublon.
+        stations: new Set(g.map((r) => r.station).filter(Boolean)).size || null,
+        // Mesure si elle existe, sinon la valeur du fichier. Jamais zero par defaut.
+        range: vals.length
+          ? (Math.round(d3.min(vals) * 1000) / 1000) + ' - ' + (Math.round(d3.max(vals) * 1000) / 1000)
+          : null,
+        baseline_avg: first.baseline_avg === undefined ? null : first.baseline_avg,
+        limit: limitText(first),
+        trusted,
+      };
+    }).sort((a, b) => d3.ascending(RANK[a.trusted], RANK[b.trusted])
+      || d3.ascending(a.domain || '', b.domain || '')
+      || d3.ascending(a.parameter, b.parameter));
+  },
+});
+
+dash.calc('env_baseline_domains', {
+  title: 'Environment: baseline coverage by domain',
+  description: 'How much of the ESIA baseline each environmental domain carries, and how many of its parameters rest on a baseline the ESIA file marks as doubtful or not credible. The unreliable count is what decides whether this quarter can be read against the reference at all.',
+  inputs: ['dd_env_monitoring'],
+  fn: (readings) => {
+    const rs = (readings || []).filter((r) => orgOk(r) && siteOk(r) && r.is_baseline);
+    if (!rs.length) return [];
+    return d3.groups(rs, (r) => r.domain || 'unassigned').map(([domain, g]) => {
+      const params = d3.groups(g, (r) => r.parameter);
+      const conf = (name) => params.filter(([, p]) => p[0].baseline_confidence === name).length;
+      // Un parametre que le fichier n'a jamais juge ne tombe plus dans la colonne
+      // propre : il a sa propre colonne, sinon il se lit comme fiable.
+      const unassessed = params.filter(([, p]) => !p[0].baseline_confidence).length;
+      return {
+        key: domain,
+        domain,
+        parameters: params.length,
+        stations: new Set(g.map((r) => r.station).filter(Boolean)).size || null,
+        readings: g.length,
+        doubtful: conf('Doubtful'),
+        not_credible: conf('No'),
+        unassessed,
+      };
+    }).sort((a, b) => d3.descending(a.not_credible, b.not_credible) || d3.ascending(a.domain, b.domain));
   },
 });
 
@@ -1393,7 +1581,7 @@ dash.calc('monitoring_sites', {
     if (!cur) return [];
     const { org } = dash.params();
     const end = new Date(Date.UTC(+cur.to.slice(0, 4), +cur.to.slice(5, 7), 0)).toISOString().slice(0, 10);
-    const rs = readings.filter((r) => orgOk(r) && siteOk(r) && r.campaign_date <= end);
+    const rs = readings.filter((r) => orgOk(r) && siteOk(r) && r.campaign_date && r.campaign_date <= end);
     const latest = d3.max(rs, (r) => r.campaign_date);
     const outside = (r) => (r.limit_max !== null && +r.value > +r.limit_max) || (r.limit_min !== null && +r.value < +r.limit_min);
     return sites.filter((s) => !org || s.org === org).map((s) => ({ site: s.site, site_name: s.site_name, exceedances: rs.filter((r) => r.site === s.site && r.campaign_date === latest && outside(r)).length }));
@@ -1935,6 +2123,197 @@ const hrSplit = (rows, month) => {
     .map((r) => ({ label: r.name, headcount: +r.headcount || 0, pct: hrPct(+r.headcount || 0, total) }));
 };
 
+/* ------------------------------------------------- le filtre et les effectifs
+
+   POURQUOI LE REGISTRE REMPLACE LE TABLEAU ENTREPRISE DES QU ON FILTRE.
+   Le releve mensuel ne ventile par chantier que l effectif. hr_gender,
+   hr_nationality, hr_divisions, hr_departments, hr_roles et hr_employment
+   sont des totaux ENTREPRISE: pas une de leurs lignes ne nomme un chantier.
+   Les dessiner sous un filtre "Lagga Yard", c est imprimer les milliers de
+   personnes de la societe sous le nom d un chantier qui en compte neuf cents,
+   avec une mention "company-wide" en petit a cote. Le registre employes
+   (reg_gender, reg_nationality, reg_division, reg_department,
+   reg_labour_type, reg_category) porte les memes dimensions PAR CHANTIER:
+   c est la seule source qui puisse repondre au filtre, donc c est elle qui
+   parle des qu un chantier ou une section est selectionne.
+
+   LES DEUX SOURCES NE SONT PAS CENSEES COINCIDER, ET C EST UNE INFORMATION
+   POUR LE LECTEUR, PAS UN BUG A MASQUER. Le registre est un INSTANTANE DATE
+   (snapshot_on); le releve est MENSUEL. Sur les chantiers communs le registre
+   compte plusieurs centaines de personnes de plus que le dernier mois -- des
+   transferts et deux dates d arretee differentes, pas une erreur. Aucun des
+   deux chiffres n est corrige pour ressembler a l autre: chaque ligne rendue
+   porte scope_source et scope_asof pour que la carte dise lequel elle montre
+   et de quand il date.
+
+   CE QUI N EST JAMAIS FAIT. Aucun total entreprise n est reparti, proratise
+   ni estime par chantier. Quand la selection n atteint aucun chantier du
+   registre, le calcul rend un tableau VIDE marque scope_source 'none'; il ne
+   retombe pas sur le chiffre entreprise. Une carte vide qui le dit vaut mieux
+   qu une carte pleine qui ment.                                             */
+
+// Les jeux reg_* ne sont pas declares en `inputs`. Ils arrivent du meme flux
+// que le reste, mais un flux plus ancien ne les porte pas, et le shim leve
+// "Unknown source" pour une entree absente: la carte afficherait alors
+// "Failed to load" meme sans filtre. Lus a la main, un jeu absent vaut une
+// absence de couverture, pas une panne.
+const skRawRows = (name) => {
+  const d = (typeof window !== 'undefined' ? window : globalThis).SK_DATA;
+  return (d && Array.isArray(d[name])) ? d[name] : [];
+};
+
+// reg_* et hr_sites portent le NOM imprime du chantier ("Lagga Yard"),
+// siteKeys() rend des CODES ("LAGGA-YARD"). erp_sites est le seul endroit ou
+// les deux se rencontrent, donc toute traduction passe par lui.
+const skSiteName = (v) => String(v === null || v === undefined ? '' : v).trim().toLowerCase();
+
+/* Ce que le filtre courant demande aux effectifs.
+
+     filtered  un chantier ou une section est selectionne. Un filtre
+               d organisation seul n en est pas un: siteKeys() rend null et le
+               comportement company-wide reste inchange, mention comprise.
+     names     les noms de chantiers que la selection atteint, de quoi lire
+               reg_* et hr_sites, qui sont nommes et non codes.
+     label     le nom de ce qui est filtre, pour que la carte le dise.
+     asof      la date de l instantane du registre. Ce n est pas le mois du
+               releve et les deux sont affichees telles quelles.
+     missing   les chantiers de la selection que le registre ne porte pas.
+               Un chantier absent du registre n est pas un chantier vide: la
+               carte peut le nommer au lieu de compter le reste comme le tout. */
+const hrScope = () => {
+  const keys = siteKeys();
+  const reg = skRawRows('reg_sites');
+  const asof = (reg.find((r) => r.snapshot_on) || {}).snapshot_on || null;
+  if (!keys) return { filtered: false, names: null, label: null, asof, yards: null, missing: [] };
+  const { site } = dash.params();
+  const erp = skRawRows('erp_sites');
+  const reached = erp.filter((s) => keys.has(s.site) && s.site_name);
+  const held = new Set(reg.map((r) => skSiteName(r.site_name)));
+  const named = erp.find((s) => s.site === site)
+    || skRawRows('dd_sites').find((s) => s.site === site) || null;
+  return {
+    filtered: true,
+    names: new Set(reached.map((s) => skSiteName(s.site_name))),
+    label: (named && named.site_name) || site || null,
+    asof,
+    yards: reached.length,
+    missing: reached.filter((s) => !held.has(skSiteName(s.site_name))).map((s) => s.site_name),
+  };
+};
+
+// Une dimension du registre, repliee sur les chantiers de la selection.
+// Rend null -- pas un tableau vide, pas zero -- quand aucun chantier atteint
+// n est au registre: "le registre ne couvre pas cette selection" et "personne
+// sur ce chantier" sont deux faits differents et ne doivent pas se ressembler.
+const hrRegDim = (dataset, sc) => {
+  if (!sc.filtered || !sc.names || !sc.names.size) return null;
+  const rows = skRawRows(dataset).filter((r) => sc.names.has(skSiteName(r.site_name)));
+  if (!rows.length) return null;
+  const by = new Map();
+  rows.forEach((r) => {
+    const n = r.name === null || r.name === undefined || String(r.name).trim() === ''
+      ? '(not recorded)' : String(r.name);
+    by.set(n, (by.get(n) || 0) + (+r.headcount || 0));
+  });
+  return Array.from(by, (e) => ({ name: e[0], headcount: e[1] }))
+    .sort((a, b) => b.headcount - a.headcount || a.name.localeCompare(b.name));
+};
+
+// La phrase qui remplace la mention "company-wide" de la carte. Ecrite ici et
+// non dans la page, parce qu elle depend de la source qui a repondu et que
+// seule la source le sait.
+const hrNote = (source, sc, why) => {
+  if (source === 'company') return 'company-wide';
+  const who = sc.label || 'this selection';
+  // Deux facons de n avoir rien a dire, et elles ne se disent pas pareil:
+  // absent du registre, ou absent du dernier mois du releve.
+  if (source === 'none') {
+    return who + (why === 'monthly'
+      ? ' \u00b7 no row in the latest monthly HR report'
+      : ' \u00b7 not covered by the employee register');
+  }
+  if (source === 'register') {
+    const base = who + ' \u00b7 employee register, ' + SK.format(sc.asof, 'date');
+    return sc.missing.length
+      ? base + ' \u00b7 ' + (sc.yards - sc.missing.length) + ' of ' + sc.yards + ' yards'
+      : base;
+  }
+  if (source === 'monthly-site') return who + ' \u00b7 monthly HR report';
+  return who;
+};
+
+/* Le tampon que la carte lit pour remplacer sa mention "company-wide" par
+   quelque chose de vrai. Pose sur CHAQUE ligne rendue, parce que ces calculs
+   rendent des tableaux de lignes et qu un dessin lit une ligne.
+
+     scope_source  'company'       le tableau entreprise du releve mensuel,
+                                   aucun chantier filtre: la mention
+                                   "company-wide" est alors justifiee.
+                   'register'      le registre employes, replie sur les
+                                   chantiers de la selection.
+                   'monthly-site'  le releve mensuel, par la seule de ses
+                                   tables qui descende au chantier (hr_sites).
+                   'none'          rien ne couvre cette selection; le tableau
+                                   est vide et le reste.
+     scope_label   le nom de ce qui est filtre, null sans filtre.
+     scope_note    la phrase prete a afficher, les trois cas couverts.
+     scope_asof    la date de l instantane, sur les lignes qui en viennent.
+     scope_yards   combien de chantiers la selection atteint.
+     scope_missing combien d entre eux manquent AU REGISTRE. Null sur une
+                   ligne qui ne vient pas du registre: ce serait un chiffre
+                   de couverture pose sur une autre source.                 */
+const hrStamp = (rows, source, sc, extra) => (rows || []).map((r) => Object.assign({}, r, {
+  scope_source: source,
+  scope_label: sc.label,
+  scope_note: hrNote(source, sc),
+  scope_asof: source === 'register' ? sc.asof : null,
+  scope_yards: sc.filtered ? sc.yards : null,
+  scope_missing: source === 'register' ? sc.missing.length : null,
+}, extra || {}));
+
+/* Ce que rend un calcul quand le registre ne couvre pas la selection: un
+   tableau VIDE, qui porte sur lui-meme de quoi dire pourquoi.
+
+   Vide, parce que c est la seule reponse vraie: le chiffre entreprise serait
+   un mensonge et un zero en serait un autre. Chaque carte a deja son etat
+   vide, elle n affiche donc rien de faux en attendant.
+
+   Les drapeaux sont poses sur le TABLEAU et non sur une ligne, faute de ligne
+   ou les poser. Array.isArray reste vrai et length vaut 0, donc aucun dessin
+   existant ne change de comportement; celui qui veut dire pourquoi lit
+   data.scope_note (data-draw="scopesrc" sait le faire) ou le calcul hr_scope,
+   qui rend toujours une ligne, lui. */
+const hrNoScope = (sc, why) => {
+  const out = [];
+  out.scope_source = 'none';
+  out.scope_label = sc.label;
+  out.scope_note = hrNote('none', sc, why);
+  out.scope_asof = sc.asof;
+  out.scope_yards = sc.yards;
+  out.scope_missing = sc.missing ? sc.missing.length : null;
+  // 'register': aucun chantier de la selection n est au registre.
+  // 'monthly':  aucun n apparait dans la table mensuelle par chantier.
+  out.scope_reason = why || 'register';
+  return out;
+};
+
+// Les quatre barres de composition suivent exactement la meme regle, donc
+// elles partagent le meme corps: sans filtre le tableau entreprise, avec un
+// filtre le registre, et rien quand le registre ne couvre pas la selection.
+//
+// hrOutOfScope n est volontairement consulte que dans le premier cas: il juge
+// le RELEVE mensuel, et un chantier absent du dernier mois peut tres bien
+// etre au registre. Le registre repond pour lui-meme, a sa propre date.
+const hrSplitScoped = (dataset, rows, months, scope) => {
+  const sc = hrScope();
+  if (!sc.filtered) {
+    return hrStamp(hrOutOfScope(scope) ? [] : hrSplit(rows, (hrLatest(months) || {}).month), 'company', sc);
+  }
+  const reg = hrRegDim(dataset, sc);
+  if (!reg) return hrNoScope(sc);
+  return hrStamp(hrSplit(reg, null), 'register', sc);
+};
+
 /* What the month's worker grievances were about.
  *
  * The count on the card says 13 were raised and 10 were urgent; it cannot say
@@ -1976,7 +2355,24 @@ dash.calc('hr_now', {
     // headcount fell through to the company figure, so filtering to a highway
     // section printed all 14,404 people under that section's name -- directly
     // above this tab's own note saying nothing is reported for it.
-    if (hrOutOfScope(scope)) return [{ ...EMPTY_HR }];
+    //
+    // company_scope_ok est pose ICI AUSSI, et c est le point: `scopehide` ne
+    // masque que sur un refus EXPLICITE, et EMPTY_HR ne portait pas le champ.
+    // Les 15 chantiers des 65 que le dernier releve mensuel n enumere pas
+    // (Eleko/Refinery, Wali, Okobo, Ikot Inyang Esuk...) passent par ici: le
+    // drapeau sortait `undefined`, aucune carte ne se masquait, et "Clinic
+    // cases by department" et "Main conditions treated" affichaient les 7554
+    // cas de TOUTE la societe sous le nom d un seul chantier -- exactement la
+    // plainte que ce travail ferme pour les 50 autres.
+    //
+    // 'no' et non 'yes': une selection que le registre ne sait pas lire est le
+    // cas ou une carte company-wide ment le plus, pas le moins. Le cas `!r`
+    // ci-dessus ne le pose pas, lui: rien n est charge, rien n est filtre, et
+    // masquer des cartes faute de donnees ne dirait pas la meme chose.
+    if (hrOutOfScope(scope)) {
+      const sc = (scope || [])[0] || {};
+      return [{ ...EMPTY_HR, company_scope_ok: 'no', scope_label: sc.site_name || sc.org || null }];
+    }
     const m = r.month;
     const pick = (rows, names) => d3.sum((rows || []).filter((x) => x.month === m && names.includes(x.name)), (x) => +x.headcount || 0);
     // The company figure stays the denominator for every share on this tab.
@@ -2006,6 +2402,12 @@ dash.calc('hr_now', {
       site_scoped: siteScoped,
       // A string, because `pick` matches on the rendered value.
       scoped: siteScoped ? 'yes' : 'no',
+      // Le verdict que lit `scopehide`. Des qu un site ou une section est
+      // choisi, tout ce que la source ne ventile pas -- genre, nationalite,
+      // divisions, qualite du registre -- cesse de pouvoir repondre, et sa
+      // carte quitte la page au lieu d afficher le total entreprise sous le
+      // nom du chantier. L effectif, lui, se ventile et reste.
+      company_scope_ok: siteScoped ? 'no' : 'yes',
       scope_label: siteScoped ? (sc.site_name || sc.org) : null,
       active_sites: siteScoped ? (sc.site_yards || 1) : (r.active_sites == null ? null : +r.active_sites),
       company_active_sites: r.active_sites == null ? null : +r.active_sites,
@@ -2076,105 +2478,232 @@ dash.calc('hr_now', {
 
 dash.calc('hr_months', {
   title: 'Workforce by month',
-  description: 'The headcount in each monthly HR snapshot, oldest first. One bar per month sent in; the series grows as months are added.',
-  inputs: ['hr_month', 'filter_scope'],
-  fn: (months, scope) => {
-    if (hrOutOfScope(scope)) return [];
+  description: 'The headcount in each monthly HR snapshot, oldest first. Company-wide while nothing is filtered; under a site or section filter the same monthly report summed over the yards the selection reaches. A month in which none of them appears stays null, so the series breaks rather than falling to zero.',
+  inputs: ['hr_month', 'filter_scope', 'hr_sites'],
+  fn: (months, scope, sites) => {
+    const sc = hrScope();
+    if (!sc.filtered && hrOutOfScope(scope)) return [];
     const rows = (months || []).filter((r) => r && r.month).slice().sort((a, b) => (a.month < b.month ? -1 : 1));
     const last = rows[rows.length - 1];
-    if (!last) return [];
+    if (!last) return sc.filtered ? hrNoScope(sc, 'monthly') : [];
     // The 12 months to the latest snapshot, like every other monthly chart on
     // the dashboard. Months with no snapshot draw nothing, which is the point:
     // the gaps say how much of the year has actually been collected.
-    const by = new Map(rows.map((r) => [r.month, r]));
     const [y, m] = last.month.split('-').map(Number);
-    return d3.range(11, -1, -1).map((k) => {
-      const mo = new Date(Date.UTC(y, m - 1 - k, 1)).toISOString().slice(0, 7);
+    const win = d3.range(11, -1, -1).map((k) => new Date(Date.UTC(y, m - 1 - k, 1)).toISOString().slice(0, 7));
+
+    /* Avec un filtre, la serie vient de hr_sites: c est le seul jeu MENSUEL
+       qui descende au chantier. Le registre ne peut pas la porter -- il est
+       un instantane date, une seule colonne, et en tirer douze mois serait
+       inventer onze points.
+
+       LE PARTAGE DIRECT / SOUS-TRAITANT NE SUIT PAS. Il n existe qu au total
+       entreprise (hr_month.subcontractors), et hr_sites ne porte qu un
+       effectif par chantier. Verser cet effectif sous "Direct employees"
+       affirmerait que pas un sous-traitant ne travaille la. Les deux series
+       sortent donc a null, le total sort sous `headcount`, et split_known
+       'no' le dit pour que la carte montre une serie unique au lieu de deux
+       series vides. */
+    if (sc.filtered) {
+      const scoped = new Map();
+      (sites || []).forEach((r) => {
+        if (!r || !r.month || !sc.names.has(skSiteName(r.name))) return;
+        scoped.set(r.month, (scoped.get(r.month) || 0) + (+r.headcount || 0));
+      });
+      if (!scoped.size) return hrNoScope(sc, 'monthly');
+      return hrStamp(win.map((mo) => {
+        // Un mois ou aucun chantier de la selection n apparait est un mois
+        // sans mesure, pas un mois sans personne: null, jamais zero.
+        const v = scoped.has(mo) ? scoped.get(mo) : null;
+        return { month: mo, active: v, headcount: v, subcontractors: null, own_staff: null };
+      }), 'monthly-site', sc, { split_known: 'no' });
+    }
+
+    const by = new Map(rows.map((r) => [r.month, r]));
+    return hrStamp(win.map((mo) => {
       const r = by.get(mo);
       // A month with no snapshot is unknown, not a month of nobody. The bars
       // skip a null the same way they skip a zero, but the tooltip then reads
       // an em dash instead of "0 people", and the figures cannot contradict the
       // hero card above, which already nulls these fields.
-      if (!r) return { month: mo, active: null, subcontractors: null, own_staff: null };
+      if (!r) return { month: mo, active: null, headcount: null, subcontractors: null, own_staff: null };
       const active = +r.active || null;
       const sub = r.subcontractors == null ? null : +r.subcontractors;
-      return { month: mo, active, subcontractors: sub, own_staff: active == null ? null : active - (sub || 0) };
-    });
+      return { month: mo, active, headcount: active, subcontractors: sub, own_staff: active == null ? null : active - (sub || 0) };
+    }), 'company', sc, { split_known: 'yes' });
   },
 });
 
+// hr_divisions est un tableau entreprise; reg_division porte la meme
+// ventilation chantier par chantier. Voir le bloc "le filtre et les
+// effectifs" plus haut pour la regle et pour les deux dates.
 dash.calc('hr_division_split', {
   title: 'Where they work, by division',
-  description: 'The headcount split across the operating divisions in the latest snapshot. Company-wide.',
+  description: 'The headcount split across the operating divisions. Company-wide while nothing is filtered; from the dated employee register when a site or a section is selected, because the monthly report records no division against a yard.',
   inputs: ['hr_divisions', 'hr_month', 'filter_scope'],
-  fn: (rows, months, scope) => (hrOutOfScope(scope) ? [] : hrSplit(rows, (hrLatest(months) || {}).month)),
+  fn: (rows, months, scope) => hrSplitScoped('reg_division', rows, months, scope),
 });
 
+// hr_employment est un tableau entreprise; reg_labour_type porte l employeur
+// par personne, donc par chantier.
 dash.calc('hr_employment_split', {
   title: 'Employment type',
-  description: 'Direct employees against subcontractor workers in the latest snapshot. Company-wide.',
+  description: 'Direct employees against subcontractor workers. Company-wide while nothing is filtered; from the dated employee register when a site or a section is selected, because the monthly report records no employment type against a yard.',
   inputs: ['hr_employment', 'hr_month', 'filter_scope'],
-  fn: (rows, months, scope) => (hrOutOfScope(scope) ? [] : hrSplit(rows, (hrLatest(months) || {}).month)),
+  fn: (rows, months, scope) => hrSplitScoped('reg_labour_type', rows, months, scope),
 });
 
+// hr_gender est un tableau entreprise; reg_gender porte le genre par
+// personne, donc par chantier.
 dash.calc('hr_gender_split', {
   title: 'Gender',
-  description: 'The gender recorded on the register in the latest snapshot, including those with none recorded. Company-wide. IFC PS2 asks for this; it is not a performance figure but it is a reported one.',
+  description: 'The gender recorded on the register, including those with none recorded. Company-wide while nothing is filtered; from the dated employee register when a site or a section is selected. IFC PS2 asks for this; it is not a performance figure but it is a reported one.',
   inputs: ['hr_gender', 'hr_month', 'filter_scope'],
-  fn: (rows, months, scope) => (hrOutOfScope(scope) ? [] : hrSplit(rows, (hrLatest(months) || {}).month)),
+  fn: (rows, months, scope) => hrSplitScoped('reg_gender', rows, months, scope),
 });
 
+// hr_nationality est un tableau entreprise; reg_nationality porte la
+// nationalite par personne, donc par chantier. Le contenu local d un
+// chantier est precisement ce qu un preteur demande par chantier.
 dash.calc('hr_nationality_split', {
   title: 'Nationality',
-  description: 'Nigerian against non-Nigerian workers in the latest snapshot -- the local-content figure a lender asks for. Company-wide.',
+  description: 'Nigerian against non-Nigerian workers -- the local-content figure a lender asks for. Company-wide while nothing is filtered; from the dated employee register when a site or a section is selected, because the monthly report records no nationality against a yard.',
   inputs: ['hr_nationality', 'hr_month', 'filter_scope'],
-  fn: (rows, months, scope) => (hrOutOfScope(scope) ? [] : hrSplit(rows, (hrLatest(months) || {}).month)),
+  fn: (rows, months, scope) => hrSplitScoped('reg_nationality', rows, months, scope),
 });
 
 dash.calc('hr_site_rows', {
   title: 'Headcount by site',
-  description: 'Every active site in the monthly HR report, largest first, and a final row for anyone the register holds with no site recorded. How many that is depends on the month and on where the figures came from: a screen that scrolls leaves people unaccounted for, a full register export does not.',
+  description: 'Every active site in the monthly HR report, largest first, and a final row for anyone the register holds with no site recorded. How many that is depends on the month and on where the figures came from: a screen that scrolls leaves people unaccounted for, a full register export does not. Under a site or section filter it lists only the yards the selection reaches, and no remainder row.',
   inputs: ['hr_sites', 'hr_month', 'erp_sites', 'filter_scope'],
   fn: (rows, months, register, scope) => {
-    if (hrOutOfScope(scope)) return [];
+    const sc = hrScope();
+    if (!sc.filtered && hrOutOfScope(scope)) return [];
     const r = hrLatest(months) || {};
+    // Le filtre nomme des chantiers, la carte ne doit donc lister que
+    // ceux-la. Elle listait les 51 du mois, c est a dire toute l entreprise,
+    // sous le nom d un seul. hr_sites descend au chantier, donc il n y a rien
+    // a changer de source ici: il suffisait de filtrer.
+    const mine = sc.filtered
+      ? (rows || []).filter((x) => x && x.month === r.month && sc.names.has(skSiteName(x.name)))
+      : (rows || []);
+    if (sc.filtered && !mine.length) return hrNoScope(sc, 'monthly');
     const others = r.active_sites && r.sites_itemised ? r.active_sites - r.sites_itemised : null;
     // With every active site listed, what is left over is not a site at all:
     // it is the people the register holds with no site against their name.
     // Labelling that "other sites" would invent somewhere for them to be.
     const label = others > 0 ? `Other sites (${others})` : 'No site recorded';
-    const out = hrRank(rows, r.month, r.company_active || r.active, label);
+    // Sous filtre, aucune ligne de reste: la difference entre le total
+    // entreprise et la selection n est pas un chantier de la selection, et
+    // les parts se lisent sur l effectif atteint, pas sur celui de la boite.
+    const total = sc.filtered ? d3.sum(mine, (x) => +x.headcount || 0) : (r.company_active || r.active);
+    const out = hrRank(mine, r.month, total, sc.filtered ? null : label);
     // The site filter works on the register's CODE; these rows carry the name
     // the HR screen prints. Match them up where the names agree, and leave
     // `site` null where they do not rather than inventing a code: a click
     // that filtered the page to a code nothing else uses would empty every
     // other tab without saying why.
     const byName = new Map((register || []).map((s) => [String(s.site_name || '').trim().toLowerCase(), s.site]));
-    return out.map((x) => Object.assign({}, x, {
+    return hrStamp(out.map((x) => Object.assign({}, x, {
       site: x.kind === 'gap' ? null : byName.get(String(x.label).trim().toLowerCase()) || null,
-    }));
+    })), sc.filtered ? 'monthly-site' : 'company', sc);
   },
 });
 
 dash.calc('hr_department_rows', {
   title: 'Headcount by department',
-  description: 'The departments itemised in the monthly HR report, largest first, and the remainder of the workforce as one further row.',
+  description: 'The departments itemised in the monthly HR report, largest first, and the remainder of the workforce as one further row. Under a site or section filter the figures come from the dated employee register instead, the only source that records a department against a yard; the register itemises everyone, so there is no remainder row and no month to match.',
   inputs: ['hr_departments', 'hr_month', 'filter_scope'],
   fn: (rows, months, scope) => {
-    if (hrOutOfScope(scope)) return [];
-    const r = hrLatest(months) || {};
-    return hrRank(rows, r.month, r.company_active || r.active, 'Departments not itemised in the report');
+    const sc = hrScope();
+    if (!sc.filtered) {
+      if (hrOutOfScope(scope)) return [];
+      const r = hrLatest(months) || {};
+      return hrStamp(hrRank(rows, r.month, r.company_active || r.active, 'Departments not itemised in the report'), 'company', sc);
+    }
+    // hr_departments ne nomme aucun chantier: filtre, il repetait le total
+    // entreprise sous le nom du chantier choisi. Le registre porte un
+    // departement par personne, donc par chantier.
+    const reg = hrRegDim('reg_department', sc);
+    if (!reg) return hrNoScope(sc);
+    // Pas de ligne "non ventile": au registre chaque personne du chantier
+    // porte un departement, "(not recorded)" compris, donc les barres
+    // additionnent deja l effectif du chantier. Il n y a pas de reste a
+    // montrer, et en fabriquer un contre le total entreprise serait faux.
+    return hrStamp(hrRank(reg, null, d3.sum(reg, (x) => x.headcount), null), 'register', sc);
   },
 });
 
 dash.calc('hr_role_rows', {
   title: 'Headcount by job role',
-  description: 'The job roles itemised in the monthly HR report, largest first, and the remainder of the workforce as one further row.',
+  description: 'The job roles itemised in the monthly HR report, largest first, and the remainder of the workforce as one further row. Under a site or section filter the only per-yard source is the employee register, whose department column IS the trade, so the rows then repeat the department card; scope_dimension and scope_same_as say so rather than passing it off as a second measurement.',
   inputs: ['hr_roles', 'hr_month', 'filter_scope'],
   fn: (rows, months, scope) => {
-    if (hrOutOfScope(scope)) return [];
-    const r = hrLatest(months) || {};
-    return hrRank(rows, r.month, r.company_active || r.active, 'Roles not itemised in the report');
+    const sc = hrScope();
+    if (!sc.filtered) {
+      if (hrOutOfScope(scope)) return [];
+      const r = hrLatest(months) || {};
+      return hrStamp(hrRank(rows, r.month, r.company_active || r.active, 'Roles not itemised in the report'),
+        'company', sc, { scope_dimension: 'role' });
+    }
+    /* Le registre ne porte pas de metier a lui: sa colonne department EST le
+       metier (Concrete Works, Driver, Laboratory, Plant Operator). Filtree,
+       cette carte montre donc les memes barres que "Headcount by department"
+       juste au-dessus. C est dit plutot que deguise:
+         scope_dimension 'trade'  ce que les barres mesurent reellement,
+         scope_same_as            la carte jumelle, pour que celle-ci se
+                                  masque ou change de titre au lieu de passer
+                                  pour une seconde mesure independante.
+       La seule autre option serait de ventiler le total entreprise des
+       metiers par chantier, c est a dire d inventer les chiffres. */
+    const reg = hrRegDim('reg_department', sc);
+    if (!reg) return hrNoScope(sc);
+    return hrStamp(hrRank(reg, null, d3.sum(reg, (x) => x.headcount), null), 'register', sc,
+      { scope_dimension: 'trade', scope_same_as: 'hr_department_rows' });
+  },
+});
+
+/* Une ligne, toujours, pour les cartes Effectifs.
+
+   Les calculs ci-dessus tamponnent chacune de leurs lignes, ce qui suffit a
+   une carte qui en dessine. Il reste le cas ou il n y a aucune ligne -- le
+   registre ne couvre pas la selection -- et celui d un en-tete de section qui
+   doit parler avant que la carte ait dessine quoi que ce soit. Ce calcul rend
+   une ligne dans tous les cas, filtre ou non, vide ou non.
+
+   Il dit aussi ce que les deux sources ne disent pas ensemble: scope_month est
+   le mois du releve, scope_asof la date de l instantane du registre. Les deux
+   sont ecrits, parce qu ils ne sont pas censes coincider et que le lecteur a
+   le droit de savoir lequel il regarde. */
+dash.calc('hr_scope', {
+  title: 'Workforce: where the figures come from',
+  description: 'Which source answers the workforce breakdowns under the current filter: the company-wide monthly report when nothing is selected, the dated employee register when a site or a section is, and nothing at all when the register does not cover the selection. Carries both dates, the number of yards reached and the names of those the register does not hold.',
+  inputs: ['hr_month', 'filter_scope'],
+  fn: (months) => {
+    const sc = hrScope();
+    const covered = sc.filtered ? sc.yards - sc.missing.length : null;
+    const source = !sc.filtered ? 'company' : (covered ? 'register' : 'none');
+    return [{
+      filtered: sc.filtered ? 'yes' : 'no',
+      // La source des six cartes alimentees par le registre.
+      scope_source: source,
+      // Celle des deux cartes que le releve mensuel sait deja ventiler par
+      // chantier: "Headcount by site" et "Headcount by month".
+      scope_source_monthly: sc.filtered ? 'monthly-site' : 'company',
+      scope_label: sc.label,
+      scope_note: hrNote(source, sc),
+      scope_note_monthly: hrNote(sc.filtered ? 'monthly-site' : 'company', sc),
+      // La date de l instantane du registre, et le mois du releve. Deux
+      // dates, deux chiffres, aucune des deux corrigee pour l autre.
+      scope_asof: sc.asof,
+      scope_month: (hrLatest(months) || {}).month || null,
+      scope_yards: sc.filtered ? sc.yards : null,
+      scope_yards_covered: covered,
+      scope_missing: sc.filtered ? sc.missing.length : null,
+      // Nommes, pour qu un chantier absent du registre soit visible plutot
+      // que fondu dans un total qui ne le contient pas.
+      scope_missing_names: sc.filtered && sc.missing.length ? sc.missing.join(', ') : null,
+    }];
   },
 });
 
@@ -2280,6 +2809,9 @@ dash.calc('filter_scope', {
     const erp = keys ? erpAll.filter((s) => keys.has(s.site)) : erpAll.filter((s) => orgOk(s));
     const dd = keys ? ddAll.filter((s) => keys.has(s.site)) : ddAll.filter((s) => orgOk(s));
 
+    // Ce que la selection atteint du registre, pour que les compteurs de
+    // securite disent sur quelle part ils portent au lieu d’un zero nu.
+    const coverage = sectionCoverage(erpAll, keys);
     const inErp = erp.length > 0;
     const inDd = dd.length > 0;
     const namedRow = site
@@ -2312,6 +2844,12 @@ dash.calc('filter_scope', {
       // register, which the cover then says plainly rather than guessing.
       site_org: site ? ((namedRow || {}).org_name || (namedRow || {}).org || null) : null,
       covers_operational: inErp,
+      // Combien de chantiers la selection atteint, combien le registre en
+      // rattache a une section, et combien lui echappent entierement.
+      reach_yards: coverage ? coverage.reached : null,
+      reach_placed: coverage ? coverage.placed : null,
+      reach_unplaced: coverage ? coverage.unplaced : null,
+      reach_partial: coverage && coverage.partial ? 'yes' : 'no',
       covers_community: inDd,
       // 'none' when nothing is filtered; otherwise which register answers.
       kind: !site && !org ? 'none' : inErp && inDd ? 'both' : inErp ? 'operational' : inDd ? 'community' : 'unknown',
@@ -2398,3 +2936,4 @@ dash.calc('hse_now', {
     }];
   },
 });
+if (typeof window !== 'undefined') window.SK_SCOPE = { siteKeys };

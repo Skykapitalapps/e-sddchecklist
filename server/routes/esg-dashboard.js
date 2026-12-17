@@ -20,6 +20,7 @@ const OHS = require('../config/ohsOctober2026');
 const OHS_NOV = require('../config/ohsNovember2026');
 const WG = require('../config/workerGrievances');
 const HR = require('../config/hrMonthly');
+const ROADREG = require('../config/roadRegister');
 const HSE = require('../config/hseMonthly');
 const YARD = require('../config/yardPlaces');
 
@@ -191,6 +192,49 @@ function buildFeed(grievances, projects, asOf, registers = [], items = [], check
       sites.push({ org: r.org, org_name: r.org, site: r.site, site_name: r.site, site_type: 'Project section' });
     });
 
+    // Whole sections, above their own sub-sections.
+    //
+    // The register numbers a road 1A, 1B, 1C, 2, 2B and so on, and until now
+    // only a sub-section could be picked: asking for Section 1 of the coastal
+    // road meant reading Victoria Island, Eko Akete and Eleko separately and
+    // adding them up by hand. These rows are the parent of each group, so the
+    // filter can roll up to it -- one option per road per leading number, and
+    // only where that number actually exists in the yard register.
+    //
+    // Built from the yard register rather than from the grievance sections,
+    // because that register is the one thing that knows which yard sits on
+    // which section, and a rollup that disagreed with it would total a
+    // different set of yards than the sub-sections it claims to sum.
+    const rollups = [];
+    const seenRollup = new Set();
+    HITECH.SITES.forEach(y => {
+      if (!y.project || !y.section) return;
+      const digit = String(y.section).match(/^\s*(\d+)/);
+      if (!digit) return;
+      const key = y.project + ":" + digit[1];
+      if (seenRollup.has(key)) return;
+      seenRollup.add(key);
+      rollups.push({
+        org: y.project_name,
+        org_name: y.project_name,
+        site: "ROLLUP:" + key,
+        site_name: "Section " + digit[1] + " (whole section)",
+        site_type: "Section rollup",
+        rollup_project: y.project,
+        rollup_digit: digit[1],
+      });
+    });
+    // A rollup over a single sub-section would just duplicate it in the menu.
+    const groupCount = {};
+    HITECH.SITES.forEach(y => {
+      if (!y.project || !y.section) return;
+      const d = String(y.section).match(/^\s*(\d+)/);
+      if (!d) return;
+      const k = y.project + ":" + d[1];
+      groupCount[k] = groupCount[k] || new Set();
+      groupCount[k].add(y.section);
+    });
+    const usefulRollups = rollups.filter(r => (groupCount[r.rollup_project + ":" + r.rollup_digit] || new Set()).size > 1);
     // Hitech's yards, as the dashboard's own site register. The ERP columns it
     // would otherwise read -- the last lost-time injury, open high risks, open
     // corrective actions -- are left null rather than zeroed: a zero is a
@@ -300,7 +344,12 @@ function buildFeed(grievances, projects, asOf, registers = [], items = [], check
       const ceil  = param.limit_max ?? null;
       const floor = param.limit_min ?? null;
       const legacy = param.limit_value ?? null;
-      if (ceil === null && floor === null && legacy === null) return null;
+      // Une mesure sans limite n'est ni conforme ni non conforme, donc elle ne
+      // compte pas dans les depassements. Elle reste pourtant une mesure : la
+      // jeter ici privait les cartes baseline de 459 des 950 relevés, et les
+      // deux sols affichaient "non credible : 0" alors que le fichier ESIA en
+      // signale un dans chacun. On la marque au lieu de la supprimer.
+      const scorable = ceil !== null || floor !== null || legacy !== null;
       // Same org/site derivation as the grievances above, so one site filter
       // covers both registers.
       const project = projectById.get(sample.project_id);
@@ -316,6 +365,7 @@ function buildFeed(grievances, projects, asOf, registers = [], items = [], check
         // through so the data is there, but with no campaign_date, which is
         // what keeps them out of the period window the exceedance KPI counts.
         is_baseline: isBaseline,
+        scorable,
         campaign_date: isBaseline ? null : (sample.campaign_date || asDate(sample.period)),
         domain: sample.domain || null,
         station: sample.station || null,
@@ -409,6 +459,10 @@ function buildFeed(grievances, projects, asOf, registers = [], items = [], check
       // Environment are judged connected by that dataset, and an HR headcount
       // says nothing about either.
       ...HR.buildHrDatasets(),
+      // Le registre nominatif des deux routes, en agregats par chantier. Il
+      // porte ce que le releve mensuel ne ventile pas : genre, nationalite,
+      // division et metier par chantier, donc par section.
+      ...ROADREG.buildRoadDatasets(),
       hr_problems: HR.checkHrMonths(),
       // The weekly HSE reports, aggregated by month. Company totals, kept out
       // of erp_site_month for the same reason as the OHS and HR figures: that
@@ -418,7 +472,7 @@ function buildFeed(grievances, projects, asOf, registers = [], items = [], check
       generated_at: new Date().toISOString(),
       dd_env_monitoring: envRows,
       dd_grievances: rows,
-      dd_sites: sites.sort((a, b) => a.org.localeCompare(b.org) || a.site.localeCompare(b.site)),
+      dd_sites: sites.concat(usefulRollups).sort((a, b) => a.org.localeCompare(b.org) || a.site.localeCompare(b.site)),
       dropped_without_date: grievances.length - rows.length,
       erp_sites: erpSites,
       sites_complete: HITECH.COMPLETE,

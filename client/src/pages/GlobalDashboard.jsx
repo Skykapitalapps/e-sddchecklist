@@ -153,6 +153,20 @@ export default function GlobalDashboard({ user }) {
     win.SK_DATA.hr_employment = feed.hr_employment || [];
     win.SK_DATA.hr_gender = feed.hr_gender || [];
     win.SK_DATA.hr_nationality = feed.hr_nationality || [];
+    // The two roads' nominal employee register, aggregated per yard. It is the
+    // only part of this feed that breaks gender, nationality, division and
+    // trade down BY SITE: the monthly HR tables above are company totals and
+    // break down nothing but headcount. Leave these out and every Workforce
+    // card answers a yard filter with "not covered by the employee register",
+    // which is what the frame did until now -- the figures existed on the
+    // server and stopped at this function.
+    win.SK_DATA.reg_sites = feed.reg_sites || [];
+    win.SK_DATA.reg_gender = feed.reg_gender || [];
+    win.SK_DATA.reg_nationality = feed.reg_nationality || [];
+    win.SK_DATA.reg_division = feed.reg_division || [];
+    win.SK_DATA.reg_department = feed.reg_department || [];
+    win.SK_DATA.reg_labour_type = feed.reg_labour_type || [];
+    win.SK_DATA.reg_category = feed.reg_category || [];
     // The online worker grievance channel: the PS2 worker mechanism, which
     // is not the community register above and not the HR system's own count.
     win.SK_DATA.wg_weeks = feed.wg_weeks || [];
@@ -495,46 +509,59 @@ export default function GlobalDashboard({ user }) {
 
   return (
     <div className="min-h-screen" style={{ background: C.page }}>
-      <div className={`${GUTTER} pt-5 pb-3 flex flex-wrap items-center justify-between gap-3`}>
+      <div className={`${GUTTER} pt-6 pb-4 flex flex-wrap items-center justify-between gap-4`}>
         <div className="flex items-center gap-3 min-w-0">
           {/* Whose figures these are. The app is Skykapital's; the company
               being reported on is Hitech. */}
           <img src="/hitech-logo.png" alt="Hitech" width="42" height="42"
             className="flex-shrink-0 rounded-lg object-contain"
-            style={{ border: `1px solid ${C.line}`, background: '#fff' }} />
+            style={{ border: `1px solid ${C.line}`, background: C.white }} />
           <div className="min-w-0">
-            <h1 className="font-bold text-[22px] leading-tight" style={{ color: C.navy }}>Hitech Global ESG Dashboard</h1>
-            <p className="text-[12px] font-medium mt-0.5" style={{ color: C.muted }}>
+            <h1 className="font-semibold text-[22px] leading-tight tracking-[-0.02em]" style={{ color: C.ink }}>Hitech Global ESG Dashboard</h1>
+            <p className="text-[13px] mt-1" style={{ color: C.muted }}>
               Company-wide operational ESG — safety, health, environment, workforce and grievances
             </p>
           </div>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           {/* Which figures are real, said in one line beside the title rather
-              than in a banner across the page. */}
+              than in a banner across the page.
+              Amber, not green. This chip is the page's only statement about
+              how much of the dashboard has data behind it, and it ends with
+              "ERP not connected": Safety and Environment are fed empty arrays
+              below, so their tiles inside the frame read zero because nobody
+              reported, not because nothing happened. A green chip over that
+              sentence is an all-clear for figures that do not exist. Amber
+              says what is true -- part of the page is still waiting on a
+              source. Red is for a breach, and a partly-fed page is not one;
+              the register itself read fine, which is what the red chip below
+              is reserved for. */}
           {live && (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold"
+            <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium ring-1 ring-inset bg-[#fffbeb] text-[#d97706] ring-[#fde68a]"
               title={`${count} grievances from this tracker, as at ${feed.as_of}. `
                 + `Sites: all ${feed.erp_sites?.length} Hitech sites`
                 + (feed.sites_complete === false
                   ? ` (about ${Math.max(0, (feed.sites_estimated_total || 0) - (feed.erp_sites?.length || 0))} more were cut off the recording)`
                   : '')
                 + '. Health and Workforce are typed in monthly from the ERP\'s own reports. '
-                + 'Safety and Environment stay empty until the ERP itself is connected.'}
-              style={{ background: '#ecfdf5', color: '#10b981', border: '1px solid #a7f3d0' }}>
-              <span className="w-1.5 h-1.5 rounded-full" style={{ background: '#10b981' }} />
+                + 'Safety and Environment stay empty until the ERP itself is connected.'}>
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#f59e0b]" />
               Grievances live · Health &amp; Workforce monthly · ERP not connected
             </span>
           )}
           {feedState === 'sample' && (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold"
-              style={{ background: '#fee2e2', color: '#dc2626', border: '1px solid #fecaca' }}>
-              <span className="w-1.5 h-1.5 rounded-full" style={{ background: '#ef4444' }} />
+            <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium ring-1 ring-inset bg-[#fee2e2] text-[#dc2626] ring-[#fecaca]">
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#ef4444]" />
               Sample data — the register could not be read
             </span>
           )}
-          <Btn icon={ICON.chart} onClick={reload}>Refresh</Btn>
-          <Btn tone="primary" icon={ICON.map} onClick={() => window.open(DASH_URL, '_blank', 'noopener')}>
+          {/* Refresh re-reads the register, so the glyph a reader would guess
+              is the one for "as at now". It carried the chart glyph, which
+              says "open a chart" -- and that one belongs on the button that
+              actually opens the dashboard. ICON.map is the cube path, so the
+              full-screen button was showing a box. */}
+          <Btn icon={ICON.clock} onClick={reload}>Refresh</Btn>
+          <Btn tone="primary" icon={ICON.chart} onClick={() => window.open(DASH_URL, '_blank', 'noopener')}>
             Open full screen
           </Btn>
         </div>
@@ -554,8 +581,8 @@ export default function GlobalDashboard({ user }) {
           scrolls. The controls stay in the frame: two sets of dropdowns over one
           piece of state is one more place for them to disagree. */}
       <div className="sticky z-30 border-b" style={{ top: navH, background: C.white, borderColor: C.line }}>
-        <div className={`${GUTTER} py-2 flex flex-wrap items-center gap-x-3 gap-y-2`}>
-          <span className="text-[11px] font-bold uppercase tracking-wider flex-shrink-0" style={{ color: C.faint }}>
+        <div className={`${GUTTER} py-2.5 flex flex-wrap items-center gap-x-3 gap-y-2`}>
+          <span className="text-[11px] font-medium uppercase tracking-[0.08em] flex-shrink-0" style={{ color: C.faint }}>
             Showing
           </span>
           {scope.org || scope.site ? (
@@ -564,9 +591,9 @@ export default function GlobalDashboard({ user }) {
               {scope.site && <Pill tone="blue">{scope.site}</Pill>}
             </span>
           ) : (
-            <span className="text-[12.5px]" style={{ color: C.muted }}>every organisation, every site</span>
+            <span className="text-[13px]" style={{ color: C.muted }}>every organisation, every site</span>
           )}
-          <Pill tone="navy">
+          <Pill tone="navy" className="tabular-nums">
             {(scope.periodName || PERIOD_LABEL[scope.period] || scope.period || 'YTD')
               + (scope.window && scope.window !== scope.periodName ? ' \u00b7 ' + scope.window : '')}
           </Pill>
@@ -590,10 +617,10 @@ export default function GlobalDashboard({ user }) {
       {tab === OVERVIEW && (() => {
         const f = frameFilter ? JSON.parse(frameFilter) : { org: '', site: '' };
         return (
-          <div className={`${GUTTER} pt-1 pb-5`}>
-            <div className="mb-3">
-              <h2 className="text-[15px] font-bold" style={{ color: C.navy }}>Where the work is</h2>
-              <p className="text-[12px] mt-0.5" style={{ color: C.muted }}>
+          <div className={`${GUTTER} pt-1 pb-6`}>
+            <div className="mb-4">
+              <h2 className="text-[19px] font-semibold tracking-[-0.01em]" style={{ color: C.ink }}>Where the work is</h2>
+              <p className="text-[13px] mt-1" style={{ color: C.muted }}>
                 The two alignments as surveyed, and the yards that report against them. Click a yard or a
                 road to filter every figure below.
               </p>

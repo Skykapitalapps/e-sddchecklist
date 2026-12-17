@@ -85,29 +85,30 @@ export default function FieldCapture({ user }) {
   }
 
   return (
-    <div className="min-h-[calc(100vh-64px)] bg-[#fff9ec] px-4 py-6">
+    <div className="min-h-[calc(100vh-64px)] bg-[#faf3e0] px-4 py-6">
       <div className="max-w-md mx-auto">
         {/* Header */}
-        <div className="flex items-center gap-3 mb-5">
-          <span className="w-10 h-10 rounded-xl flex items-center justify-center text-white text-lg font-black" style={{ background: cat.color }}>📍</span>
+        <div className="flex items-center gap-3 mb-6">
+          <span className="w-10 h-10 rounded-xl flex items-center justify-center text-white text-lg font-semibold" style={{ background: cat.color }}>📍</span>
           <div>
-            <h1 className="text-xl font-black text-[#152238] leading-tight">Capture Extraction</h1>
-            <p className="text-xs font-semibold" style={{ color: cat.color }}>{cat.category} Consultant</p>
+            <h1 className="text-[19px] font-semibold tracking-[-0.01em] text-[#1E1C10] leading-tight">Capture Extraction</h1>
+            <p className="text-[12px] font-medium" style={{ color: cat.color }}>{cat.category} Consultant</p>
           </div>
         </div>
 
         {msg && (
-          <div className={`mb-4 px-4 py-3 rounded-xl text-sm font-semibold ${msg.type === 'success' ? 'bg-green-50 text-green-700 border border-green-200' : 'bg-red-50 text-red-700 border border-red-200'}`}>
+          <div className={`mb-5 flex items-center gap-2 px-4 py-3 rounded-xl text-[13px] font-medium ${msg.type === 'success' ? 'bg-[#ecfdf5] text-[#10b981] border border-[#a7f3d0]' : 'bg-[#fee2e2] text-[#dc2626] border border-[#fecaca]'}`}>
+            <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${msg.type === 'success' ? 'bg-[#10b981]' : 'bg-[#ef4444]'}`} />
             {msg.text}
           </div>
         )}
 
         {/* Capture card */}
-        <div className="bg-white rounded-xl border border-[#ebdcc0] shadow-sm p-5 space-y-4">
+        <div className="rounded-xl border border-[#ebdcc0] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04),0_1px_3px_rgba(16,24,40,0.06)] p-5 sm:p-6 space-y-5">
           <div>
-            <label className="block text-xs font-bold text-slate-500 mb-1">Project</label>
+            <label className="block text-[11px] font-medium uppercase tracking-[0.08em] mb-1.5 text-[#8c826e]">Project</label>
             <select value={project} onChange={e => setProject(e.target.value)}
-              className="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#152238]">
+              className="w-full rounded-lg border border-[#d9ccb2] bg-white px-3.5 py-3 text-[14px] text-[#1E1C10] shadow-sm focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10">
               {projects.length === 0 && <option value="">Loading…</option>}
               {projects.map(p => <option key={p} value={p}>{p}</option>)}
             </select>
@@ -115,60 +116,60 @@ export default function FieldCapture({ user }) {
 
           {/* Location */}
           <div>
-            <label className="block text-xs font-bold text-slate-500 mb-1">Location</label>
+            <label className="block text-[11px] font-medium uppercase tracking-[0.08em] mb-1.5 text-[#8c826e]">Location</label>
             <button onClick={useMyLocation} disabled={locating}
-              className="w-full px-4 py-3 rounded-xl text-white font-bold text-sm transition-colors disabled:opacity-60"
+              className="w-full rounded-lg px-4 py-3.5 text-[14px] font-semibold text-white shadow-sm transition disabled:opacity-60"
               style={{ background: cat.color }}>
               {locating ? 'Getting your location…' : '📍 Use my current location'}
             </button>
             {coords && (
-              <div className="mt-2 text-center text-xs text-slate-600">
-                ✓ {coords[1].toFixed(6)}, {coords[0].toFixed(6)}{accuracy != null && <span className="text-slate-400"> · ±{accuracy}m</span>}
+              <div className="mt-2.5 text-center text-[12px] text-[#1E1C10] tabular-nums">
+                ✓ {coords[1].toFixed(6)}, {coords[0].toFixed(6)}{accuracy != null && <span className="text-[#8c826e]"> · ±{accuracy}m</span>}
               </div>
             )}
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-500 mb-1">Name / what is it</label>
+            <label className="block text-[11px] font-medium uppercase tracking-[0.08em] mb-1.5 text-[#8c826e]">Name / what is it</label>
             <input value={name} onChange={e => setName(e.target.value)}
               placeholder="e.g. Sacred grove near km 14"
-              className="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#152238]" />
+              className="w-full rounded-lg border border-[#d9ccb2] bg-white px-3.5 py-3 text-[14px] text-[#1E1C10] shadow-sm placeholder:text-[#8c826e] focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10" />
           </div>
           <div>
-            <label className="block text-xs font-bold text-slate-500 mb-1">Notes (optional)</label>
+            <label className="block text-[11px] font-medium uppercase tracking-[0.08em] mb-1.5 text-[#8c826e]">Notes (optional)</label>
             <textarea value={notes} onChange={e => setNotes(e.target.value)} rows={3}
               placeholder="Observation details…"
-              className="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#152238]" />
+              className="w-full rounded-lg border border-[#d9ccb2] bg-white px-3.5 py-3 text-[14px] text-[#1E1C10] shadow-sm placeholder:text-[#8c826e] focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10" />
           </div>
 
           <button onClick={submit} disabled={saving || !coords}
-            className="w-full px-4 py-3 bg-[#152238] text-white font-bold rounded-xl hover:bg-[#1d2e49] disabled:opacity-50 transition-colors">
+            className="w-full rounded-lg bg-[#152238] px-4 py-3.5 text-[14px] font-semibold text-white shadow-sm transition hover:bg-[#1d2e49] disabled:opacity-50">
             {saving ? 'Submitting…' : 'Submit extraction'}
           </button>
         </div>
 
         {/* My recent submissions */}
         <div className="mt-6">
-          <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">My recent submissions ({mine.length})</p>
+          <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#8c826e] mb-2.5 tabular-nums">My recent submissions ({mine.length})</p>
           {mine.length === 0 ? (
-            <p className="text-sm text-slate-400">None yet. Capture your first point above.</p>
+            <p className="text-[13px] text-[#74777C]">None yet. Capture your first point above.</p>
           ) : (
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               {mine.slice(0, 20).map(f => (
-                <div key={f.id} className="bg-white rounded-xl border border-[#ebdcc0] px-4 py-2.5">
+                <div key={f.id} className="rounded-xl border border-[#ebdcc0] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04),0_1px_3px_rgba(16,24,40,0.06)] px-4 py-3">
                   <div className="flex items-center gap-3">
                     <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ background: f.color || cat.color }} />
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm font-semibold text-slate-800 truncate">{f.name}</p>
-                      <p className="text-[11px] text-slate-400">{f.project} · {f.coordinates[1].toFixed(5)}, {f.coordinates[0].toFixed(5)} · {fmtDateTime(f.created_at)}</p>
+                      <p className="text-[13px] font-semibold text-[#1E1C10] truncate">{f.name}</p>
+                      <p className="text-[11px] text-[#8c826e] tabular-nums">{f.project} · {f.coordinates[1].toFixed(5)}, {f.coordinates[0].toFixed(5)} · {fmtDateTime(f.created_at)}</p>
                     </div>
                     <button onClick={() => setExpanded(expanded === f.id ? null : f.id)}
-                      className="px-2.5 py-1 text-xs font-semibold text-[#152238] bg-blue-50 hover:bg-blue-100 rounded-lg flex-shrink-0">
+                      className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-[#d9ccb2] bg-white px-3.5 text-[12px] font-semibold text-[#1E1C10] shadow-sm transition hover:bg-[#faf3e0] flex-shrink-0">
                       💬 {expanded === f.id ? 'Hide' : 'Details'}
                     </button>
                   </div>
                   {expanded === f.id && (
-                    <div className="mt-3 pt-3 border-t border-slate-100">
+                    <div className="mt-3 pt-3 border-t border-[#e5dcbf]">
                       <FeatureComments featureId={f.id} user={user} compact />
                     </div>
                   )}

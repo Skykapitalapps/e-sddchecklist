@@ -139,6 +139,103 @@
     }
   });
 
+  /* ---------------------------------------------------------------- scope: remove what the filter cannot answer
+
+     THE RULE. A card, a stat, a row or a chart that the ACTIVE SCOPE cannot
+     answer is not rendered at all while that scope is active. It comes back
+     when the scope widens to one it can answer. Not a dash, not a zero, not a
+     "company-wide" chip beside a real number -- gone. A reader cannot misread
+     a card that is not on the page, and a lender reading the exported PDF
+     cannot ask us what the small grey label meant.
+
+     This drawing decides nothing. Every calc in sk-calcs.js stamps `scope_ok`
+     on each row it returns -- 'no' when the source behind that row does not
+     break down to the selection, 'yes' when it does -- and this reads the
+     verdict and takes the card off the page. The judgement stays with the calc
+     that knows its own source; see the inventory at the top of sk-calcs.js.
+
+     A CLASS, NEVER `hidden`. This drawing sits ON the card it hides, and
+     runDrawing skips anything under `[hidden]` -- closest() matches the
+     element itself -- so a card that hid itself with `hidden` could never be
+     drawn again and would never come back when the filter widened. The class
+     leaves the drawing reachable, so hiding is reversible. It is the rule
+     `.sk-plot.is-empty` already follows in css/sk.css, for the same reason.
+
+     Print agrees with the screen for free: `.sk .sk-unscoped` carries
+     `display: none !important` OUTSIDE @media print, and nothing in the print
+     block puts it back -- the same arrangement as `[hidden]`. A figure removed
+     from the screen is removed from the paper.
+
+     Three states, not two:
+       loading  leave the card exactly as it is. Un-hiding every card for the
+                instant a recompute takes and then hiding them again is a flash
+                on the page at every filter change.
+       error    SHOW the card. A calc that threw has said nothing about scope,
+                and the card's own "Failed to load" state is the honest answer.
+                Hiding on error would bury the failure instead of reporting it.
+       ok       hide when the row says 'no'; show otherwise. A missing row or a
+                missing field SHOWS: a card whose source came back empty is
+                answerable-but-empty and keeps its own empty state. "Measured
+                and none" and "cannot be broken down" are different facts and
+                have to look different.
+
+     A card hidden for another reason is never disturbed: this only ever adds
+     and removes its own class and never reads or writes `hidden`. */
+  const SCOPE_HIDDEN = 'sk-unscoped';
+  // Where the class lands when the attributes are not on the card itself.
+  // `article` first, because every KPI tile and every chart card on this page
+  // is one; the rest are the containers that are a card without being an
+  // article. Last resort is the element itself, so a stray marker hides only
+  // what it is on rather than silently taking a panel with it.
+  const SCOPE_CARD = '.sk-card, .sk-kpi, .sk-alert, .sk-pillar, .sk-tablebox, .sk-block';
+  dash.draw('scopehide', (el) => {
+    const id = el.dataset.scopeSource;
+    // No source named is not a verdict of 'no'. Render.
+    if (!id) return;
+    const card = el.closest('article') || el.closest(SCOPE_CARD) || el;
+    const res = dash.data(id);
+    if (res.status === 'loading') return;
+    const row = res.status === 'ok' && Array.isArray(res.data)
+      ? SK.findRow(res.data, el.dataset.scopeWhere, el.dataset.scopeRow)
+      : undefined;
+    const verdict = row ? row[el.dataset.scopeField || 'scope_ok'] : undefined;
+    // Only an explicit refusal hides. Undefined, null and 'yes' all render, so
+    // a calc nobody has stamped yet can never make a card disappear.
+    const refused = verdict === 'no' || verdict === false || verdict === 0;
+    card.classList.toggle(SCOPE_HIDDEN, refused);
+  });
+
+  /* Dit d ou vient le chiffre que la carte montre.
+
+     Une mention ecrite en dur dans la page ne peut pas etre vraie dans les
+     deux cas. "company-wide" est juste tant que rien n est filtre et devient
+     un mensonge des qu un chantier est choisi, parce que la carte lit alors
+     le registre employes -- une autre source, arretee a une autre date. La
+     phrase est donc calculee par le calcul, seul a savoir laquelle des deux
+     a repondu, et seulement affichee ici. Par defaut c est le champ
+     `scope_note`, que les calculs Effectifs posent sur chaque ligne.
+
+     Lit le champ sur la PREMIERE LIGNE, puis, faute de ligne, sur le TABLEAU
+     lui-meme: un calcul dont le registre ne couvre pas la selection rend un
+     tableau vide qui porte quand meme son drapeau, et c est precisement ce
+     cas qu une carte doit pouvoir nommer plutot que rester muette.
+
+     Ne vide JAMAIS rien. En chargement, en erreur, sans champ a lire ou sur
+     une valeur absente, le texte deja dans la page reste tel quel: une carte
+     qui perd sa mention en dit moins qu une carte qui garde l ancienne, et
+     une source en panne se signale deja par son propre etat. */
+  dash.draw('scopesrc', (el) => {
+    const id = el.dataset.src || el.dataset.source;
+    if (!id) return;
+    const res = dash.data(id);
+    if (res.status !== 'ok' || !Array.isArray(res.data)) return;
+    const field = el.dataset.field || 'scope_note';
+    const row = SK.findRow(res.data, el.dataset.where, el.dataset.row);
+    const v = row && row[field] !== undefined ? row[field] : res.data[field];
+    if (v === null || v === undefined || v === '') return;
+    el.textContent = SK.format(v, el.dataset.fmt);
+  });
+
   SK.flagTone = (flag, v, r) => {
     if (!flag || v === null || v === undefined) return null;
     if (flag === 'pos') return +v > 0 ? 'bad' : null;

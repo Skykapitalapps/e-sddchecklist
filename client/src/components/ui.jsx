@@ -3,16 +3,16 @@
  * cards, toolbars and tabs stay identical instead of each screen inventing
  * its own spacing and borders.
  *
- * Warm ivory page, navy ink, sand-tinted controls, cards outlined in a warm
- * line rather than a grey one and marked with a coloured stripe. Changing a
- * value here changes it everywhere.
+ * White cards on a near-white page, outlined in a cool grey line, with navy
+ * as ink and primary. Colour is kept for status alone: red, amber, green and
+ * blue ramps. Changing a value here changes it everywhere.
  */
 
 // ── Tokens ──────────────────────────────────────────────────────────────────
 export const C = {
-  page:   '#fff9ec',   // ivory page
-  sand:   '#faf3e0',   // tinted control / table header
-  sand2:  '#efe8d5',   // hover on a tinted control
+  page:   '#fff9ec',   // page ivoire
+  sand:   '#faf3e0',   // inset surface / table header
+  sand2:  '#efe8d5',   // hover on an inset surface, progress track
   white:  '#ffffff',
   navy:   '#152238',   // ink and primary
   navyLt: '#1d2e49',   // primary hover
@@ -20,9 +20,14 @@ export const C = {
   line2:  '#e5dcbf',   // inner divider
   ctrl:   '#d9ccb2',   // control border
   muted:  '#74777c',   // secondary text
-  ink:    '#1e1c10',   // body text
+  ink:    '#1e1c10',   // heading and body ink
   faint:  '#8c826e',   // footnotes
+  subtle: '#efe8d5',   // row hover / inset panel
+  head:   '#faf3e0',   // table header
 };
+
+// Card frame, so every panel in the app carries one border, radius and shadow.
+const CARD = 'bg-white rounded-xl border border-[#ebdcc0] shadow-[0_1px_2px_rgba(16,24,40,0.04),0_1px_3px_rgba(16,24,40,0.06)]';
 export const NAVY = C.navy;
 
 // Status colours, used for stripes, dots and figures alike.
@@ -79,7 +84,7 @@ export function Glyph({ d, className = '', style, stroke = 1.75 }) {
 export function Page({ children, wide = false }) {
   return (
     <div className="min-h-screen" style={{ background: C.page }}>
-      <div className="px-4 sm:px-6 lg:px-8 py-6 space-y-4">
+      <div className="px-4 sm:px-6 lg:px-8 py-7 space-y-5">
         {children}
       </div>
     </div>
@@ -88,21 +93,19 @@ export function Page({ children, wide = false }) {
 
 export function PageHeader({ title, subtitle, children }) {
   return (
-    <div className="bg-white rounded-xl border p-5 flex flex-wrap items-center justify-between gap-4"
-      style={{ borderColor: C.line }}>
+    <div className={`${CARD} px-6 py-5 flex flex-wrap items-center justify-between gap-4`}>
       <div className="min-w-0">
-        <h1 className="font-bold text-[22px] leading-tight" style={{ color: C.navy }}>{title}</h1>
-        {subtitle && <p className="text-[12px] font-medium mt-0.5" style={{ color: C.muted }}>{subtitle}</p>}
+        <h1 className="font-semibold text-[22px] leading-tight tracking-[-0.02em]" style={{ color: C.ink }}>{title}</h1>
+        {subtitle && <p className="text-[13px] mt-1" style={{ color: C.muted }}>{subtitle}</p>}
       </div>
-      {children && <div className="flex gap-2 flex-wrap items-center">{children}</div>}
+      {children && <div className="flex gap-2.5 flex-wrap items-center">{children}</div>}
     </div>
   );
 }
 
 export function Card({ children, className = '', pad = false }) {
   return (
-    <div className={`bg-white rounded-xl border overflow-hidden ${pad ? 'p-5' : ''} ${className}`}
-      style={{ borderColor: C.line }}>
+    <div className={`${CARD} overflow-hidden ${pad ? 'p-6' : ''} ${className}`}>
       {children}
     </div>
   );
@@ -112,11 +115,11 @@ export function Card({ children, className = '', pad = false }) {
 // document. Small-caps is for labels; a name in capitals just shouts.
 export function CardHead({ title, right, className = '', plain = false }) {
   return (
-    <div className={`px-5 py-3.5 border-b flex items-center justify-between gap-3 ${className}`}
-      style={{ borderColor: C.line2 }}>
+    <div className={`px-6 py-4 border-b flex items-center justify-between gap-3 ${className}`}
+      style={{ borderColor: C.line }}>
       {plain
-        ? <p className="text-[14px] font-bold truncate" style={{ color: C.navy }}>{title}</p>
-        : <p className="text-[11px] font-bold uppercase tracking-wider" style={{ color: C.muted }}>{title}</p>}
+        ? <p className="text-[15px] font-semibold truncate tracking-[-0.01em]" style={{ color: C.ink }}>{title}</p>
+        : <p className="text-[11px] font-semibold uppercase tracking-[0.08em]" style={{ color: C.muted }}>{title}</p>}
       {right}
     </div>
   );
@@ -124,38 +127,43 @@ export function CardHead({ title, right, className = '', plain = false }) {
 
 // ── Figures ─────────────────────────────────────────────────────────────────
 export function Stat({ label, value, sub, tone = 'navy', icon, hint, onClick, active }) {
-  const t = TONE[tone] || TONE.navy;
+  // A colour is a judgement, so a figure with nothing behind it gets none.
+  // Whatever tone the caller asked for, an absent value falls back to the
+  // neutral navy and renders as a dash: a reassuring green on a number nobody
+  // has measured reads as good news where there is only silence.
+  const measured = value !== null && value !== undefined;
+  const t = (measured ? TONE[tone] : TONE.navy) || TONE.navy;
   return (
     <button onClick={onClick} disabled={!onClick}
-      className={`text-left bg-white rounded-lg border p-4 w-full relative overflow-hidden transition-all ${
-        onClick ? 'hover:shadow-sm cursor-pointer' : 'cursor-default'}`}
-      style={{ borderColor: active ? t.accent : C.line2, boxShadow: active ? `0 0 0 2px ${t.accent}22` : undefined }}>
-      <div className="h-1 absolute top-0 inset-x-0" style={{ background: t.accent }} />
-      <div className="flex items-center justify-between mb-1" style={{ color: C.muted }}>
-        <div className="flex items-center gap-1 min-w-0">
-          <span className="text-[11px] font-bold uppercase tracking-wider truncate">{label}</span>
+      className={`text-left bg-white rounded-xl border p-5 w-full relative overflow-hidden transition-all shadow-[0_1px_2px_rgba(16,24,40,0.04),0_1px_3px_rgba(16,24,40,0.06)] ${
+        onClick ? 'hover:shadow-md cursor-pointer' : 'cursor-default'}`}
+      style={{ borderColor: active ? t.accent : C.line, boxShadow: active ? `0 0 0 3px ${t.accent}1f` : undefined }}>
+      <div className="h-0.5 absolute top-0 inset-x-0" style={{ background: t.accent }} />
+      <div className="flex items-center justify-between mb-2.5" style={{ color: C.faint }}>
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span className="text-[11px] font-medium uppercase tracking-[0.08em] truncate">{label}</span>
           {hint && (
             <span title={hint} className="shrink-0 cursor-help">
-              <svg className="w-3.5 h-3.5 text-gray-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+              <svg className="w-3.5 h-3.5 text-[#8c826e]" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                 <circle cx="12" cy="12" r="10" /><line x1="12" x2="12" y1="16" y2="12" /><line x1="12" x2="12.01" y1="8" y2="8" />
               </svg>
             </span>
           )}
         </div>
         {icon && (
-          <div className="w-7 h-7 rounded-md border flex items-center justify-center shrink-0"
+          <div className="w-8 h-8 rounded-lg border flex items-center justify-center shrink-0"
             style={{ background: t.bg, borderColor: t.border, color: t.value }}>
             <Glyph d={icon} className="w-4 h-4" />
           </div>
         )}
       </div>
       <div className="my-1">
-        <span className="text-[34px] font-extrabold tracking-tight leading-none" style={{ color: t.value }}>
+        <span className="text-[26px] font-semibold tracking-[-0.02em] leading-none tabular-nums" style={{ color: t.value }}>
           {value ?? '—'}
         </span>
       </div>
       {sub && (
-        <div className="flex items-center gap-1.5 text-[12px] mt-1" style={{ color: C.muted }}>
+        <div className="flex items-center gap-1.5 text-[12px] mt-2 tabular-nums" style={{ color: C.muted }}>
           <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: t.accent }} />
           <span className="truncate">{sub}</span>
         </div>
@@ -167,8 +175,7 @@ export function Stat({ label, value, sub, tone = 'navy', icon, hint, onClick, ac
 // ── Controls ────────────────────────────────────────────────────────────────
 export function Toolbar({ children, right }) {
   return (
-    <div className="bg-white rounded-xl border px-5 py-3.5 flex flex-wrap gap-2.5 items-center"
-      style={{ borderColor: C.line }}>
+    <div className={`${CARD} px-5 py-3 flex flex-wrap gap-2.5 items-center`}>
       {children}
       {right && <div className="ml-auto flex items-center gap-2">{right}</div>}
     </div>
@@ -177,13 +184,14 @@ export function Toolbar({ children, right }) {
 
 export function Tabs({ tabs, active, onChange }) {
   return (
-    <div className="inline-flex items-center bg-white border p-1 rounded-lg flex-wrap" style={{ borderColor: C.line }}>
+    <div className="inline-flex items-center border p-1 rounded-lg flex-wrap gap-1"
+      style={{ borderColor: C.line, background: C.sand }}>
       {tabs.map(t => (
         <button key={t.key} onClick={() => onChange(t.key)}
-          className={`px-3.5 py-1 rounded-md text-[13px] transition-colors flex items-center gap-1.5 ${
-            active === t.key ? 'text-white font-semibold' : 'font-medium hover:opacity-80'}`}
-          style={active === t.key ? { background: C.navy } : { color: '#44474b' }}>
-          {t.dot && <span className="w-2 h-2 rounded-full" style={{ background: t.dot }} />}
+          className={`px-3.5 py-1.5 rounded-md text-[13px] transition-colors flex items-center gap-1.5 ${
+            active === t.key ? 'bg-white font-semibold shadow-sm' : 'font-medium hover:bg-white/70'}`}
+          style={active === t.key ? { color: C.navy } : { color: C.muted }}>
+          {t.dot && <span className="w-1.5 h-1.5 rounded-full" style={{ background: t.dot }} />}
           {t.label}
         </button>
       ))}
@@ -193,11 +201,12 @@ export function Tabs({ tabs, active, onChange }) {
 
 export function Segmented({ options, value, onChange }) {
   return (
-    <div className="flex border rounded-md overflow-hidden" style={{ borderColor: C.ctrl, background: C.white }}>
+    <div className="flex border rounded-lg overflow-hidden p-1 gap-1" style={{ borderColor: C.ctrl, background: C.sand }}>
       {options.map(([v, label]) => (
         <button key={String(v)} onClick={() => onChange(v)}
-          className="px-3 py-1.5 text-[13px] font-medium transition-colors"
-          style={value === v ? { background: C.navy, color: '#fff' } : { color: '#44474b' }}>
+          className={`px-3 py-1.5 text-[13px] rounded-md transition-colors ${
+            value === v ? 'bg-white font-semibold shadow-sm' : 'font-medium hover:bg-white/70'}`}
+          style={value === v ? { color: C.navy } : { color: C.muted }}>
           {label}
         </button>
       ))}
@@ -205,19 +214,20 @@ export function Segmented({ options, value, onChange }) {
   );
 }
 
-// Sand-tinted so controls read as controls against the white cards.
-export const selectCls = 'px-3 py-1.5 text-[13px] font-medium rounded-md border bg-[#faf3e0] border-[#d9ccb2] text-[#1e1c10] focus:outline-none focus:ring-1 focus:ring-[#152238]';
-export const inputCls  = 'px-3 py-1.5 text-[13px] rounded-md border bg-[#faf3e0] border-[#d9ccb2] text-[#1e1c10] placeholder:text-[#9a9384] focus:outline-none focus:ring-1 focus:ring-[#152238]';
+// White controls on a grey control border, so a field reads as a field without
+// tinting the surface it sits on.
+export const selectCls = 'rounded-lg border border-[#d9ccb2] bg-white px-3 py-2 text-[13px] font-medium text-[#1e1c10] shadow-sm focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10';
+export const inputCls  = 'rounded-lg border border-[#d9ccb2] bg-white px-3 py-2 text-[13px] text-[#1e1c10] shadow-sm placeholder:text-[#8c826e] focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10';
 
 // A banner: a result, a warning, or a note explaining what a screen is doing.
 // One treatment everywhere instead of each page picking its own greens.
 export function Note({ tone = 'blue', title, children, right }) {
   const t = TONE[tone] || TONE.blue;
   return (
-    <div className="rounded-xl border px-4 py-3 flex flex-wrap items-center gap-x-3 gap-y-1"
+    <div className="rounded-xl border px-4 py-3.5 flex flex-wrap items-center gap-x-3 gap-y-1.5"
       style={{ background: t.bg, borderColor: t.border }}>
       <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: t.accent }} />
-      {title && <span className="text-[13px] font-bold" style={{ color: t.value }}>{title}</span>}
+      {title && <span className="text-[13px] font-semibold" style={{ color: t.value }}>{title}</span>}
       {children && <span className="text-[13px]" style={{ color: C.ink }}>{children}</span>}
       {right && <span className="ml-auto">{right}</span>}
     </div>
@@ -226,16 +236,30 @@ export function Note({ tone = 'blue', title, children, right }) {
 
 export function Empty({ title, hint }) {
   return (
-    <div className="bg-white rounded-xl border p-12 text-center" style={{ borderColor: C.line }}>
-      <p className="font-semibold" style={{ color: '#555' }}>{title}</p>
-      {hint && <p className="text-sm mt-1" style={{ color: C.muted }}>{hint}</p>}
+    <div className={`${CARD} p-12 text-center`}>
+      <p className="text-[15px] font-semibold" style={{ color: C.ink }}>{title}</p>
+      {hint && <p className="text-[13px] mt-1.5" style={{ color: C.muted }}>{hint}</p>}
     </div>
   );
 }
 
+// A bar is a performance figure measured against a target, so it has two
+// honest answers: it has reached the mark, or it is still short of it. Blue in
+// the middle said nothing at all, and red at the bottom said breach -- a
+// register that is merely unfinished is work outstanding, not a failure, and
+// the items that really are late carry their own red badge beside the bar.
+// A bar with no number behind it stays neutral rather than scoring itself.
+// Le seuil au-dessus duquel une barre de progression se lit comme atteinte.
+// Exporte parce que la checklist juge son pourcentage global contre le meme
+// chiffre : deux constantes de 80 finissaient par diverger en silence.
+export const BAR_TARGET = 80;
+
 export function Bar({ pct, className = '' }) {
-  const n = Math.max(0, Math.min(100, pct));
-  const colour = n >= 80 ? '#10b981' : n >= 50 ? '#2563eb' : n >= 25 ? '#f59e0b' : '#ef4444';
+  const measured = Number.isFinite(pct);
+  const n = measured ? Math.max(0, Math.min(100, pct)) : 0;
+  const colour = !measured ? TONE.navy.accent
+    : n >= BAR_TARGET ? TONE.green.accent
+    : TONE.amber.accent;
   return (
     <div className={`h-1.5 rounded-full overflow-hidden ${className}`} style={{ background: C.sand2 }}>
       <div className="h-full rounded-full transition-all" style={{ width: `${n}%`, background: colour }} />
@@ -245,16 +269,18 @@ export function Bar({ pct, className = '' }) {
 
 export function Btn({ children, onClick, tone = 'ghost', disabled, type = 'button', className = '', icon }) {
   const tones = {
-    primary: { background: C.navy, color: '#fff', borderColor: C.navy },
-    gold:    { background: '#FFD700', color: C.navy, borderColor: '#e6c200' },
-    ghost:   { background: '#fff', color: C.navy, borderColor: C.ctrl },
-    sand:    { background: C.sand, color: C.navy, borderColor: C.ctrl },
-    danger:  { background: '#fff', color: '#dc2626', borderColor: '#fecaca' },
+    // primary is the navy call to action; gold is the brand accent, kept as it
+    // was; ghost and sand are the white secondary; danger outlines in red.
+    primary:     'bg-[#152238] text-white border-[#152238] hover:bg-[#1d2e49] hover:border-[#1d2e49]',
+    gold:        'bg-[#FFD700] text-[#152238] border-[#e6c200] hover:bg-[#e6b800] hover:border-[#d4a900]',
+    ghost:       'bg-white text-[#1e1c10] border-[#d9ccb2] hover:bg-[#faf3e0]',
+    sand:        'bg-white text-[#1e1c10] border-[#d9ccb2] hover:bg-[#faf3e0]',
+    danger:      'bg-white text-[#dc2626] border-[#fecaca] hover:bg-[#fee2e2]',
+    destructive: 'bg-[#dc2626] text-white border-[#dc2626] hover:bg-[#912018] hover:border-[#912018]',
   };
   return (
     <button type={type} onClick={onClick} disabled={disabled}
-      className={`px-3.5 py-1.5 text-[13px] font-medium rounded-md border transition-colors disabled:opacity-50 hover:opacity-90 flex items-center gap-1.5 ${className}`}
-      style={tones[tone] || tones.ghost}>
+      className={`px-3.5 py-2 text-[13px] font-semibold rounded-lg border shadow-sm transition disabled:opacity-50 flex items-center gap-1.5 ${tones[tone] || tones.ghost} ${className}`}>
       {icon && <Glyph d={icon} className="w-3.5 h-3.5" stroke={2} />}
       {children}
     </button>
@@ -265,9 +291,9 @@ export function Btn({ children, onClick, tone = 'ghost', disabled, type = 'butto
 export function Pill({ children, tone = 'navy', className = '' }) {
   const t = TONE[tone] || TONE.navy;
   return (
-    <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${className}`}
-      style={{ background: t.bg, color: t.value, border: `1px solid ${t.border}` }}>
-      <span className="w-1.5 h-1.5 rounded-full" style={{ background: t.accent }} />
+    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-medium ${className}`}
+      style={{ background: t.bg, color: t.value, boxShadow: `inset 0 0 0 1px ${t.border}` }}>
+      <span className="h-1.5 w-1.5 rounded-full shrink-0" style={{ background: t.accent }} />
       {children}
     </span>
   );
@@ -276,8 +302,8 @@ export function Pill({ children, tone = 'navy', className = '' }) {
 // Table head row, so every table on the site shares one header treatment.
 export function Th({ children, className = '' }) {
   return (
-    <th className={`py-3 px-4 text-left text-[11px] font-bold uppercase tracking-wider ${className}`}
-      style={{ background: C.sand, color: C.muted }}>
+    <th className={`py-2.5 px-4 text-left text-[11px] font-semibold uppercase tracking-[0.06em] ${className}`}
+      style={{ background: C.head, color: C.muted }}>
       {children}
     </th>
   );

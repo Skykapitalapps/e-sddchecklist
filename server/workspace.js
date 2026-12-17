@@ -67,10 +67,15 @@ const forgetWorkspaces = () => { wsCache = { at: 0, rows: null }; };
 async function resolveWorkspace(req) {
   if (req._workspaceId !== undefined) return req._workspaceId;
 
-  // applyWorkspace and inWorkspace let rows with no workspace through in the
-  // first workspace only, which needs defaultWorkspaceId known. It used to be
-  // loaded only for accounts without a workspace, so for everyone else those
-  // rows silently vanished. One query per instance, then cached.
+  // The first workspace is looked up on EVERY request, not only when the token
+  // carries none. applyWorkspace compares the caller's id against it to decide
+  // whether rows that predate the migration -- workspace_id NULL -- are let
+  // through, and that comparison is synchronous. Resolving it only for
+  // token-less callers left defaultWorkspaceId null in any process that never
+  // served one, so the comparison fell to the strict branch and filtered every
+  // pre-migration row out. The whole environment module is pre-migration, so it
+  // emptied or filled itself depending on which request happened to warm the
+  // process first. One cached lookup per process buys determinism.
   await firstWorkspaceId();
 
   let id = Number(req.user?.workspace_id) || null;

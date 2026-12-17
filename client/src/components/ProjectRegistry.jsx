@@ -68,17 +68,18 @@ export default function ProjectRegistry({ user }) {
   }
 
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-[#ebdcc0] p-6">
-      <p className="text-xs font-bold text-gray-400 uppercase tracking-wider">Projects &amp; Sub-sections</p>
-      <p className="text-sm text-gray-500 mt-1 mb-5">
+    <div className="rounded-xl border border-[#ebdcc0] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04),0_1px_3px_rgba(16,24,40,0.06)] p-6">
+      <p className="text-[11px] font-semibold text-[#74777C] uppercase tracking-[0.08em]">Projects &amp; Sub-sections</p>
+      <p className="text-[13px] leading-relaxed text-[#74777C] mt-1.5 mb-5">
         One list for the whole platform — the ESG check-list, grievances, construction progress
         and lender access all use these names. Rename one here and it changes everywhere.
       </p>
 
       {msg && (
-        <div className={`mb-4 px-4 py-3 rounded-xl text-sm font-semibold ${msg.type === 'success'
-          ? 'bg-green-50 text-green-700 border border-green-200'
-          : 'bg-red-50 text-red-700 border border-red-200'}`}>
+        <div className={`mb-4 flex items-center gap-2 px-4 py-3 rounded-xl text-[13px] font-medium ${msg.type === 'success'
+          ? 'bg-[#ecfdf5] text-[#10b981] border border-[#a7f3d0]'
+          : 'bg-[#fee2e2] text-[#dc2626] border border-[#fecaca]'}`}>
+          <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${msg.type === 'success' ? 'bg-[#10b981]' : 'bg-[#ef4444]'}`} />
           {msg.text}
         </div>
       )}
@@ -88,51 +89,51 @@ export default function ProjectRegistry({ user }) {
           <input value={newProject} onChange={e => setNewProject(e.target.value)}
             onKeyDown={e => e.key === 'Enter' && addProject()}
             placeholder="New project name (e.g. LCCH)"
-            className="px-3 py-2 text-sm border border-gray-200 rounded-lg flex-1 max-w-sm focus:outline-none focus:ring-2 focus:ring-[#152238]" />
+            className="rounded-lg border border-[#d9ccb2] bg-white px-3 py-2 text-[13px] text-[#1E1C10] shadow-sm placeholder:text-[#8c826e] focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10 flex-1 max-w-sm" />
           <button onClick={addProject} disabled={busy || !newProject.trim()}
-            className="px-4 py-2 text-sm font-bold bg-[#152238] text-white rounded-lg hover:bg-[#1d2e49] disabled:opacity-50">
+            className="rounded-lg bg-[#152238] px-3.5 py-2 text-[13px] font-semibold text-white shadow-sm transition hover:bg-[#1d2e49] disabled:opacity-50">
             + Add project
           </button>
         </div>
       )}
 
-      {loading && <p className="text-sm text-gray-400">Loading…</p>}
-      {!loading && projects.length === 0 && <p className="text-sm text-gray-400 italic">No projects yet.</p>}
+      {loading && <p className="text-[13px] text-[#8c826e]">Loading…</p>}
+      {!loading && projects.length === 0 && <p className="text-[13px] text-[#8c826e] italic">No projects yet.</p>}
 
-      <div className="space-y-3">
+      <div className="space-y-4">
         {projects.map(p => (
-          <div key={p.id} className="border border-gray-100 rounded-xl overflow-hidden">
-            <div className="px-4 py-2.5 bg-[#152238] flex items-center justify-between">
-              <span className="text-white text-sm font-bold">{p.name}</span>
+          <div key={p.id} className="border border-[#ebdcc0] rounded-xl overflow-hidden">
+            <div className="px-4 py-3 bg-[#152238] flex items-center justify-between">
+              <span className="text-white text-[13px] font-semibold tracking-[-0.01em]">{p.name}</span>
               <div className="flex items-center gap-2">
-                <span className="text-white/60 text-xs">
+                <span className="text-white/70 text-[11.5px] tabular-nums">
                   {(p.grv_sub_sections || []).length} sub-section{(p.grv_sub_sections || []).length !== 1 ? 's' : ''}
                 </span>
                 {isAdmin && (
                   <>
                     <button onClick={() => renameProject(p)}
-                      className="px-2 py-0.5 text-[11px] bg-white/15 text-white rounded hover:bg-white/25">Rename</button>
+                      className="px-2.5 py-1 text-[11px] font-medium bg-white/10 text-white rounded-md ring-1 ring-inset ring-white/20 transition hover:bg-white/20">Rename</button>
                     <button onClick={() => removeProject(p)}
-                      className="px-2 py-0.5 text-[11px] bg-red-500/80 text-white rounded hover:bg-red-500">Delete</button>
+                      className="px-2.5 py-1 text-[11px] font-medium bg-[#ef4444]/90 text-white rounded-md transition hover:bg-[#ef4444]">Delete</button>
                   </>
                 )}
               </div>
             </div>
-            <div className="px-4 py-3">
-              <div className="flex flex-wrap gap-2 mb-3">
+            <div className="px-4 py-3.5 bg-white">
+              <div className="flex flex-wrap gap-2 mb-3.5">
                 {(p.grv_sub_sections || []).length === 0 && (
-                  <span className="text-xs text-gray-400 italic">No sub-sections yet.</span>
+                  <span className="text-[12px] text-[#8c826e] italic">No sub-sections yet.</span>
                 )}
                 {(p.grv_sub_sections || []).map(s => (
                   <span key={s.id}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-slate-100 rounded-lg text-xs font-semibold text-slate-700">
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#faf3e0] rounded-lg text-[12px] font-medium text-[#1E1C10] ring-1 ring-inset ring-[#ebdcc0]">
                     {s.name}
                     {isAdmin && (
                       <>
                         <button onClick={() => renameSub(s)} title="Rename"
-                          className="text-slate-400 hover:text-[#152238]">✎</button>
+                          className="text-[#8c826e] leading-none transition hover:text-[#152238]">✎</button>
                         <button onClick={() => removeSub(s)} title="Remove"
-                          className="text-slate-400 hover:text-red-600">×</button>
+                          className="text-[#8c826e] leading-none transition hover:text-[#dc2626]">×</button>
                       </>
                     )}
                   </span>
@@ -143,9 +144,9 @@ export default function ProjectRegistry({ user }) {
                   <input value={newSub[p.id] || ''} onChange={e => setNewSub(s => ({ ...s, [p.id]: e.target.value }))}
                     onKeyDown={e => e.key === 'Enter' && addSub(p.id)}
                     placeholder="New sub-section (e.g. Section 3a)"
-                    className="px-3 py-1.5 text-xs border border-gray-200 rounded-lg flex-1 max-w-xs focus:outline-none focus:ring-2 focus:ring-[#152238]" />
+                    className="rounded-lg border border-[#d9ccb2] bg-white px-3 py-1.5 text-[13px] text-[#1E1C10] shadow-sm placeholder:text-[#8c826e] focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10 flex-1 max-w-xs" />
                   <button onClick={() => addSub(p.id)} disabled={busy || !(newSub[p.id] || '').trim()}
-                    className="px-3 py-1.5 text-xs font-semibold text-[#152238] border border-[#152238]/30 rounded-lg hover:bg-[#152238]/5 disabled:opacity-50">
+                    className="rounded-lg border border-[#d9ccb2] bg-white px-3 py-1.5 text-[13px] font-semibold text-[#1E1C10] shadow-sm transition hover:bg-[#faf3e0] disabled:opacity-50">
                     + Sub-section
                   </button>
                 </div>
@@ -156,7 +157,7 @@ export default function ProjectRegistry({ user }) {
       </div>
 
       {!isAdmin && (
-        <p className="mt-4 text-xs text-gray-400">Only administrators can change this list.</p>
+        <p className="mt-5 text-[12px] text-[#8c826e]">Only administrators can change this list.</p>
       )}
     </div>
   );

@@ -12,6 +12,15 @@
   ],
   "headers": [
     {
+      "source": "/esg-dash/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
+    },
+    {
       "source": "/(.*)",
       "headers": [
         {
