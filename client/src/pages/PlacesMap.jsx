@@ -871,8 +871,9 @@ function YardPanel({ data, selected, selectedAlignment, snap, filterSite, onSele
       )}
       {p.sources && p.sources.length > 0 && (
         <p className="mt-1.5 text-[11px]" style={{ color: C.faint }}>
-          {p.sources.map((s, i) => (
+          {p.sources.filter(s => /^https?:\/\//i.test(String(s))).map((s, i) => (
             <span key={s}>{i > 0 ? ' · ' : ''}
+              {/* http(s) only: React 18 still follows a javascript: href. */}
               <a href={s} target="_blank" rel="noreferrer noopener" style={{ color: TONE.blue.value, textDecoration: 'underline' }}>
                 source {i + 1}
               </a>

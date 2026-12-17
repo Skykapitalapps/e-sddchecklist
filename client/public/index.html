@@ -9,41 +9,11 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- MapLibre loaded from CDN so the app bundler never mangles its web worker -->
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.css" rel="stylesheet" />
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.js"></script>
-    <script>
-      tailwind.config = {
-        theme: {
-          extend: {
-            fontFamily: {
-              sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
-            },
-            colors: {
-              navy: '#1a3c5e',
-              'navy-dark': '#122d47',
-              complete: '#2e7d32',
-              'complete-light': '#e8f5e9',
-              progress: '#f59e0b',
-              'progress-light': '#fffbeb',
-              neutral: '#74777c',
-              'neutral-light': '#f3f4f6',
-              ink: '#1e1c10',
-              body: '#1e1c10',
-              muted: '#74777c',
-              faint: '#8c826e',
-              line: '#ebdcc0',
-              divider: '#e5dcbf',
-              ctrl: '#d9ccb2',
-              surface: '#ffffff',
-              canvas: '#faf3e0',
-              subtle: '#efe8d5',
-            }
-          }
-        }
-      }
-    </script>
+    <!-- MapLibre is served from this site (copied out of node_modules by
+         scripts/copy-vendor.js), not from a CDN, so the Content-Security-Policy
+         can refuse scripts from every other origin. Tailwind is compiled at
+         build time (tailwind.config.js); nothing here runs inline. -->
+    <script src="%PUBLIC_URL%/vendor/maplibre/maplibre-gl.js"></script>
   </head>
   <body class="bg-[#fff9ec] antialiased">
     <div id="root"></div>
