@@ -133,7 +133,7 @@ router.get('/me', sharedLimiter, requireAuth, async (req, res) => {
 // Ends the session in this browser. Open to anyone: clearing a cookie that is
 // already gone does no harm, and an expired session must still be able to
 // sign out cleanly.
-router.post('/logout', async (req, res) => {
+router.post('/logout', sharedLimiter, async (req, res) => {
   let username = null;
   const { token } = tokenFromRequest(req);
   if (token) {
