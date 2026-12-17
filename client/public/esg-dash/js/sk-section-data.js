@@ -317,6 +317,10 @@
     const seenCamp = new Set();
     const domains = Object.create(null);
     const exceedances = [];
+    // Tout releve auquel une borne s applique, garde en entier: le bloc
+    // dessine chacun face a sa limite, et un depassement ne se comprend
+    // pas sans les releves conformes a cote de lui.
+    const withLimit = [];
     let scored = 0;
 
     rows.forEach((r) => {
@@ -339,6 +343,16 @@
       const v = judge(r);
       if (!v) return;
       scored += 1;
+      withLimit.push({
+        parameter: text(r.parameter),
+        station: st,
+        domain: text(r.domain),
+        value: v.value,
+        unit: text(r.unit),
+        min: toNum(r.limit_min),
+        max: toNum(r.limit_max),
+        out: v.kind,
+      });
       if (!v.kind) return;
       d.exceed += 1;
       exceedances.push({
@@ -360,6 +374,12 @@
       campaigns: camps.map((c) => c.name),
       scored,
       unscored: rows.length - scored,
+      // Les depassements en tete: un lecteur qui ne regarde que la
+      // premiere figure doit tomber sur ce qui ne va pas, pas sur le
+      // premier parametre par ordre alphabetique.
+      withLimit: withLimit.sort((a, b) => (a.out ? 0 : 1) - (b.out ? 0 : 1)
+        || (a.domain || '').localeCompare(b.domain || '')
+        || (a.parameter || '').localeCompare(b.parameter || '')),
       exceedances: exceedances.sort((a, b) => (a.domain || '').localeCompare(b.domain || '')
         || (a.parameter || '').localeCompare(b.parameter || '')
         || (a.station || '').localeCompare(b.station || '')),

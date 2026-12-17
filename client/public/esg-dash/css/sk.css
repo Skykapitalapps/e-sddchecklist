@@ -1464,3 +1464,32 @@ html.sk-printing .sk-printmap { display: block; }
   /* La couverture prend sa page, puis le corps commence sur la suivante. */
   .sk-sec-cover { break-after: page; page-break-after: always; }
 }
+
+/* Le rapport de section: la grille de figures.
+   Deux colonnes, parce que ces figures sont larges et courtes et qu une
+   seule colonne en ferait une pile de bandes separees par du vide. Les
+   largeurs des <svg> sont posees en pixels par le dessin lui-meme, donc
+   la grille ne les etire pas: elle les range. */
+.sk .sk-sec .sk-sec-figgrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 18px;
+  margin: 8px 0 2px;
+  align-items: start;
+}
+/* Une figure pleine largeur occupe la grille entiere. */
+.sk .sk-sec .sk-sec-figgrid.sk-sec-figwide { grid-template-columns: minmax(0, 1fr); }
+.sk .sk-sec .sk-sec-figcell { margin: 0; min-width: 0; break-inside: avoid; }
+.sk .sk-sec .sk-sec-figcap {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: .02em;
+  text-transform: uppercase;
+  color: var(--sk-muted, #74777c);
+  margin: 0 0 3px;
+}
+.sk .sk-sec .sk-sec-figcell svg { max-width: 100%; height: auto; }
+@media print {
+  .sk-sec .sk-sec-figgrid { gap: 8px 14px; }
+  .sk-sec .sk-sec-figcap { font-size: 9px; margin-bottom: 2px; }
+}

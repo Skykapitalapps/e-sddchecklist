@@ -67,6 +67,14 @@
   const RAMP_INK = ['#ffffff', '#ffffff', '#ffffff', '#ffffff', '#152238', '#152238', '#152238'];
 
   const NAVY = '#152238';   // --sk-navy, the one hue
+  /* La seule couleur de ce fichier qui ne soit pas le navy, et elle ne
+     porte JAMAIS une information a elle seule. En monochrome elle tombe a
+     77 sur 255 contre 33 pour le navy: les deux sont sombres et personne
+     ne les distinguera sur une photocopie. Ce qui distingue un releve hors
+     limite, c est que son trait sort de la bande, qu il est dessine plus
+     haut que les autres, et que le verdict est ecrit en toutes lettres a
+     droite. Le rouge ne fait que confirmer, a l ecran et en couleur. */
+  const ALERT = '#b42318';
   const LINE = '#ebdcc0';   // --sk-line, the hairlines
   const MUTED = '#74777c';  // the grey the report's small print already uses
   const REST = RAMP[5];     // the aggregated tail: paler, still solid on paper
@@ -563,5 +571,117 @@
     return svg;
   };
 
-  SK.secChart = { bars, trend, split };
+  /* =============================================================== gauge
+     Un releve, face a la limite qui s applique a lui.
+
+     gauge({items, width, label})
+       items  [{name, note, value, unit, min, max}]
+       width  px, 640 par defaut
+
+     Chaque ligne porte SA PROPRE echelle. Un empoussierage en ug/m3 et un
+     oxygene dissous en mg/L ne partagent que la page: les mettre sur une
+     echelle commune ferait d un depassement grave un trait minuscule a
+     cote d une grandeur sans rapport.
+
+     La bande autorisee est une plage pale, le releve un trait plein. Un
+     releve hors limite se voit donc a ce que son trait sort de la bande,
+     et pas a sa couleur: une figure qui ne tiendrait que par la couleur ne
+     survit pas a l imprimante monochrome par laquelle ce document passe.
+     Le trait hors limite est en plus dessine plus haut que les autres.
+
+     Un releve sans aucune borne n est PAS dessine. Il n y a rien a quoi le
+     comparer, et un trait seul sur un rail vide invite le lecteur a lui
+     inventer une limite. Le tableau du bloc le porte, nomme comme tel. */
+  const gauge = (opts) => {
+    const o = opts || {};
+    const w = clamp(o.width, W_DEF, W_MIN, W_MAX);
+    const given = (o.items || []).filter((r) => r && r.value !== null && r.value !== undefined);
+    const items = given.filter((r) => (r.min !== null && r.min !== undefined)
+      || (r.max !== null && r.max !== undefined));
+    if (!items.length) return null;
+
+    const rows = items.map((r) => {
+      const v = +r.value;
+      const lo = (r.min === null || r.min === undefined) ? null : +r.min;
+      const hi = (r.max === null || r.max === undefined) ? null : +r.max;
+      const out = (hi !== null && v > hi) ? 'over' : ((lo !== null && v < lo) ? 'under' : null);
+      return {
+        name: String((r.name === null || r.name === undefined) ? '' : r.name),
+        note: r.note ? String(r.note) : '',
+        v: v, lo: lo, hi: hi, out: out,
+        value: fmtv(v, r.unit || o.unit),
+        verdict: out === 'over' ? 'above the ceiling'
+          : (out === 'under' ? 'below the floor' : 'within limit'),
+      };
+    });
+
+    const wide = (pick, size) => Math.ceil(rows.reduce((m, r) => Math.max(m, textW(pick(r), size)), 0));
+    const labelW = Math.min(Math.round(w * 0.30),
+      Math.max(70, Math.max(wide((r) => r.name, F_TEXT), wide((r) => r.note, F_SMALL)) + 6));
+    const valueW = wide((r) => r.value, F_TEXT) + 10;
+    const verdictW = wide((r) => r.verdict, F_SMALL) + 6;
+    const trackX = labelW + 6;
+    const trackW = Math.max(60, w - labelW - valueW - verdictW - 18);
+
+    // Plus haut que ROW_H: la station tient sur une deuxieme ligne sous le
+    // parametre, parce que deux stations peuvent mesurer le meme parametre
+    // et que la figure serait illisible sans dire laquelle.
+    const H = 27;
+    const padT = 5;
+    const padB = 5;
+    const h = padT + rows.length * H + padB;
+    const svg = frame(w, h, o.label);
+
+    rows.forEach((r, i) => {
+      const top = padT + i * H;
+      const mid = top + H / 2;
+      const base = mid + 3.6;
+
+      // L echelle de CETTE ligne. Le plafond laisse un cinquieme de marge
+      // au-dela de la plus grande valeur en jeu, pour qu un depassement ne
+      // se dessine jamais colle au bord du rail.
+      const marks = [r.v, r.lo, r.hi].filter((x) => x !== null);
+      const ceiling = (Math.max.apply(null, marks) * 1.2) || 1;
+      const px = (x) => trackX + (Math.max(0, Math.min(x, ceiling)) / ceiling) * trackW;
+
+      if (r.note) {
+        svg.appendChild(txt(fit(r.name, labelW - 4, F_TEXT), 0, mid - 1, {}));
+        svg.appendChild(txt(fit(r.note, labelW - 4, F_SMALL), 0, mid + 9.5,
+          { size: F_SMALL, fill: MUTED }));
+      } else {
+        svg.appendChild(txt(fit(r.name, labelW - 4, F_TEXT), 0, base, {}));
+      }
+
+      svg.appendChild(node('line', {
+        x1: round1(trackX), y1: round1(mid), x2: round1(trackX + trackW), y2: round1(mid),
+        stroke: LINE, 'stroke-width': 1,
+      }));
+
+      // La bande autorisee. Une borne absente ouvre la bande jusqu au bout
+      // du rail de ce cote: un parametre qui n a qu un plafond est permis
+      // partout en dessous, et dessiner une borne basse serait l inventer.
+      const from = r.lo !== null ? px(r.lo) : trackX;
+      const to = r.hi !== null ? px(r.hi) : trackX + trackW;
+      svg.appendChild(node('rect', {
+        x: round1(from), y: round1(mid - 5),
+        width: Math.max(1, round1(to - from)), height: 10,
+        rx: 1.5, fill: RAMP[6],
+      }));
+
+      const tall = r.out ? 21 : 16;
+      svg.appendChild(node('rect', {
+        x: round1(px(r.v) - 1.5), y: round1(mid - tall / 2), width: 3, height: tall,
+        rx: 1, fill: r.out ? ALERT : NAVY,
+      }));
+
+      svg.appendChild(txt(r.value, w - verdictW - 4, base,
+        { anchor: 'end', weight: 600, tabular: true }));
+      svg.appendChild(txt(r.verdict, w - 1, base,
+        { size: F_SMALL, anchor: 'end', fill: r.out ? ALERT : MUTED }));
+    });
+
+    return svg;
+  };
+
+  SK.secChart = { bars, trend, split, gauge };
 })();

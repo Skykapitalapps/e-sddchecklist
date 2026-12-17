@@ -343,6 +343,27 @@
      dans le tableau d a cote, et une page sans graphique reste lisible. */
   const CHART_W = 640;
 
+  // La demi-largeur, pour deux figures cote a cote. 640 est la pleine
+  // largeur utile de la page; 306 laisse la gouttiere entre les deux.
+  const CHART_HALF = 306;
+
+  // Une grille de figures titrees. Chaque entree est [titre, figure];
+  // celles dont la figure est nulle ont deja ete ecartees par figure(),
+  // qui rend null quand il n y avait rien a dessiner -- on ne pose
+  // jamais un titre au-dessus d un blanc.
+  const figGrid = (pairs, cls) => {
+    const kept = pairs.filter((p) => p && p[1]);
+    if (!kept.length) return null;
+    const g = el('div', 'sk-sec-figgrid' + (cls ? ' ' + cls : ''));
+    kept.forEach((p) => {
+      const cell = el('figure', 'sk-sec-figcell');
+      cell.append(el('figcaption', 'sk-sec-figcap', p[0]));
+      cell.append(p[1]);
+      g.append(cell);
+    });
+    return g;
+  };
+
   const figure = (kind, opts) => {
     try {
       const lib = SK.secChart;
@@ -481,15 +502,23 @@
       ['Escalated', num(g.escalated)],
     ]));
 
+    // L etat d abord: c est la question qu on pose a un registre de
+    // doleances. Les deux comptes sont de vrais comptes, donc un zero y
+    // reste -- "aucune ouverte" est un resultat, pas une absence.
+    const status = figure('split', {
+      items: g.byStatus.map((r) => ({ name: r.name, headcount: r.count })),
+      total: g.total,
+      width: CHART_HALF,
+      label: 'Grievances open and closed',
+    });
     const nature = figure('bars', {
       items: counted(g.byNature),
       total: g.total,
-      width: CHART_W,
+      width: CHART_HALF,
       max: 6,
       restLabel: 'other natures',
       label: 'Grievances by nature',
     });
-    if (nature) { b.append(subhead('By nature')); b.append(nature); }
 
     // Les libelles de risque sont ceux du registre ('low', 'medium',
     // 'high'); seule la capitale initiale est ajoutee, pour l impression.
@@ -497,11 +526,16 @@
     const risk = figure('bars', {
       items: counted(g.byRisk).map((r) => ({ name: cap(r.name), headcount: r.headcount })),
       total: g.total,
-      width: CHART_W,
+      width: CHART_HALF,
       restLabel: 'other ratings',
       label: 'Grievances by risk rating',
     });
-    if (risk) { b.append(subhead('By risk rating')); b.append(risk); }
+    const gg = figGrid([
+      ['Open and closed', status],
+      ['By nature', nature],
+      ['By risk rating', risk],
+    ]);
+    if (gg) b.append(gg);
     if (g.byRisk.some((r) => r.name === 'Not assessed')) {
       b.append(el('p', 'sk-sec-note',
         'A grievance the register has not rated is counted under \u201cNot assessed\u201d '
@@ -558,6 +592,34 @@
         'No reading that could be compared with a limit fell outside it.'));
     }
 
+    // La figure que ce bloc n avait pas: chaque releve face a la borne qui
+    // s'applique a lui. Le tableau au-dessus ne liste que les depassements,
+    // et un depassement seul ne dit pas s il est isole ou s il est la
+    // regle. On ne dessine que les releves qui ONT une borne; les autres
+    // sont comptes en toutes lettres plus haut.
+    const vs = figure('gauge', {
+      items: (e.withLimit || []).slice(0, 14).map((r) => ({
+        name: r.parameter || DASH,
+        note: r.station || null,
+        value: r.value,
+        unit: r.unit,
+        min: r.min,
+        max: r.max,
+      })),
+      width: CHART_W,
+      label: 'Each reading against the limit that applies to it',
+    });
+    if (vs) {
+      b.append(subhead('Against their limits'));
+      b.append(vs);
+      if ((e.withLimit || []).length > 14) {
+        b.append(el('p', 'sk-sec-note',
+          'The 14 readings above are those the register holds first, exceedances '
+          + 'leading. ' + ((e.withLimit || []).length - 14) + ' more carry a limit '
+          + 'and are counted in the figures above, but are not drawn here.'));
+      }
+    }
+
     const domains = figure('bars', {
       // byDomain arrive classe par depassements; des barres rangees se lisent
       // par leur longueur, et c est aussi par elle que le graphique decide ce
@@ -566,12 +628,13 @@
         .sort((a, b) => b.readings - a.readings || a.name.localeCompare(b.name))
         .map((d) => ({ name: d.name, headcount: d.readings })),
       total: e.readings,
-      width: CHART_W,
+      width: CHART_HALF,
       max: 6,
       restLabel: 'other domains',
       label: 'Readings by environmental domain',
     });
-    if (domains) { b.append(subhead('Readings by domain')); b.append(domains); }
+    const eg = figGrid([['Readings by domain', domains]]);
+    if (eg) b.append(eg);
     return b;
   };
 
@@ -778,9 +841,39 @@
     const stateText = Object.keys(states).sort()
       .map((k) => states[k] + ' ' + String(k).replace(/_/g, ' ')).join(', ');
     b.append(facts([
-      ['Yards reporting', cl.reported + ' of ' + cl.rows.length],
+      ['Yards reporting', cl.reported + ' of ' + cl.total],
       ['Report status', stateText || DASH],
     ]));
+
+    // Deux lectures de la meme colonne de chiffres: ou les gens ont
+    // consulte, et de quoi le mois a ete fait. La seconde n a de sens que
+    // si quelque chose a ete compte: une figure 'tout a zero' affirmerait
+    // une repartition la ou il n y a rien a repartir.
+    const seen = cl.rows.filter((r) => r.ohs_consultations !== null
+      && r.ohs_consultations !== undefined && +r.ohs_consultations > 0);
+    const mix = [
+      { name: 'Minor injuries', headcount: cl.minor },
+      { name: 'Major injuries', headcount: cl.major },
+      { name: 'Referrals', headcount: cl.referrals },
+    ].filter((r) => r.headcount !== null && r.headcount !== undefined && +r.headcount > 0);
+
+    const health = figGrid([
+      ['Consultations by yard', seen.length > 1 ? figure('bars', {
+        items: seen.map((r) => ({ name: r.site_name, headcount: +r.ohs_consultations })),
+        total: cl.consultations,
+        width: CHART_HALF,
+        max: 10,
+        restLabel: 'other yards',
+        label: 'Clinic consultations by yard',
+      }) : null],
+      ['What was recorded', mix.length ? figure('bars', {
+        items: mix,
+        total: null,
+        width: CHART_HALF,
+        label: 'Injuries and referrals recorded alongside those consultations',
+      }) : null],
+    ]);
+    if (health) b.append(health);
 
     // Le deces, en clair.
     const dead = cl.rows.filter((r) => (+r.ohs_fatalities || 0) > 0);
@@ -828,6 +921,20 @@
 
     if (wf.perYard.length) {
       const y = block('By yard', null);
+      // Les barres pour le coup d oeil, le tableau pour le chiffre exact.
+      // Au-dela de deux chantiers la comparaison vaut la place; en dessous
+      // le tableau seul la donne deja.
+      if (wf.perYard.length > 2) {
+        const fy = figure('bars', {
+          items: wf.perYard.map((r) => ({ name: r.site_name, headcount: r.headcount })),
+          total: wf.headcount,
+          width: CHART_W,
+          max: 12,
+          restLabel: 'other yards',
+          label: 'Headcount by yard in this selection',
+        });
+        if (fy) y.append(fy);
+      }
       y.append(table(['Yard', 'People'],
         wf.perYard.map((r) => [r.site_name, num(r.headcount)])));
       frag.append(y);
@@ -841,16 +948,25 @@
       frag.append(s);
     }
 
-    // Trois graphiques, pas six. Les autres dimensions vivent dans le tableau
-    // ci-dessus et nulle part ailleurs: un chiffre donne une fois.
-    const charts = [
-      ['Gender', figure('split', { items: wf.gender, total: wf.headcount, width: CHART_W, restLabel: 'other entries', label: 'Gender across the yards of this selection' })],
-      ['Division', figure('bars', { items: wf.division, total: wf.headcount, width: CHART_W, max: 6, restLabel: 'other divisions', label: 'Division across the yards of this selection' })],
-      ['Trades', figure('bars', { items: wf.department, total: wf.headcount, width: CHART_W, max: 10, restLabel: 'other trades', label: 'Trades across the yards of this selection' })],
-    ].filter((c) => c[1]);
-    if (charts.length) {
+    // Les six dimensions du registre, chacune dessinee une fois. Le tableau
+    // ci-dessus reste le releve exact -- c est lui qu on recompte -- et ces
+    // figures sont la lecture: une page de chiffres ne se compare pas a
+    // l oeil, et c est precisement ce qu on demande a ce document.
+    //
+    // Deux formes, choisies par ce que la dimension EST. Une dimension a
+    // deux ou trois categories est une part d un tout et se lit en bande;
+    // une dimension a dix categories est un classement et se lit en barres.
+    const glance = figGrid([
+      ['Gender', figure('split', { items: wf.gender, total: wf.headcount, width: CHART_HALF, restLabel: 'other entries', label: 'Gender across the yards of this selection' })],
+      ['Employment type', figure('split', { items: wf.labour, total: wf.headcount, width: CHART_HALF, restLabel: 'other types', label: 'Employment type across the yards of this selection' })],
+      ['Division', figure('bars', { items: wf.division, total: wf.headcount, width: CHART_HALF, max: 6, restLabel: 'other divisions', label: 'Division across the yards of this selection' })],
+      ['Grade', figure('bars', { items: wf.category, total: wf.headcount, width: CHART_HALF, max: 6, restLabel: 'other grades', label: 'Grade across the yards of this selection' })],
+      ['Nationality', figure('bars', { items: wf.nationality, total: wf.headcount, width: CHART_HALF, max: 6, restLabel: 'other nationalities', label: 'Nationality across the yards of this selection' })],
+      ['Trades', figure('bars', { items: wf.department, total: wf.headcount, width: CHART_HALF, max: 10, restLabel: 'other trades', label: 'Trades across the yards of this selection' })],
+    ]);
+    if (glance) {
       const c = block('At a glance', null);
-      charts.forEach(([name, fig]) => { c.append(subhead(name)); c.append(fig); });
+      c.append(glance);
       frag.append(c);
     }
 
