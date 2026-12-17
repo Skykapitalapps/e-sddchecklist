@@ -163,15 +163,20 @@ export default function PlacesMap({ filterOrg, filterSite, snapshot, onSelect, o
   //     register, or a highway as the grievance register spells it (LCCH,
   //     Sokoto Badagry).
   //
-  // inSet  the yards the filter selects. Drawn at full strength; these are the
+  // inSet  the yards the filter selects. They are the ONLY pins drawn, and the
   //        yards every count on this screen reports.
-  // nearSet yards drawn faintly for geography only. Never counted, never
-  //        listed, no halo and no label. One pin on a satellite image of
-  //        Nigeria tells a reader nothing about where it is; the other yards on
-  //        the same stretch of road do.
+  //
+  // Il y avait ici un nearSet: les chantiers voisins de la meme route,
+  // dessines en pale pour situer la selection, jamais comptes. Retire le
+  // 17 decembre 2026 a la demande du proprietaire: filtrer sur un chantier ne
+  // doit laisser que lui a l ecran, et une epingle pale reste une epingle.
+  // Ce que cela coutait -- une epingle seule sur une image satellite du
+  // Nigeria ne dit rien de l endroit ou elle est -- est paye par le trace de
+  // la route, qui lui continue d etre dessine (alignSet), et par la note qui
+  // dit combien d autres chantiers s y trouvent sans les montrer.
   const scope = useMemo(() => {
     const blank = {
-      key: '', kind: 'all', inSet: new Set(), nearSet: new Set(),
+      key: '', kind: 'all', inSet: new Set(),
       alignSet: new Set(), fitAligns: new Set(), title: '', note: '',
     };
     if (!data) return blank;
@@ -184,7 +189,6 @@ export default function PlacesMap({ filterOrg, filterSite, snapshot, onSelect, o
       key,
       kind: 'all',
       inSet: new Set(all.map(p => p.site)),
-      nearSet: new Set(),
       alignSet: allIds,
       fitAligns: allIds,
       title: 'No filter: every yard the register names.',
@@ -205,15 +209,18 @@ export default function PlacesMap({ filterOrg, filterSite, snapshot, onSelect, o
           key,
           kind: 'yard',
           inSet: new Set([yard.site]),
-          nearSet: new Set(near.map(p => p.site)),
           alignSet: new Set(yard.alignment_id == null ? [] : [yard.alignment_id]),
           // A positioned yard is its own frame; an unplaced one has nothing to
           // fly to, so the alignment it reports to is the honest frame instead.
           fitAligns: new Set(yard.lng != null || yard.alignment_id == null ? [] : [yard.alignment_id]),
           title: yard.site_name + (yard.section ? ' \u00b7 ' + yard.section : ''),
+          // La note disait que les voisins etaient dessines en pale. Ils ne le
+          // sont plus, alors elle dit maintenant combien il y en a sans
+          // promettre de les montrer: le compte reste utile, la promesse non.
           note: near.length
-            ? near.length + ' more yard' + (near.length === 1 ? '' : 's')
-              + ' on the same alignment are drawn faintly, for context. They are NOT in scope.'
+            ? near.length + ' other yard' + (near.length === 1 ? '' : 's')
+              + ' sit' + (near.length === 1 ? 's' : '') + ' on this alignment.'
+              + ' They are not shown and not in scope.'
             : '',
         };
       }
@@ -233,7 +240,6 @@ export default function PlacesMap({ filterOrg, filterSite, snapshot, onSelect, o
           key,
           kind: 'section',
           inSet: new Set(on.map(p => p.site)),
-          nearSet: new Set(),
           alignSet: new Set([align.properties.id]),
           fitAligns: new Set([align.properties.id]),
           title: 'Yards the place map files on ' + align.properties.label + '.',
@@ -245,7 +251,7 @@ export default function PlacesMap({ filterOrg, filterSite, snapshot, onSelect, o
       // A code neither register places. Nothing is drawn rather than
       // everything: an unnarrowed map under a filter is the defect being fixed.
       return {
-        key, kind: 'nothing', inSet: new Set(), nearSet: new Set(),
+        key, kind: 'nothing', inSet: new Set(),
         alignSet: new Set(), fitAligns: new Set(),
         title: 'Nothing in this register is filed under ' + filterSite + '.',
         note: 'No yard is drawn rather than all of them.',
@@ -278,7 +284,6 @@ export default function PlacesMap({ filterOrg, filterSite, snapshot, onSelect, o
         key,
         kind: 'org',
         inSet: new Set(on.map(p => p.site)),
-        nearSet: new Set(),
         alignSet: ids,
         fitAligns: ids,
         title: 'Yards the place map puts on ' + (named ? named.project_name : [...roads].join(', ')) + '.',
@@ -288,7 +293,7 @@ export default function PlacesMap({ filterOrg, filterSite, snapshot, onSelect, o
     }
 
     return {
-      key, kind: 'nothing', inSet: new Set(), nearSet: new Set(),
+      key, kind: 'nothing', inSet: new Set(),
       alignSet: new Set(), fitAligns: new Set(),
       title: 'No yard in this register belongs to ' + filterOrg + '.',
       note: 'No yard is drawn rather than all of them.',
@@ -451,8 +456,15 @@ export default function PlacesMap({ filterOrg, filterSite, snapshot, onSelect, o
     // Out-of-scope yards are not emitted at all. A pin that is merely dimmed is
     // still a pin, and the complaint this answers is that every yard in the
     // register stayed on the map under every filter.
+    //
+    // inSet seul, plus nearSet: filtrer sur un chantier ne doit laisser que
+    // lui. Les voisins de la meme route etaient dessines en pale pour situer
+    // la selection, mais une epingle pale reste une epingle et le proprietaire
+    // a demande qu il n en reste qu une. Le trace de la route, lui, continue
+    // d etre dessine -- il vient de alignSet, pas d ici -- donc l epingle
+    // garde de quoi se situer sans qu un autre chantier soit a l ecran.
     const pins = data.places
-      .filter(p => p.lng != null && p.lat != null && (scope.inSet.has(p.site) || scope.nearSet.has(p.site)))
+      .filter(p => p.lng != null && p.lat != null && scope.inSet.has(p.site))
       .map(p => ({
         type: 'Feature',
         geometry: { type: 'Point', coordinates: [p.lng, p.lat] },
