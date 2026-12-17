@@ -330,6 +330,48 @@
 /* The period picker carries what each period holds after the name, so it gets
    a little more room -- the name stays readable even when the hint clips. */
 #sk-f-when .dash-select { min-width: 196px; max-width: 290px; }
+
+/* --- Les filtres prennent la place qu il y a ---------------------------- */
+/* Mesure a 1600 px avant ce bloc: la barre faisait 1585 px et les trois
+   selecteurs etaient colles a leur largeur MINIMALE -- 150 px pour
+   l organisation et le site -- alors qu il restait pres de 970 px libres.
+   Rien ne les faisait grandir, donc les noms longs etaient coupes net:
+   "Bridges & Structures 2 - Eleko", "Section 1 (whole section)",
+   "Sokoto-Badagry Super Highway" se lisaient tous pareil, par leur debut.
+   Choisir un site revenait a deviner.
+
+   Ils grandissent desormais avec la place disponible, et le texte passe de
+   13 a 14 px. Le plafond existe pour qu un ecran tres large ne les etire pas
+   en bandes de 600 px: au-dela, la place supplementaire va aux boutons. */
+/* Base de 340 px, pas auto. A `auto` les trois champs se partageaient ce que
+   les boutons d export laissaient sur la meme ligne, soit 210 px chacun --
+   assez pour "All organisations", pas pour "Bridges & Structures 2 - Eleko".
+
+   340 plutot que 300: a 300 les quatre boutons d export se coupaient en deux,
+   PDF et SMR restant en haut tandis que Section et la remise a zero tombaient
+   seuls en dessous. A 340 le groupe entier descend d un bloc, et la barre se
+   lit en deux lignes franches -- les filtres et la periode, puis les exports.
+
+   C est le prix, assume: une barre de 100 px au lieu de 58 contre des noms de
+   site qu on lit en entier. Les filtres sont la premiere chose qu on manipule
+   sur cet ecran; ils passent avant les boutons d export. */
+.sk-fld { flex: 1 1 340px; min-width: 0; }
+.sk-fld .dash-select {
+  width: 100%;
+  min-width: 210px; max-width: 360px;
+  font-size: 14px; padding: 9px 32px 9px 12px;
+}
+#sk-f-when .dash-select { min-width: 250px; max-width: 430px; }
+.sk-fld .sk-ic { width: 16px; height: 16px; }
+
+/* .sk-reset porte margin-left:auto (L113) pour pousser le groupe d export a
+   droite, et les quatre boutons portent cette classe. Sur une seule ligne il
+   ne restait presque rien a se partager, donc ils se touchaient et personne
+   n avait remarque. Des qu ils occupent une ligne entiere, chacune des quatre
+   marges automatiques reclame sa part du vide: 268 px chacune, et les boutons
+   se retrouvent eparpilles d un bord a l autre.
+   Seul le premier pousse; les suivants se rangent derriere lui. */
+.sk-ctrl .sk-reset + .sk-reset { margin-left: 0; }
 /* A period no register reaches is listed and choosable, but not presented as
    an equal: a reader asking about it should get the answer that nothing was
    reported, rather than find the month missing from the list. */
