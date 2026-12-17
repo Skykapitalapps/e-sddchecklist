@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Suivi environnemental du corridor</title>
+<link rel="stylesheet" href="css/sk.css">
+</head>
+<body>
+<!--
+  Cette page ne contient aucun chiffre et n en va chercher aucun. Tout ce qui
+  vit sous client/public/ est servi en statique a qui connait l URL: des
+  mesures ecrites ici seraient publiques. Les donnees arrivent du cadre parent
+  (client/src/pages/CorridorMonitoring.jsx), qui les a demandees a
+  /api/corridor derriere l authentification.
+
+  Le dossier s appelle corridor-mon et NON corridor-monitoring, qui est la
+  route de l application: Vercel sert l index.html d un dossier de meme nom
+  avant que l URL atteigne le routeur, et la page remplacerait l application.
+-->
+<div class="wrap">
+
+  <h1 class="page-title">Suivi environnemental du corridor</h1>
+  <p class="sub">LCCH sections 1 a 4, SBS sections 1 (Sokoto) et 2 (Kebbi). Chaque
+  valeur reste rattachee a sa page d origine : survolez un point pour voir la
+  station, la valeur imprimee et le document d ou elle vient.</p>
+  <p class="meta" id="stat">Chargement&hellip;</p>
+
+  <section>
+    <h2>A quelle distance chaque valeur est de sa limite</h2>
+    <p class="lede">Chaque point est une mesure divisee par la limite qui lui est
+    opposee. A gauche de la ligne rouge : sous la limite. A droite : au-dessus, et
+    la distance dit de combien de fois. Tous les parametres partagent la meme
+    echelle, quelle que soit leur unite.</p>
+
+    <div class="controls">
+      <label class="ctl">
+        <span>Limite</span>
+        <select id="f-limit">
+          <option value="ng" selected>Nigeriane (NESREA / FMEnv / SON)</option>
+          <option value="intl">IFC EHS / OMS</option>
+        </select>
+      </label>
+      <label class="ctl">
+        <span>Milieu</span>
+        <select id="f-medium"></select>
+      </label>
+      <label class="ctl">
+        <span>Section</span>
+        <select id="f-section"></select>
+      </label>
+    </div>
+
+    <div class="plot" id="c-ratio"></div>
+    <div class="legend" id="l-ratio"></div>
+    <div id="n-ratio"></div>
+    <details id="d-ratio"></details>
+  </section>
+
+  <section>
+    <h2>Le profil le long du corridor</h2>
+    <p class="lede">Chaque station placee par sa distance vers l&rsquo;est, depuis la
+    plus occidentale. Un parametre a la fois : deux unites ne partagent pas un axe
+    vertical. Seul LCCH figure ici &mdash; les deux sections SBS sont onze degres
+    plus au nord, sur un autre axe, et six pour cent de leurs stations ont des
+    coordonnees.</p>
+
+    <div class="controls">
+      <label class="ctl wide">
+        <span>Parametre</span>
+        <select id="p-param"></select>
+      </label>
+      <label class="ctl">
+        <span>Echelle verticale</span>
+        <select id="p-scale">
+          <option value="lin" selected>Lineaire</option>
+          <option value="log">Logarithmique</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="plot" id="c-profile"></div>
+    <div class="legend" id="l-profile"></div>
+    <div id="n-profile"></div>
+    <details id="x-profile"></details>
+  </section>
+
+  <section>
+    <h2>Le triangle de texture du sol</h2>
+    <p class="lede">Sable, limon et argile font cent pour cent a eux trois : un point
+    du triangle porte les trois a la fois, ce qu&rsquo;aucun graphique a deux axes ne sait
+    faire. Les douze classes sont celles de l&rsquo;USDA, gardees sous leur nom anglais
+    parce que c&rsquo;est la nomenclature des rapports et des normes internationales.</p>
+
+    <div class="controls">
+      <label class="ctl">
+        <span>Section</span>
+        <select id="t-section"></select>
+      </label>
+      <label class="ctl">
+        <span>Campagne</span>
+        <select id="t-phase">
+          <option value="" selected>Reference et suivi</option>
+          <option value="baseline">Reference seulement</option>
+          <option value="monitoring">Suivi de chantier seulement</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="plot" id="c-texture"></div>
+    <div class="legend" id="l-texture"></div>
+    <div id="n-texture"></div>
+    <details id="x-texture"></details>
+  </section>
+
+</div>
+
+<script src="js/d3.min.js"></script>
+<script src="js/boot.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/ratio.js"></script>
+<script src="js/profile.js"></script>
+<script src="js/texture.js"></script>
+</body>
+</html>

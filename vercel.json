@@ -21,6 +21,15 @@
       ]
     },
     {
+      "source": "/corridor-mon/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
+    },
+    {
       "source": "/(.*)",
       "headers": [
         {

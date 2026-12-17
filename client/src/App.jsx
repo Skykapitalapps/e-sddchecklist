@@ -8,6 +8,7 @@ import SubmitGrievance from './pages/grv/SubmitGrievance';
 import GrvSettings from './pages/grv/GrvSettings';
 import ResolvingSolutions from './pages/grv/ResolvingSolutions';
 import EnvMonitoring from './pages/EnvMonitoring';
+import CorridorMonitoring from './pages/CorridorMonitoring';
 import Settings from './pages/Settings';
 import UserAccess from './pages/UserAccess';
 import MapPage from './pages/MapPage';
@@ -113,6 +114,7 @@ export default function App() {
                 <Route path="/esg-checklist"   element={<EsgChecklist user={user} />} />
                 <Route path="/calendar"              element={<CalendarPage user={user} />} />
                 <Route path="/monitoring"            element={<EnvMonitoring user={user} />} />
+                <Route path="/corridor-monitoring"   element={<CorridorMonitoring />} />
                 <Route path="/construction"         element={<ConstructionProgress />} />
                 <Route path="/map"                  element={<MapPage user={user} />} />
                 <Route path="/chat"                 element={<ChatPage user={user} />} />

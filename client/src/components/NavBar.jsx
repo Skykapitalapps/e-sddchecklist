@@ -275,6 +275,7 @@ export default function NavBar({ user, onLogout }) {
                   {navLink('/calendar', 'Skykapital Calendar')}
                   {user?.role === 'admin' && navLink('/construction', 'Construction Progress')}
                   {navLink('/monitoring', 'Monitoring')}
+                  {navLink('/corridor-monitoring', 'Corridor Monitoring')}
                   {/* A read-only account is not offered the screens it cannot
                       use. The API refuses the write either way; offering the
                       form and then rejecting it is a worse way to say no. */}

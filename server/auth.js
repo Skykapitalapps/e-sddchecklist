@@ -108,12 +108,12 @@ const denyAuditor = denyRoles('auditor');
 // ---------------------------------------------------------------------------
 const ROLE_MODULES = {
   admin: ['calendar', 'grievances', 'esg-activities', 'esg-checklist', 'files', 'sections',
-    'deliverables', 'env-monitoring', 'construction', 'map', 'chat', 'projects',
+    'deliverables', 'env-monitoring', 'corridor', 'construction', 'map', 'chat', 'projects',
     'users', 'admin', 'esg-dashboard'],
   // Read-across account: the same screens as an admin, without user or platform
   // administration. Writing is refused per route, not here.
   viewer: ['calendar', 'grievances', 'esg-activities', 'esg-checklist', 'files', 'sections',
-    'deliverables', 'env-monitoring', 'construction', 'map', 'chat', 'projects'],
+    'deliverables', 'env-monitoring', 'corridor', 'construction', 'map', 'chat', 'projects'],
   // Files and logs a grievance, and nothing else.
   submitter: ['grievances', 'esg-activities', 'chat', 'projects'],
   // Lender account, further confined to its granted projects by scope.js.

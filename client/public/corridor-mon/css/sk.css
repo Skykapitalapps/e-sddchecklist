@@ -1,0 +1,192 @@
+:root {
+  --ink: #0f1b2d;
+  --ink-2: #44506a;
+  --ink-3: #6f7b93;
+  --rule: #dfe4ec;
+  --rule-2: #eef1f6;
+  --bg: #ffffff;
+  --bg-2: #f7f9fc;
+  --bad: #b42318;
+  --bad-bg: #fdf1f0;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 28px 26px 60px;
+  background: var(--bg);
+  color: var(--ink);
+  font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.wrap { max-width: 1180px; margin: 0 auto; }
+
+h1 {
+  margin: 0 0 4px;
+  font-size: 23px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.sub { margin: 0 0 2px; color: var(--ink-2); max-width: 70ch; }
+.meta { margin: 0; color: var(--ink-3); font-size: 13px; }
+
+section {
+  margin-top: 30px;
+  padding-top: 24px;
+  border-top: 2px solid var(--ink);
+}
+
+h2 {
+  margin: 0 0 6px;
+  font-size: 19px;
+  font-weight: 620;
+  letter-spacing: -0.01em;
+}
+
+.lede { margin: 0 0 16px; color: var(--ink-2); max-width: 78ch; font-size: 14px; }
+
+/* --- commandes --- */
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-end;
+  margin-bottom: 14px;
+}
+
+.ctl { display: flex; flex-direction: column; gap: 4px; }
+
+.ctl > span {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-3);
+}
+
+.ctl select {
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  padding: 7px 10px;
+  min-width: 190px;
+}
+
+.ctl select:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
+
+/* --- graphique --- */
+.plot { margin-top: 6px; }
+.plot svg { display: block; width: 100%; height: auto; }
+
+.tick-txt { font-size: 10.5px; fill: var(--ink-3); }
+.par-txt { font-size: 12px; fill: var(--ink); }
+.cnt-txt { font-size: 11.5px; fill: var(--ink-3); }
+.cnt-txt.hot { fill: var(--bad); font-weight: 650; }
+.axis-note { font-size: 10.5px; fill: var(--ink-3); }
+.lim-txt { font-size: 10.5px; fill: var(--bad); font-weight: 600; }
+.lane-txt { font-size: 9.5px; fill: var(--ink-3); }
+
+/* --- legende --- */
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px 20px;
+  margin-top: 12px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.legend b { font-weight: 600; color: var(--ink); }
+.legend-row { display: flex; align-items: center; gap: 7px; }
+.legend-row svg { display: block; overflow: visible; }
+
+/* --- notes sous le graphique --- */
+.note {
+  margin: 14px 0 0;
+  padding: 12px 14px;
+  background: var(--bg-2);
+  border-left: 3px solid var(--rule);
+  border-radius: 0 6px 6px 0;
+  font-size: 13px;
+  color: var(--ink-2);
+  max-width: 86ch;
+}
+
+.note.warn { background: var(--bad-bg); border-left-color: var(--bad); }
+.note b { color: var(--ink); font-weight: 620; }
+.note + .note { margin-top: 8px; }
+
+.empty {
+  padding: 34px 16px;
+  text-align: center;
+  color: var(--ink-3);
+  background: var(--bg-2);
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+/* --- infobulle --- */
+.tip {
+  position: fixed;
+  z-index: 40;
+  max-width: 330px;
+  padding: 9px 11px;
+  background: var(--ink);
+  color: #fff;
+  border-radius: 7px;
+  font-size: 12px;
+  line-height: 1.45;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.1s;
+  box-shadow: 0 6px 20px rgba(15, 27, 45, 0.26);
+}
+
+.tip.on { opacity: 1; }
+.tip b { font-weight: 640; }
+.tip .dim { color: #aab6cc; }
+.tip .hot { color: #ff9f97; font-weight: 640; }
+
+/* --- ce qui a ete ecarte --- */
+details {
+  margin-top: 18px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--ink);
+  padding: 6px 0;
+}
+
+details table { border-collapse: collapse; margin-top: 8px; width: 100%; max-width: 760px; }
+details td { padding: 5px 10px 5px 0; border-bottom: 1px solid var(--rule-2); vertical-align: top; }
+details td:first-child { text-align: right; font-variant-numeric: tabular-nums; width: 74px; color: var(--ink); font-weight: 600; }
+
+/* --- profil le long du corridor --- */
+.ctl.wide select { min-width: 400px; }
+.band-txt { font-size: 9.5px; font-weight: 600; }
+.gap-txt { font-size: 11.5px; fill: #8d97ab; font-style: italic; }
+details p { margin: 10px 0 0; max-width: 78ch; }
+
+/* --- triangle de texture --- */
+.tex-txt { font-size: 9px; fill: #8d97ab; }
+.ax-txt { font-size: 12px; fill: var(--ink-2); font-weight: 600; }
+
+/* --- dans l application --- */
+/* Le cadre parent porte deja un titre et un bandeau. La page retire les siens
+   plutot que de les doubler, et cesse de se brider dans une colonne plus
+   etroite que la fenetre. */
+html.in-app .page-title,
+html.in-app .sub { display: none; }
+html.in-app body { padding-top: 6px; }
+html.in-app .wrap { max-width: none; }
+html.in-app section:first-of-type { margin-top: 10px; padding-top: 0; border-top: 0; }

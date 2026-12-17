@@ -25,3 +25,10 @@ SMR-report*.pdf
 # PDF and only caught by a security review.
 client/public/esg-dash/__*
 client/public/**/__*
+
+# Les mesures du corridor. LE DEPOT EST PUBLIC: tout fichier suivi par git est
+# lisible par n importe qui sur raw.githubusercontent.com, sans passer par
+# l application ni par son login. L authentification de /api/corridor protege
+# l application en marche, pas le code source. Ces jeux restent donc locaux;
+# ils sont reconstruits par scripts/build-corridor-data.js.
+server/data/corridor/
