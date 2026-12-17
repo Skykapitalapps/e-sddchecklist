@@ -968,7 +968,17 @@
     const res = dash.data(table.dataset.source);
     if (res.status === 'loading') return;
     const ok = res.status === 'ok' && Array.isArray(res.data);
-    const rows = ok ? res.data : [];
+    // Le filtre masque, il n estompe plus. Garder les autres sites a l ecran
+    // en gris obligeait a relire toute la liste pour trouver celui qu on
+    // venait de choisir, et le tableau continuait d afficher des cellules
+    // chaudes appartenant a des chantiers hors perimetre.
+    //
+    // siteCovers, et non une egalite: choisir une section entiere doit laisser
+    // ses sous-sections. L egalite plate d avant estompait TOUTES les lignes
+    // des qu on choisissait "Section 1", y compris ses trois sous-sections --
+    // le tableau se lisait alors comme "rien ici n est dans le perimetre".
+    const every = ok ? res.data : [];
+    const rows = every.filter((r) => !SK.siteCovers || SK.siteCovers(r.site));
     // The heatmap had no empty state at all: it only ever worked because its
     // source walked the whole site register and emitted a row per site
     // regardless. With that fixed it can legitimately come back with nothing,
@@ -980,13 +990,20 @@
     if (empty) empty.hidden = !ok || rows.length > 0;
     const ths = [...table.querySelectorAll('thead th')];
     const max = {};
-    ths.forEach((th) => { if (th.dataset.kind === 'heat') max[th.dataset.field] = d3.max(rows, (r) => +r[th.dataset.field] || 0) || 0; });
+    // `every`, pas `rows`: l echelle reste celle de toute l entreprise. Sur le
+    // jeu filtre, un site seul serait peint du rouge le plus fort quelle que
+    // soit sa valeur -- une couleur qui dit "le pire" alors qu il n y a rien a
+    // quoi le comparer.
+    ths.forEach((th) => { if (th.dataset.kind === 'heat') max[th.dataset.field] = d3.max(every, (r) => +r[th.dataset.field] || 0) || 0; });
     const q = dash.params();
     const hot = d3.interpolateRgb('#fbe3dd', '#d5544b');
     tbody.replaceChildren(...rows.map((r) => {
       const tr = document.createElement('tr');
       tr.dataset.key = encodeURIComponent(r.site);
-      tr.className = q.site ? (q.site === r.site ? 'is-sel' : 'is-dim') : '';
+      // Ce qui reste est dans le perimetre: plus rien a estomper. Seule la
+      // ligne exactement choisie est mise en avant, pour qu une section
+      // entiere ne fasse pas croire qu un de ses chantiers a ete choisi.
+      tr.className = q.site && q.site === r.site ? 'is-sel' : '';
       ths.forEach((th) => {
         const td = document.createElement('td');
         if (th.dataset.kind === 'heat') {
