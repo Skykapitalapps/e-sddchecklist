@@ -77,11 +77,11 @@ INSERT INTO esg_parties (kind, name) VALUES
   ('lender', 'EBID'),
   ('lender', 'Nexent Bank N.V.'),
   ('lender', 'Zenith Bank')
-ON CONFLICT (kind, name) DO NOTHING;
+ON CONFLICT DO NOTHING;  -- no target: the unique index is per workspace since add-session-security.sql
 
 -- SMR joins ESAP and ESDD RFI as a document type
 INSERT INTO esg_categories (name, sort_order) VALUES ('SMR', 0)
-ON CONFLICT (name) DO NOTHING;
+ON CONFLICT DO NOTHING;  -- no target: the unique index is per workspace since add-session-security.sql
 
 -- ---------------------------------------------------------------- check it --
 SELECT 'registers' AS table, count(*) AS new_columns FROM information_schema.columns

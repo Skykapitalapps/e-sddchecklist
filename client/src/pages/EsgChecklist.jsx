@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, Fragment } from 'react';
 import api from '../api';
+import { csvRow } from '../lib/csv';
 import MultiSelectDropdown from '../components/MultiSelectDropdown';
 import {
   Page, PageHeader, Card, CardHead, Stat, Toolbar, Tabs, selectCls,
@@ -1046,7 +1047,7 @@ export default function EsgChecklist({ user }) {
   function exportCSV() {
     const cols = ['reference', 'title', 'register_name', 'register_type', 'project_name', 'sub_section_name',
       'assigned_to', 'deadline', 'status', 'priority', 'comments'];
-    const rows = [cols.join(','), ...items.map(i => cols.map(c => JSON.stringify(i[c] ?? '')).join(','))];
+    const rows = [csvRow(cols), ...items.map(i => csvRow(cols.map(c => i[c] ?? '')))];
     const blob = new Blob([rows.join('\n')], { type: 'text/csv' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);

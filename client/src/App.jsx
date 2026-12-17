@@ -17,6 +17,7 @@ import AdminPanel from './pages/AdminPanel';
 import GlobalDashboard from './pages/GlobalDashboard';
 import CalendarPage from './pages/CalendarPage';
 import NavBar from './components/NavBar';
+import ErrorBoundary from './components/ErrorBoundary';
 import { canSeeDashboard } from './owner';
 
 export default function App() {
@@ -47,6 +48,8 @@ export default function App() {
       <div className="min-h-screen bg-[#fff9ec]">
         <NavBar user={user} onLogout={handleLogout} />
         <main>
+          {/* One page throwing while it renders used to unmount the whole app. */}
+          <ErrorBoundary>
           <Routes>
             {user.role?.startsWith('consultant_') ? (
               <>
@@ -130,6 +133,7 @@ export default function App() {
               </>
             )}
           </Routes>
+          </ErrorBoundary>
         </main>
       </div>
     </BrowserRouter>

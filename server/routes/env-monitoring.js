@@ -1,6 +1,17 @@
 const express = require('express');
 const { requireAuth, requireAdmin, requireModule } = require('../auth');
+const { foreignRef } = require('../workspace');
 const router = express.Router();
+
+// A sample's project and section are shown by name in GET /samples, through an
+// embed the workspace filter does not reach: both must be the caller's own.
+const REFS = { project_id: 'grv_projects', sub_section_id: 'grv_sub_sections' };
+async function refuseForeign(req, res, body) {
+  const bad = await foreignRef(req, body, REFS);
+  if (!bad) return false;
+  res.status(400).json({ error: bad === 'project_id' ? 'Unknown project.' : 'Unknown section.' });
+  return true;
+}
 
 router.use(requireAuth);
 // Confined roles never reach the monitoring module
@@ -165,6 +176,7 @@ router.post('/samples', requireAdmin, async (req, res) => {
     station = (station || '').trim();
     if (!DOMAINS.includes(domain) || !period || !station)
       return res.status(400).json({ error: 'Domain, period and station are required.' });
+    if (await refuseForeign(req, res, req.body)) return;
 
     const payload = {
       domain, period, station,
@@ -196,6 +208,7 @@ router.patch('/samples/:id', requireAdmin, async (req, res) => {
     for (const k of allowed) if (req.body[k] !== undefined) payload[k] = req.body[k];
     if (payload.latitude !== undefined)  payload.latitude = num(payload.latitude);
     if (payload.longitude !== undefined) payload.longitude = num(payload.longitude);
+    if (await refuseForeign(req, res, payload)) return;
     const { data, error } = await req.db
       .from('env_samples').update(payload).eq('id', req.params.id).select().single();
     if (error) throw error;
@@ -298,6 +311,7 @@ router.post('/campaign', requireAdmin, async (req, res) => {
     const label = String(period || '').trim();
     const date = quarterEnd(label);
     if (!date) return res.status(400).json({ error: 'Le trimestre doit s’écrire « Q1 2027 ».' });
+    if (await refuseForeign(req, res, req.body)) return;
 
     const subId = sub_section_id ? parseInt(sub_section_id) : null;
     let saved = 0;

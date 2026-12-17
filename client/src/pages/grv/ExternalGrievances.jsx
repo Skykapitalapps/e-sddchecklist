@@ -4,6 +4,7 @@ import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend,
 } from 'recharts';
 import api from '../../api';
+import { csvRow } from '../../lib/csv';
 import MultiSelectDropdown from '../../components/MultiSelectDropdown';
 
 
@@ -624,7 +625,7 @@ export default function ExternalGrievances({
 
   function exportCSV() {
     const cols = ['section_ref','reference_no','date_of_receipt','project_name','sub_section_name','community_name','nature_type','nature_of_grievance','issue_description','risk_significance','priority_level','status','escalation_level','deadline','submitted_by'];
-    const rows = [cols.join(','), ...displayed.map(g => cols.map(c => JSON.stringify(g[c] ?? '')).join(','))];
+    const rows = [csvRow(cols), ...displayed.map(g => csvRow(cols.map(c => g[c] ?? '')))];
     const blob = new Blob([rows.join('\n')], { type: 'text/csv' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
     a.download = `grievances-${new Date().toISOString().split('T')[0]}.csv`; a.click();

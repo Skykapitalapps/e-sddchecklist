@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS esg_activities (
   participants   INTEGER,
   conducted_by   VARCHAR(200),
   created_by     VARCHAR(200),
+  workspace_id   INT,  -- the client the row belongs to (server/workspace.js)
   created_at     TIMESTAMPTZ DEFAULT NOW(),
   updated_at     TIMESTAMPTZ DEFAULT NOW()
 );

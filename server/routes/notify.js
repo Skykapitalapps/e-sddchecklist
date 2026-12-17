@@ -13,23 +13,31 @@
 // WHO MAY CALL IT
 // A cron request carries no session. Vercel sends the job's own secret in an
 // Authorization header; this route accepts that, or the same secret as ?key=,
-// and otherwise refuses. With CRON_SECRET unset it refuses everything except a
-// signed-in administrator, so an unprotected deployment cannot be made to send
-// mail by anyone who guesses the path.
+// and otherwise refuses. The only person who may also run it by hand is the
+// platform owner, signed in. It used to accept any 'admin' token -- a role every
+// client's own administrator holds -- which let any client read every client's
+// schedules and recipients and trigger the sends as often as they liked.
 // ---------------------------------------------------------------------------
 const express = require('express');
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const supabase = require('../db');
 const { alertsOn } = require('../reporting');
+const { OWNER } = require('../workspace');
+const { loadAccount, tokenRevoked } = require('../session');
 
 const router = express.Router();
 
 const SCHEDULES = 'esg_reporting_schedules';
 const PAGE = 1000;
 
+// Every schedule, paged until a short page. There used to be a silent stop at
+// 20,000 rows ordered by id, so one client creating 20,000 schedules pushed
+// every newer schedule of every other client out of the run.
+const HARD_STOP = 1_000_000;
 async function allSchedules() {
   const out = [];
-  for (let from = 0; from < 20000; from += PAGE) {
+  for (let from = 0; from < HARD_STOP; from += PAGE) {
     const { data, error } = await supabase.from(SCHEDULES)
       .select('id, name, stream, frequency, first_due, until, alert_days, recipients, active, workspace_id, last_alert_on')
       .order('id', { ascending: true }).range(from, from + PAGE - 1);
@@ -53,22 +61,50 @@ async function allSchedules() {
   return { rows: out, error: null, dedupe: out.length === 0 || 'last_alert_on' in (out[0] || {}) };
 }
 
-// Who may run it.
-function authorise(req) {
+// Constant-time comparison, so the response time says nothing about how much
+// of a guessed secret was right.
+function sameSecret(given, secret) {
+  const a = Buffer.from(String(given));
+  const b = Buffer.from(String(secret));
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+// Who may run it: the cron job, by its secret, or the platform owner.
+async function authorise(req) {
   const secret = process.env.CRON_SECRET || '';
   const header = String(req.headers.authorization || '');
-  const given = header.startsWith('Bearer ') ? header.slice(7) : (req.query.key || '');
+  const given = header.startsWith('Bearer ') ? header.slice(7)
+    : (typeof req.query.key === 'string' ? req.query.key : '');
 
-  if (secret && given && given === secret) return { ok: true, as: 'cron' };
+  if (secret && given && sameSecret(given, secret)) return { ok: true, as: 'cron' };
 
-  // An administrator may run it by hand, to see a day's warnings.
+  // The platform owner may run it by hand, to see a day's warnings. Checked
+  // against the live account, like every other session.
   if (header.startsWith('Bearer ')) {
     try {
-      const payload = jwt.verify(header.slice(7), process.env.JWT_SECRET);
-      if (payload && payload.role === 'admin') return { ok: true, as: 'admin:' + payload.username };
+      const payload = jwt.verify(header.slice(7), process.env.JWT_SECRET, { algorithms: ['HS256'] });
+      if (payload?.username === OWNER) {
+        const account = await loadAccount(payload.username);
+        if (account && !tokenRevoked(payload, account)) return { ok: true, as: 'owner:' + payload.username };
+      }
     } catch { /* not a session token */ }
   }
   return { ok: false, as: null };
+}
+
+// Fairness and bounds for one run. A schedule's recipients are free text a
+// client admin types, and the run sends one awaited message per address: one
+// client listing thousands of addresses, with alerts that sort first, used to
+// use up the whole run before any other client's recipient was reached.
+const MAX_RECIPIENTS_PER_SCHEDULE = 25;
+const MAX_MESSAGES_PER_WORKSPACE = 200;
+const TIME_BUDGET_MS = 45_000;
+const EMAIL = /^[^\s@<>(),;:"\[\]]+@[^\s@<>(),;:"\[\]]+\.[^\s@<>(),;:"\[\]]+$/;
+
+// Only well-formed addresses, at most MAX_RECIPIENTS_PER_SCHEDULE per schedule.
+function cleanRecipients(raw) {
+  const all = String(raw || '').split(/[;,]/).map(x => x.trim()).filter(Boolean);
+  return all.filter(a => a.length <= 254 && EMAIL.test(a)).slice(0, MAX_RECIPIENTS_PER_SCHEDULE);
 }
 
 const esc = (s) => String(s == null ? '' : s)
@@ -77,17 +113,39 @@ const esc = (s) => String(s == null ? '' : s)
 // One message per recipient, listing everything that recipient is warned about
 // today -- not one message per date, which would arrive as four separate mails
 // on a day when four sections fall together.
+//
+// Grouped per workspace as well, so one client's message never carries another
+// client's report names, even when the same person receives both.
 function group(alerts) {
   const byTo = new Map();
   alerts.forEach((a) => {
-    const to = (a.recipients || '').split(/[;,]/).map((x) => x.trim()).filter(Boolean);
+    const to = cleanRecipients(a.recipients);
     if (!to.length) return;
     to.forEach((addr) => {
-      if (!byTo.has(addr)) byTo.set(addr, []);
-      byTo.get(addr).push(a);
+      const key = `${a.workspace_id ?? ''}|${addr}`;
+      if (!byTo.has(key)) byTo.set(key, { addr, workspace_id: a.workspace_id ?? null, items: [] });
+      byTo.get(key).items.push(a);
     });
   });
   return byTo;
+}
+
+// Messages in round-robin order across workspaces, each capped, so every
+// client gets its turn early in the run.
+function fairOrder(byTo) {
+  const perWs = new Map();
+  for (const m of byTo.values()) {
+    const k = String(m.workspace_id ?? '');
+    if (!perWs.has(k)) perWs.set(k, []);
+    perWs.get(k).push(m);
+  }
+  const queues = [...perWs.values()].map(q => q.slice(0, MAX_MESSAGES_PER_WORKSPACE));
+  const capped = [...perWs.values()].reduce((n, q) => n + Math.max(0, q.length - MAX_MESSAGES_PER_WORKSPACE), 0);
+  const out = [];
+  for (let i = 0; queues.some(q => i < q.length); i++) {
+    for (const q of queues) if (i < q.length) out.push(q[i]);
+  }
+  return { ordered: out, capped };
 }
 
 function compose(addr, items) {
@@ -186,12 +244,14 @@ async function send(message) {
 }
 
 router.get('/run', async (req, res) => {
-  const who = authorise(req);
+  try {
+  const who = await authorise(req);
   if (!who.ok) return res.status(401).json({ error: 'Unauthorized' });
 
-  const on = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.on || ''))
-    ? req.query.on
-    : new Date().toISOString().slice(0, 10);
+  // A string, not just something whose String() looks like a date: ?on[]=...
+  // passed the check as an array and crashed the run further down.
+  const rawOn = typeof req.query.on === 'string' ? req.query.on : '';
+  const on = /^\d{4}-\d{2}-\d{2}$/.test(rawOn) ? rawOn : new Date().toISOString().slice(0, 10);
   // A caller may ask to see a day without sending, whatever the key says.
   const dryRun = String(req.query.dry || '') === '1' || !transport() || !senderSet();
 
@@ -204,28 +264,40 @@ router.get('/run', async (req, res) => {
     });
   }
 
-  const alerts = alertsOn(rows, on);
-  const withNobody = alerts.filter((a) => !a.recipients);
-  const byTo = group(alerts);
+  // A schedule already warned for this day is skipped: last_alert_on used to be
+  // written and never read, so every repeated run sent everything again.
+  const pending = (rows || []).filter(r => !(dedupe && r.last_alert_on === on));
+  const wsOf = new Map(pending.map(r => [r.id, r.workspace_id ?? null]));
+  const alerts = alertsOn(pending, on).map(a => ({ ...a, workspace_id: wsOf.get(a.schedule_id) ?? null }));
+  const withNobody = alerts.filter((a) => !cleanRecipients(a.recipients).length);
+  const { ordered, capped } = fairOrder(group(alerts));
 
+  const started = Date.now();
   const results = [];
-  for (const [addr, items] of byTo) {
+  const unsent = [];
+  for (const { addr, items } of ordered) {
+    // A time budget: whatever does not fit is reported, not silently dropped.
+    if (!dryRun && Date.now() - started > TIME_BUDGET_MS) { unsent.push(addr); continue; }
     const message = compose(addr, items);
     const outcome = dryRun ? { sent: false, reason: 'dry_run' } : await send(message);
     results.push({
       to: addr,
       subject: message.subject,
       covers: items.map((a) => a.stream + ' / ' + a.name + ' due ' + a.due_on),
+      schedule_ids: [...new Set(items.map(a => a.schedule_id))],
       ...outcome,
     });
   }
 
-  // Remember the day, so a second run does not send the same warning twice.
-  // Only when the column exists and something was actually sent.
-  if (!dryRun && dedupe && results.some((r) => r.sent)) {
-    const ids = [...new Set(alerts.map((a) => a.schedule_id))];
-    await supabase.from(SCHEDULES).update({ last_alert_on: on }).in('id', ids)
-      .then(() => {}, () => {});
+  // Remember the day for the schedules whose warnings went out, so a second run
+  // does not send them twice -- and a schedule cut off by the budget is tried
+  // again on the next run. Only when the column exists.
+  if (!dryRun && dedupe) {
+    const ids = [...new Set(results.filter(r => r.sent).flatMap(r => r.schedule_ids))];
+    if (ids.length) {
+      await supabase.from(SCHEDULES).update({ last_alert_on: on }).in('id', ids)
+        .then(() => {}, () => {});
+    }
   }
 
   res.json({
@@ -246,7 +318,17 @@ router.get('/run', async (req, res) => {
     // Named, not dropped: a warning with no recipient is a gap in the setup.
     no_recipient: withNobody.map((a) => a.stream + ' / ' + a.name + ' due ' + a.due_on),
     dedupe_available: dedupe,
+    // Named, not dropped: messages held back by the per-client cap or the
+    // time budget.
+    capped_messages: capped,
+    unsent_over_time_budget: unsent.length,
   });
+  } catch (err) {
+    // An async handler with no catch left the request hanging and the
+    // rejection unhandled.
+    console.error('GET /notify/run error:', err && err.message);
+    res.status(500).json({ error: 'The warning run failed.' });
+  }
 });
 
 // compose is exported so the message can be inspected without sending it: the

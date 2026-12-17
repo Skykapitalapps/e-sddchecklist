@@ -10,6 +10,7 @@ const express = require('express');
 const supabase = require('../db');
 const { requireAuth, requireAdmin, requireModule } = require('../auth');
 const { auditorScope } = require('../scope');
+const { inWorkspace } = require('../workspace');
 const router = express.Router();
 
 router.use(requireAuth);
@@ -28,7 +29,11 @@ router.get('/', async (req, res) => {
 
     const withSubs = (data || []).map(p => ({
       ...p,
-      grv_sub_sections: (p.grv_sub_sections || []).slice().sort((a, b) => a.id - b.id),
+      // The embed is not narrowed by the workspace filter, so a sub-section that
+      // another client attached to this project would show here. Keep only
+      // the caller's own.
+      grv_sub_sections: (p.grv_sub_sections || []).filter(sub => inWorkspace(sub, req))
+        .sort((a, b) => a.id - b.id),
     }));
 
     // Auditor (lender) accounts only see the projects and sections granted to them
@@ -124,8 +129,14 @@ router.post('/:id/sub-sections', requireAdmin, async (req, res) => {
   try {
     const name = clean(req.body.name);
     if (!name) return res.status(400).json({ error: 'Sub-section name is required.' });
+    // The parent must be one of the caller's own projects. A sub-section filed
+    // under another client's project showed up -- with a name the caller chose --
+    // in that client's project list.
+    const { data: parent } = await req.db.from('grv_projects')
+      .select('id').eq('id', Number(req.params.id) || -1).maybeSingle();
+    if (!parent) return res.status(404).json({ error: 'Project not found.' });
     const { data, error } = await req.db.from('grv_sub_sections')
-      .insert({ name, project_id: parseInt(req.params.id) }).select().single();
+      .insert({ name, project_id: parent.id }).select().single();
     if (error) throw error;
     res.status(201).json(data);
   } catch (err) {

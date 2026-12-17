@@ -16,10 +16,13 @@
     "express-rate-limit": "^8.5.2",
     "helmet": "^8.2.0",
     "jsonwebtoken": "^9.0.2",
-    "nodemailer": "^6.9.16"
+    "nodemailer": "^10.6.7"
   },
   "devDependencies": {
-    "xlsx": "^0.18.5",
-    "concurrently": "^8.2.2"
+    "concurrently": "^8.2.2",
+    "xlsx": "^0.18.5"
+  },
+  "overrides": {
+    "qs": "^6.16.3"
   }
 }
