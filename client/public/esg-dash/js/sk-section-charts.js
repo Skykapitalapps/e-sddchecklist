@@ -605,13 +605,27 @@
       const lo = (r.min === null || r.min === undefined) ? null : +r.min;
       const hi = (r.max === null || r.max === undefined) ? null : +r.max;
       const out = (hi !== null && v > hi) ? 'over' : ((lo !== null && v < lo) ? 'under' : null);
+      // L etendue mesuree a l ESIA avant travaux. Facultative: une ligne sans
+      // reference se dessine exactement comme avant. L appelant ne la passe
+      // PAS quand la garde d unite a refuse la comparaison, sinon le crochet
+      // partirait hors echelle et viendrait se coller au bout du rail, ou il
+      // se lirait comme une reference qui vaut le plafond.
+      const rlo = (r.refMin === null || r.refMin === undefined) ? null : +r.refMin;
+      const rhi = (r.refMax === null || r.refMax === undefined) ? null : +r.refMax;
+      const aRef = rlo !== null && rhi !== null;
+      // La POSITION par rapport a cette etendue, pas le jugement: au releve
+      // individuel on n ecrit pas mieux/pire. La reference d une station n est
+      // qu un nombre, sans tolerance, donc le moindre ecart basculerait un
+      // verdict et on afficherait du bruit presente comme un constat.
+      const pos = !aRef ? null : (v > rhi ? 'above ESIA' : v < rlo ? 'below ESIA' : 'as ESIA');
+      const base = out === 'over' ? 'above the ceiling'
+        : (out === 'under' ? 'below the floor' : 'within limit');
       return {
         name: String((r.name === null || r.name === undefined) ? '' : r.name),
         note: r.note ? String(r.note) : '',
-        v: v, lo: lo, hi: hi, out: out,
+        v: v, lo: lo, hi: hi, out: out, rlo: rlo, rhi: rhi,
         value: fmtv(v, r.unit || o.unit),
-        verdict: out === 'over' ? 'above the ceiling'
-          : (out === 'under' ? 'below the floor' : 'within limit'),
+        verdict: pos ? base + ', ' + pos : base,
       };
     });
 
@@ -640,7 +654,7 @@
       // L echelle de CETTE ligne. Le plafond laisse un cinquieme de marge
       // au-dela de la plus grande valeur en jeu, pour qu un depassement ne
       // se dessine jamais colle au bord du rail.
-      const marks = [r.v, r.lo, r.hi].filter((x) => x !== null);
+      const marks = [r.v, r.lo, r.hi, r.rlo, r.rhi].filter((x) => x !== null);
       const ceiling = (Math.max.apply(null, marks) * 1.2) || 1;
       const px = (x) => trackX + (Math.max(0, Math.min(x, ceiling)) / ceiling) * trackW;
 
@@ -667,6 +681,25 @@
         width: Math.max(1, round1(to - from)), height: 10,
         rx: 1.5, fill: RAMP[6],
       }));
+
+      // L etendue ESIA: un crochet FILAIRE au-dessus du rail -- deux petits
+      // traits verticaux relies par un cheveu. Filaire et non rempli, parce
+      // qu un rectangle plein se lirait comme une seconde borne reglementaire,
+      // ce que la ligne de base n est pas: c est l etat ou on a trouve les
+      // lieux, pas une regle a respecter.
+      if (r.rlo !== null && r.rhi !== null) {
+        const a = px(r.rlo);
+        const b = px(r.rhi);
+        const yc = mid - 9.5;
+        svg.appendChild(node('line', {
+          x1: round1(a), y1: round1(yc), x2: round1(b), y2: round1(yc),
+          stroke: MUTED, 'stroke-width': 0.8,
+        }));
+        [a, b].forEach((x) => svg.appendChild(node('line', {
+          x1: round1(x), y1: round1(yc), x2: round1(x), y2: round1(yc + 3.5),
+          stroke: MUTED, 'stroke-width': 0.8,
+        })));
+      }
 
       const tall = r.out ? 21 : 16;
       svg.appendChild(node('rect', {

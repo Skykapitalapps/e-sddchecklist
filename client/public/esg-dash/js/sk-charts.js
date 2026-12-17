@@ -136,6 +136,63 @@
   // The source is named on the element rather than baked into the drawing, so
   // the same bar serves divisions, employment type, gender and nationality.
   const COLOR_OF = (name) => `var(--sk-${name})`;
+  // La jauge: chaque releve face a la borne qui s applique a lui, et face a
+  // l etendue que l ESIA a mesuree avant travaux.
+  //
+  // Le dessin lui-meme existait depuis longtemps dans sk-section-charts.js,
+  // mais il ne vivait QUE dans l export PDF Section: personne ne le voyait a
+  // l ecran. SK.secChart est deja charge par index.html, donc l amener ici ne
+  // telecharge rien -- c est la figure la moins chere du lot.
+  dash.draw('gauge', (el) => {
+    const id = el.dataset.src;
+    const res = id ? dash.data(id) : { status: 'missing' };
+    if (res.status === 'loading') return;
+    const card = el.closest('.sk-card');
+    const empty = card && card.querySelector('.sk-empty');
+    const failed = card && card.querySelector('.sk-failed');
+    el.classList.remove('dash-skeleton');
+    const rows = res.status === 'ok' && Array.isArray(res.data) ? res.data : [];
+    if (failed) failed.hidden = res.status === 'ok';
+    if (empty) empty.hidden = !(res.status === 'ok' && !rows.length);
+    if (!rows.length || !window.SK || !SK.secChart) { el.replaceChildren(); return; }
+
+    // Un plafond de lignes, parce qu une campagne complete en compte des
+    // centaines et qu une figure de trois metres de haut ne se lit pas. Les
+    // depassements sont en tete du tri, donc ce sont eux qu on garde.
+    const MAX = Math.max(4, +(el.dataset.max || 16));
+    const montrees = rows.slice(0, MAX);
+
+    const svg = SK.secChart.gauge({
+      items: montrees,
+      width: Math.max(320, Math.round(el.clientWidth || 640)),
+    });
+    if (!svg) { el.replaceChildren(); return; }
+    svg.removeAttribute('width');
+    svg.removeAttribute('height');
+    svg.style.width = '100%';
+    svg.style.height = 'auto';
+
+    const parts = [svg];
+    // Ne jamais laisser une troncature muette: 16 lignes sur 240 se lisent
+    // comme la section entiere si personne ne dit le contraire.
+    if (rows.length > montrees.length) {
+      const p = document.createElement('p');
+      p.className = 'sk-note';
+      const hors = rows.length - montrees.length;
+      p.textContent = 'Showing ' + montrees.length + ' of ' + rows.length
+        + ' readings, exceedances first. ' + hors + ' more not drawn.';
+      parts.push(p);
+    }
+    // La legende du crochet: sans elle, un lecteur prend le trait fin pour une
+    // seconde borne reglementaire.
+    const lg = document.createElement('p');
+    lg.className = 'sk-note';
+    lg.textContent = 'Pale band: the limits that apply. Thin bracket above the rail: '
+      + 'the range the ESIA measured before works began — a reference, not a rule.';
+    parts.push(lg);
+    el.replaceChildren(...parts);
+  });
+
   dash.draw('splitbar', (el) => {
     const id = el.dataset.src;
     const res = id ? dash.data(id) : { status: 'missing' };

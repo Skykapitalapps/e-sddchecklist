@@ -1103,6 +1103,67 @@ dash.calc('monitoring_vs_baseline', {
   },
 });
 
+// Le meme rapprochement, mais au RELEVE: une station, un parametre, une
+// mesure. La carte au-dessus moyenne les stations d'un parametre, ce qui
+// suffit a rendre un verdict mais efface quelle station depasse.
+//
+// Ici on n'ecrit PAS mieux/pire, et c'est deliberé: la reference d'une station
+// n'est qu'UN nombre, sans etendue, donc sans tolerance le moindre ecart
+// ferait basculer un jugement et on afficherait du bruit presente comme un
+// constat. On dessine le repere et on ecrit la position. Le jour ou
+// env_parameters portera une tolerance par parametre, le verdict pourra
+// descendre jusqu'ici.
+dash.calc('monitoring_station_vs_baseline', {
+  title: 'Environment: each reading against its bounds and the ESIA reference',
+  description: 'Every reading of the latest campaign, station by station, drawn against the band its own limits allow and against the range the ESIA measured before works began. Readings with no limit at all are not drawn: there is nothing to be inside or outside of. The ESIA bracket is left off a reading whose figures disagree with the reference by more than a hundredfold, which is a unit mismatch rather than a change in the environment.',
+  inputs: ['dd_env_monitoring', 'period'],
+  fn: (readings, period) => {
+    const cur = (period || []).find((w) => w.window === 'current');
+    if (!cur) return [];
+    const end = new Date(Date.UTC(+cur.to.slice(0, 4), +cur.to.slice(5, 7), 0)).toISOString().slice(0, 10);
+    // is_baseline est exclu: une ligne de reference comparee a elle-meme
+    // rendrait toujours "as ESIA", et ferait nombre dans une figure censee
+    // montrer la campagne.
+    const rs = readings.filter((r) => orgOk(r) && siteOk(r) && !r.is_baseline
+      && r.campaign_date && r.campaign_date <= end);
+    if (!rs.length) return [];
+
+    const latest = d3.max(rs, (r) => r.campaign_date);
+    return rs.filter((r) => r.campaign_date === latest).map((r) => {
+      const v = +r.value;
+      const hasBound = (r.limit_max !== null && r.limit_max !== undefined)
+        || (r.limit_min !== null && r.limit_min !== undefined);
+      if (!hasBound) return null;   // rien a dessiner: la jauge l'ecarterait de toute facon
+
+      // La garde d'unite doit tourner a CHAQUE niveau. Elle ne tournait que
+      // sur la moyenne du parametre; portee ici releve par releve, elle evite
+      // que le crochet de reference parte hors echelle sur une seule station.
+      const j = baselineVerdict(v, r.baseline_min, r.baseline_max, r.limit_min, r.limit_max, r.baseline_confidence);
+      const refUtilisable = j.why !== 'unit mismatch' && j.why !== 'no ESIA figure'
+        && r.baseline_confidence !== 'No';
+
+      return {
+        key: (r.domain || '') + ' / ' + r.parameter + ' / ' + (r.station || ''),
+        name: r.parameter,
+        note: r.station || null,
+        domain: r.domain || null,
+        unit: r.unit || null,
+        value: v,
+        min: r.limit_min ?? null,
+        max: r.limit_max ?? null,
+        refMin: refUtilisable ? (r.baseline_min ?? null) : null,
+        refMax: refUtilisable ? (r.baseline_max ?? null) : null,
+        campaign: r.campaign || null,
+        campaign_date: latest,
+        out: (r.limit_max !== null && v > r.limit_max) || (r.limit_min !== null && v < r.limit_min),
+      };
+    }).filter(Boolean)
+      // Les depassements d'abord: c'est ce qu'on vient chercher.
+      .sort((a, b) => d3.descending(a.out ? 1 : 0, b.out ? 1 : 0)
+        || d3.ascending(a.name, b.name) || d3.ascending(a.note || '', b.note || ''));
+  },
+});
+
 /* ------------------------------------------------------------------ environment: the ESIA reference */
 // Les trois cartes de campagne ne s'allument qu'une fois un trimestre saisi.
 // La baseline, elle, est deja la : 950 mesures qui ne s'affichaient nulle part.
