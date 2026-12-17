@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../api';
 import { Btn, C, ICON, Pill } from '../components/ui';
+import CorridorPanel from '../components/CorridorPanel';
 import ExternalGrievances from './grv/ExternalGrievances';
 import PlacesMap from './PlacesMap';
 import { buildPrintMap } from './printMap';
@@ -41,6 +42,12 @@ const COMMUNITIES = 'esg-communities';
 // would sit above the dashboard's own header and tab strip, which are inside it.
 const OVERVIEW = 'esg-overview';
 
+// Le suivi de corridor s accroche sous l onglet Environment: ses trois figures
+// sont des mesures de conformite environnementale, exactement la famille des
+// groupes "Compliance readings" et "ESIA baseline" que ce panneau porte deja.
+// Il reste aussi joignable seul, en /corridor-monitoring.
+const ENVIRONMENT = 'esg-environment';
+
 // The four the period control can produce. The address bar now carries the
 // period, which makes it user-editable, and dash.setParams stores any string
 // verbatim while the period calc treats everything it does not recognise as
@@ -75,6 +82,13 @@ export default function GlobalDashboard({ user }) {
   const [loaded, setLoaded] = useState(false);
   const [height, setHeight] = useState(FALLBACK_HEIGHT);
   const [tab, setTab] = useState('');
+  // Le panneau corridor n est monte qu a la PREMIERE ouverture de l onglet
+  // Environment -- il va chercher 757 Ko de mesures -- puis il reste monte et
+  // se cache. Le demonter a chaque changement d onglet relancerait l appel et
+  // recreerait le cadre, donc d3 redessinerait 4 565 points et les sept
+  // selecteurs de la page reviendraient a leur valeur par defaut.
+  const [envSeen, setEnvSeen] = useState(false);
+  useEffect(() => { if (tab === ENVIRONMENT) setEnvSeen(true); }, [tab]);
   // What the frame's own filter means for the grievance register, as the JSON
   // string the frame published. A string so that re-reading it twice a second
   // cannot churn an object identity through the tracker below.
@@ -658,6 +672,34 @@ export default function GlobalDashboard({ user }) {
           style={{ height, border: 0 }}
         />
       </div>
+
+      {/* Le suivi de corridor, sous l onglet Environment.
+
+          Cache par un conteneur de hauteur nulle plutot que par `hidden` ou
+          display:none: les trois figures posent un ResizeObserver dans le
+          cadre, et display:none met leur largeur a zero -- elles se
+          redessineraient au plancher en partant, puis de nouveau au retour.
+          Un conteneur qui deborde-cache ne touche ni la largeur ni la hauteur
+          du cadre: rien a l interieur ne s en apercoit. */}
+      {envSeen && (
+        <div
+          className={tab === ENVIRONMENT ? `${GUTTER} pt-6 pb-8` : 'h-0 overflow-hidden'}
+          aria-hidden={tab !== ENVIRONMENT}
+        >
+          <div className="mb-3 flex items-end justify-between gap-4 flex-wrap">
+            <div>
+              <h2 className="text-[19px] font-semibold tracking-[-0.01em]" style={{ color: C.ink }}>
+                Corridor monitoring
+              </h2>
+              <p className="text-[13px] mt-1 max-w-[80ch]" style={{ color: C.muted }}>
+                Les mesures des consultants le long des deux corridors, comparees a leurs
+                limites. Chaque valeur reste rattachee a sa page d&rsquo;origine.
+              </p>
+            </div>
+          </div>
+          <CorridorPanel active={tab === ENVIRONMENT} />
+        </div>
+      )}
 
       {/* The External Grievances tab's content: the Grievance Tracker itself --
           the same header, KPI cards and Dashboard / All / Open / Closed tabs,
