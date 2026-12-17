@@ -623,6 +623,17 @@ export default function ExternalGrievances({
     loadAll();
   }
 
+  // Declarees ici, au-dessus de exportCSV qui les lit. L export ne tournait
+  // qu au clic, donc l ordre ne genait rien -- mais la regle qui interdit de
+  // lire une variable avant sa declaration ne peut pas faire la difference
+  // entre une lecture differee et une lecture pendant le rendu, et c est une
+  // lecture pendant le rendu qui vient de faire tomber tout l onglet
+  // Environment du tableau de bord.
+  const displayedBase = tab === 'open' ? grievances.filter(g => g.status === 'open')
+    : tab === 'closed' ? grievances.filter(g => g.status === 'closed')
+    : grievances;
+  const displayed = lateOnly ? displayedBase.filter(needsFollowUp) : displayedBase;
+
   function exportCSV() {
     const cols = ['section_ref','reference_no','date_of_receipt','project_name','sub_section_name','community_name','nature_type','nature_of_grievance','issue_description','risk_significance','priority_level','status','escalation_level','deadline','submitted_by'];
     const rows = [csvRow(cols), ...displayed.map(g => csvRow(cols.map(c => g[c] ?? '')))];
@@ -630,11 +641,6 @@ export default function ExternalGrievances({
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
     a.download = `grievances-${new Date().toISOString().split('T')[0]}.csv`; a.click();
   }
-
-  const displayedBase = tab === 'open' ? grievances.filter(g => g.status === 'open')
-    : tab === 'closed' ? grievances.filter(g => g.status === 'closed')
-    : grievances;
-  const displayed = lateOnly ? displayedBase.filter(needsFollowUp) : displayedBase;
 
   // Nature breakdown from current grievances
   const natureCounts = {};

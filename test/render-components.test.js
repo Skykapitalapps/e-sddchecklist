@@ -95,6 +95,11 @@ const CAS = [
     { nom: 'onglet inactif', p: { active: false, scope: null } },
     { nom: 'compact', p: { compact: true, scope: null } },
   ] },
+  // La page qui est tombee. Elle ne prend aucune propriete: tout son etat vient
+  // de ses hooks, donc un seul rendu suffit a couvrir le corps du composant.
+  { fichier: 'pages/GlobalDashboard.jsx', nom: 'GlobalDashboard', props: [
+    { nom: 'premier rendu', p: {} },
+  ] },
 ];
 
 if (babel && React && renderToString) {

@@ -43,6 +43,12 @@ export const TONE = {
 // 24x24 stroke outlines, so a card or a row can carry a glyph without pulling
 // in an icon font.
 export const ICON = {
+  // Le filtre, la periode et la croix qui retire un critere: la barre du haut
+  // du tableau de bord les porte, et un entonnoir se lit plus vite que le mot
+  // "Showing".
+  funnel:    'M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z',
+  calendar:  'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z',
+  x:         'M6 18L18 6M6 6l12 12',
   briefcase: 'M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z',
   beaker:    'M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z',
   cash:      'M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z',
@@ -288,13 +294,35 @@ export function Btn({ children, onClick, tone = 'ghost', disabled, type = 'butto
 }
 
 // A pill for a status or a category.
-export function Pill({ children, tone = 'navy', className = '' }) {
+// onClear, facultatif: la pastille porte alors une croix qui retire CE
+// critere-la. Sans elle, rien ne change pour les dizaines de pastilles
+// existantes -- c est pourquoi la propriete est optionnelle plutot qu un
+// nouveau composant a cote, qui aurait diverge au premier changement de style.
+//
+// Un <span> et non un <button> autour du tout: une pastille peut se retrouver
+// dans un bouton ou un lien, et un bouton dans un bouton n est pas du HTML
+// valide. Seule la croix est cliquable.
+export function Pill({ children, tone = 'navy', className = '', onClear = null, clearLabel = '' }) {
   const t = TONE[tone] || TONE.navy;
   return (
-    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-medium ${className}`}
+    <span className={`inline-flex items-center gap-1.5 ${onClear ? 'pl-2.5 pr-1' : 'px-2.5'} py-1 rounded-full text-[11.5px] font-medium ${className}`}
       style={{ background: t.bg, color: t.value, boxShadow: `inset 0 0 0 1px ${t.border}` }}>
       <span className="h-1.5 w-1.5 rounded-full shrink-0" style={{ background: t.accent }} />
       {children}
+      {onClear && (
+        <button
+          type="button"
+          onClick={onClear}
+          aria-label={clearLabel || 'Clear this filter'}
+          title={clearLabel || 'Clear this filter'}
+          className="ml-0.5 -mr-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full opacity-55 transition-opacity hover:opacity-100 focus:opacity-100 focus:outline-none focus-visible:ring-2"
+          style={{ color: t.value }}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"
+            strokeLinecap="round" strokeLinejoin="round" className="h-2.5 w-2.5">
+            <path d={ICON.x} />
+          </svg>
+        </button>
+      )}
     </span>
   );
 }

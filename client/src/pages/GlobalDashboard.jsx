@@ -121,14 +121,9 @@ export default function GlobalDashboard({ user }) {
 
   // Read straight from the register every time. Nothing is cached, copied or
   // imported, so a grievance recorded a minute ago is in these figures as soon
-  // as the page is opened or Refresh is pressed.
-  const load = useCallback(() => {
-    setFeedState(s => (s === 'live' ? s : 'loading'));
-    return api.get('/esg-dashboard')
-      .then(r => { setFeed(r.data); setFeedState('live'); })
-      .catch(() => setFeedState('sample'));
-  }, []);
-
+  // as the page is opened.
+  // Le chargement a la demande est parti avec le bouton Refresh: il n etait
+  // appele que par lui. La lecture initiale, elle, vit dans l effet ci-dessous.
   useEffect(() => {
     let alive = true;
     api.get('/esg-dashboard')
@@ -487,28 +482,31 @@ export default function GlobalDashboard({ user }) {
     } catch { /* nothing to scroll to */ }
   }, [navH]);
 
-  const resetAll = useCallback(() => {
-    try { frame.current?.contentWindow?.dash?.resetParams?.(); }
+  // Retirer UN critere, depuis la croix de sa pastille.
+  //
+  // setParams rend un champ a sa valeur par defaut quand on lui passe null
+  // (dash-shim.js), donc period redevient 'ytd' et non une chaine vide.
+  //
+  // Retirer l organisation retire aussi le chantier: un chantier appartient a
+  // une organisation, et le garder seul decrirait un perimetre que les
+  // selecteurs du cadre ne savent pas representer.
+  const clearOne = useCallback((kind) => {
+    const p = kind === 'org' ? { org: null, site: null }
+      : kind === 'site' ? { site: null }
+        : { period: null };
+    try { frame.current?.contentWindow?.dash?.setParams(p); }
     catch { /* the frame may not have finished loading */ }
     try {
       const u = new URL(window.location.href);
-      ['site', 'org', 'period'].forEach(k => u.searchParams.delete(k));
+      (kind === 'org' ? ['org', 'site'] : [kind]).forEach((k) => u.searchParams.delete(k));
       window.history.replaceState(null, '', u.pathname + (u.search || '') + u.hash);
     } catch { /* a URL the browser will not rewrite is not worth failing over */ }
   }, []);
 
-  function reload() {
-    // The new document gets a fresh dash at its DEFAULTS while the poll keeps
-    // running, so the mirror has to be disarmed before the src is touched or it
-    // would write that empty filter over a deep-linked selection.
-    urlReady.current = false;
-    setLoaded(false);
-    setHeight(FALLBACK_HEIGHT);
-    load().then(() => { if (frame.current) frame.current.src = DASH_URL; });
-  }
-
-  const live = feedState === 'live';
-  const count = feed?.dd_grievances?.length || 0;
+  // resetAll, reload, live, count et filtered sont partis avec les boutons qui
+  // les appelaient -- Clear, Refresh et la pastille ambre. Les laisser aurait
+  // laisse croire qu une commande les utilise encore. Les retirer un par un
+  // depuis une pastille, c est clearOne ci-dessus.
 
   // Not <Page>: this screen is the dashboard, so it runs the full width of the
   // window with one set of gutters instead of a card inside a centred column
@@ -519,10 +517,72 @@ export default function GlobalDashboard({ user }) {
   // same wording the PDF cover carries.
   let scope = { org: '', site: '', period: 'ytd', periodName: '', window: '' };
   try { if (scopeSnap) scope = { ...scope, ...JSON.parse(scopeSnap) }; } catch { /* keep the default */ }
-  const filtered = !!(scope.org || scope.site || (scope.period && scope.period !== 'ytd'));
 
   return (
     <div className="min-h-screen" style={{ background: C.page }}>
+      {/* LE FILTRE EN PREMIER, avant meme le titre.
+          Il etait sous le titre, derriere une rangee de boutons. Or c est lui
+          qui decide ce que dit chaque chiffre de la page: le lire avant le
+          reste, et le garder colle en haut pendant qu on descend, correspond a
+          l ordre dans lequel on s en sert.
+
+          Il reste HORS du cadre, et c est voulu. La bande de filtre du cadre --
+          les deux menus, les boutons de periode, les exports -- est tout en
+          haut du cadre; or le cadre porte scrolling="no" et est dimensionne a
+          son contenu, donc sa propre fenetre ne defile jamais et un
+          position:sticky pose dedans ne peut pas se declencher: la bande part
+          en haut et ne revient pas. Sur un panneau de plusieurs milliers de
+          pixels, on ne voit alors plus sur quoi les chiffres sont filtres, et
+          on n atteint plus Export sans tout remonter -- le lecteur se rabat
+          sur Ctrl+P et obtient un PDF sans couverture, sans sommaire et sans
+          mention de ce qu il couvre.
+
+          Le perimetre et l export vivent donc ici, ou la page defile. Les
+          selecteurs, eux, restent dans le cadre: deux jeux de menus sur un
+          seul etat, c est un endroit de plus pour qu ils se contredisent. */}
+      <div className="sticky z-30 border-b" style={{ top: navH, background: C.white, borderColor: C.line }}>
+        <div className={`${GUTTER} py-2.5 flex flex-wrap items-center gap-x-3 gap-y-2`}>
+          <span className="inline-flex items-center gap-1.5 flex-shrink-0" style={{ color: C.faint }}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+              strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5" aria-hidden="true">
+              <path d={ICON.funnel} />
+            </svg>
+            <span className="text-[11px] font-medium uppercase tracking-[0.08em]">Showing</span>
+          </span>
+
+          {/* La croix de chaque pastille retire SON critere. Le bouton Clear a
+              disparu avec elles: il ne servait que lorsqu un filtre etait pose,
+              et il retirait TOUT alors qu on ne veut souvent en retirer qu un.
+              Rien ne s affiche quand rien n est filtre. */}
+          {scope.org || scope.site ? (
+            <span className="flex items-center gap-1.5 flex-wrap min-w-0">
+              {scope.org && (
+                <Pill tone="navy" onClear={() => clearOne('org')}
+                  clearLabel={`Stop filtering on ${scope.org}`}>{scope.org}</Pill>
+              )}
+              {scope.site && (
+                <Pill tone="blue" onClear={() => clearOne('site')}
+                  clearLabel={`Stop filtering on ${scope.site}`}>{scope.site}</Pill>
+              )}
+            </span>
+          ) : (
+            <span className="text-[13px]" style={{ color: C.muted }}>every organisation, every site</span>
+          )}
+          <Pill
+            tone="navy"
+            className="tabular-nums"
+            onClear={scope.period && scope.period !== 'ytd' ? () => clearOne('period') : null}
+            clearLabel="Back to this year to date">
+            {(scope.periodName || PERIOD_LABEL[scope.period] || scope.period || 'YTD')
+              + (scope.window && scope.window !== scope.periodName ? ' \u00b7 ' + scope.window : '')}
+          </Pill>
+          <div className="ml-auto flex items-center gap-2 flex-shrink-0">
+            <Btn onClick={focusFilters} icon={ICON.funnel}>Change</Btn>
+            <Btn tone="primary" icon={ICON.download} onClick={exportPdf}>Export PDF</Btn>
+          </div>
+        </div>
+      </div>
+
       <div className={`${GUTTER} pt-6 pb-4 flex flex-wrap items-center justify-between gap-4`}>
         <div className="flex items-center gap-3 min-w-0">
           {/* Whose figures these are. The app is Skykapital's; the company
@@ -537,87 +597,27 @@ export default function GlobalDashboard({ user }) {
             </p>
           </div>
         </div>
+        {/* Le haut ne porte plus que l identite de la page.
+            Refresh et "Open full screen" sont partis: recharger est ce que
+            fait le navigateur, et le plein ecran ouvrait le cadre nu, sans le
+            filtre ni l export qui vivent ici.
+            La pastille ambre qui disait "Grievances live · Health & Workforce
+            monthly · ERP not connected" est partie aussi, sur demande. Elle
+            etait le seul endroit de la page qui disait que les tuiles Safety
+            et Environment affichent zero FAUTE DE SOURCE et non faute
+            d evenements. Ces zeros se lisent maintenant comme des mesures. */}
         <div className="flex items-center gap-2 flex-wrap">
-          {/* Which figures are real, said in one line beside the title rather
-              than in a banner across the page.
-              Amber, not green. This chip is the page's only statement about
-              how much of the dashboard has data behind it, and it ends with
-              "ERP not connected": Safety and Environment are fed empty arrays
-              below, so their tiles inside the frame read zero because nobody
-              reported, not because nothing happened. A green chip over that
-              sentence is an all-clear for figures that do not exist. Amber
-              says what is true -- part of the page is still waiting on a
-              source. Red is for a breach, and a partly-fed page is not one;
-              the register itself read fine, which is what the red chip below
-              is reserved for. */}
-          {live && (
-            <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium ring-1 ring-inset bg-[#fffbeb] text-[#d97706] ring-[#fde68a]"
-              title={`${count} grievances from this tracker, as at ${feed.as_of}. `
-                + `Sites: all ${feed.erp_sites?.length} Hitech sites`
-                + (feed.sites_complete === false
-                  ? ` (about ${Math.max(0, (feed.sites_estimated_total || 0) - (feed.erp_sites?.length || 0))} more were cut off the recording)`
-                  : '')
-                + '. Health and Workforce are typed in monthly from the ERP\'s own reports. '
-                + 'Safety and Environment stay empty until the ERP itself is connected.'}>
-              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#f59e0b]" />
-              Grievances live · Health &amp; Workforce monthly · ERP not connected
-            </span>
-          )}
+          {/* Celle-ci reste: elle ne parait qu en cas d echec de lecture, et
+              sans elle des donnees d exemple passeraient pour les vraies. */}
           {feedState === 'sample' && (
             <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium ring-1 ring-inset bg-[#fee2e2] text-[#dc2626] ring-[#fecaca]">
               <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#ef4444]" />
               Sample data — the register could not be read
             </span>
           )}
-          {/* Refresh re-reads the register, so the glyph a reader would guess
-              is the one for "as at now". It carried the chart glyph, which
-              says "open a chart" -- and that one belongs on the button that
-              actually opens the dashboard. ICON.map is the cube path, so the
-              full-screen button was showing a box. */}
-          <Btn icon={ICON.clock} onClick={reload}>Refresh</Btn>
-          <Btn tone="primary" icon={ICON.chart} onClick={() => window.open(DASH_URL, '_blank', 'noopener')}>
-            Open full screen
-          </Btn>
         </div>
       </div>
 
-      {/* The scope, always visible.
-          The dashboard's own filter strip -- the two dropdowns, the period
-          buttons and both export buttons -- is inside the frame, at the top of
-          it. The frame carries scrolling="no" and is sized to its content, so
-          its own viewport never scrolls and position:sticky inside it can never
-          fire: the strip leaves the screen and does not come back. On a panel
-          several thousand pixels tall that means you cannot see what the figures
-          are filtered to, and cannot reach Export without scrolling all the way
-          back -- so a reader falls back on Ctrl+P and gets a PDF with no cover,
-          no contents and no statement of what it covers.
-          The scope and the export therefore live out here, where the page
-          scrolls. The controls stay in the frame: two sets of dropdowns over one
-          piece of state is one more place for them to disagree. */}
-      <div className="sticky z-30 border-b" style={{ top: navH, background: C.white, borderColor: C.line }}>
-        <div className={`${GUTTER} py-2.5 flex flex-wrap items-center gap-x-3 gap-y-2`}>
-          <span className="text-[11px] font-medium uppercase tracking-[0.08em] flex-shrink-0" style={{ color: C.faint }}>
-            Showing
-          </span>
-          {scope.org || scope.site ? (
-            <span className="flex items-center gap-1.5 flex-wrap min-w-0">
-              {scope.org && <Pill tone="navy">{scope.org}</Pill>}
-              {scope.site && <Pill tone="blue">{scope.site}</Pill>}
-            </span>
-          ) : (
-            <span className="text-[13px]" style={{ color: C.muted }}>every organisation, every site</span>
-          )}
-          <Pill tone="navy" className="tabular-nums">
-            {(scope.periodName || PERIOD_LABEL[scope.period] || scope.period || 'YTD')
-              + (scope.window && scope.window !== scope.periodName ? ' \u00b7 ' + scope.window : '')}
-          </Pill>
-          <div className="ml-auto flex items-center gap-2 flex-shrink-0">
-            <Btn onClick={focusFilters}>Change</Btn>
-            <Btn onClick={resetAll} disabled={!filtered}>Clear</Btn>
-            <Btn tone="primary" icon={ICON.download} onClick={exportPdf}>Export PDF</Btn>
-          </div>
-        </div>
-      </div>
 
       {/* Where the work is, ABOVE the dashboard rather than under it.
           It cannot go inside the Overview panel between the scope note and the
