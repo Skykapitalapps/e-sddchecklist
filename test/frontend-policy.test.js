@@ -38,7 +38,7 @@ test('CSP: scripts only from this site -- no inline, no eval, no other host', ()
 for (const page of ['client/public/index.html', 'client/public/esg-dash/index.html']) {
   test(`${page}: no inline script, no script from another site`, () => {
     const html = read(page);
-    for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+    for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
       const attrs = m[1];
       const src = (attrs.match(/\bsrc\s*=\s*["']([^"']+)["']/i) || [])[1];
       assert.ok(src, `inline <script> found in ${page}: move it into a .js file`);
