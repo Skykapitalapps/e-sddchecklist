@@ -48,6 +48,12 @@ function seed() {
       { id: 8, username: 'new@b.test', role: 'admin', workspace_id: null },
       { id: 9, username: 'sub1@a.test', role: 'submitter', workspace_id: 1 },
       { id: 10, username: 'login1@a.test', role: 'viewer', workspace_id: 1 },
+      // Accounts the lockout tests lock and unlock.
+      { id: 11, username: 'lock1@a.test', role: 'viewer', workspace_id: 1 },
+      { id: 12, username: 'lock2@a.test', role: 'viewer', workspace_id: 1 },
+      { id: 13, username: 'lock3@a.test', role: 'viewer', workspace_id: 1 },
+      { id: 14, username: 'lock4@a.test', role: 'viewer', workspace_id: 1 },
+      { id: 15, username: 'lock5@a.test', role: 'viewer', workspace_id: 1 },
     ].map(u => ({ password_hash: HASH, ...u })),
     grv_projects: [{ id: 10, name: 'A-proj', workspace_id: 1 }, { id: 20, name: 'B-secret-proj', workspace_id: 2 }],
     grv_sub_sections: [
@@ -66,6 +72,7 @@ function seed() {
     esg_registers: [{ id: 500, workspace_id: 2 }],
     esg_reporting_schedules: [],
     security_events: [],
+    account_locks: [],
   };
 }
 
@@ -138,6 +145,7 @@ function builder(table) {
 
 // A shared fixed-window counter, as the hit_rate_limit SQL function keeps it.
 const rateRows = new Map();
+const rpcMissing = new Set();   // names of SQL functions to treat as not installed
 async function rpc(name, args) {
   rpcCalls.push([name, args]);
   if (name === 'hit_rate_limit') {
@@ -153,6 +161,31 @@ async function rpc(name, args) {
     return { data: row && row.until > Date.now() ? row.n : 0, error: null };
   }
   if (name === 'reset_rate_limit') { rateRows.delete(args.p_key); return { data: null, error: null }; }
+  // Same rules as register_login_failure in scripts/add-account-lockout.sql.
+  if (name === 'register_login_failure') {
+    if (rpcMissing.has(name)) return { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } };
+    const t = Date.now();
+    let r = T.account_locks.find(x => x.username === args.p_username);
+    if (!r) { r = { username: args.p_username, failures: 0, lock_level: 0 }; T.account_locks.push(r); }
+    const ms = v => (v ? new Date(v).getTime() : null);
+    if (r.locked_at && ms(r.locked_at) < t - 24 * 3600e3) r.lock_level = 0;
+    if (!r.first_failed_at || ms(r.first_failed_at) < t - args.p_window_seconds * 1000) {
+      r.failures = 0; r.first_failed_at = new Date(t).toISOString();
+    }
+    r.failures += 1;
+    r.last_failed_at = new Date(t).toISOString();
+    r.last_ip = String(args.p_ip || '').slice(0, 64);
+    let justLocked = false, notify = false;
+    if (r.failures >= args.p_threshold) {
+      const levels = Math.max(args.p_lock_minutes.length, 1);
+      r.lock_level = Math.min(r.lock_level + 1, levels);
+      r.locked_until = new Date(t + args.p_lock_minutes[r.lock_level - 1] * 60e3).toISOString();
+      r.locked_at = new Date(t).toISOString();
+      r.failures = 0; r.first_failed_at = null; justLocked = true;
+      if (!r.notified_at || ms(r.notified_at) < t - 3600e3) { notify = true; r.notified_at = new Date(t).toISOString(); }
+    }
+    return { data: [{ failures: r.failures, lock_level: r.lock_level, locked_until: r.locked_until || null, just_locked: justLocked, notify }], error: null };
+  }
   return { data: null, error: { message: `function ${name} does not exist` } };
 }
 
@@ -204,7 +237,7 @@ async function call(method, url, auth, body, headers = {}) {
 }
 
 module.exports = {
-  ROOT, T, PASSWORD, storageCalls, rpcCalls, rateRows,
+  ROOT, T, PASSWORD, storageCalls, rpcCalls, rateRows, rpcMissing,
   start, stop, call, sign, U, jwt,
   session: () => require(path.join(ROOT, 'server/session')),
   workspace: () => require(path.join(ROOT, 'server/workspace')),

@@ -329,7 +329,7 @@ test('login limits are counted in the shared store, and failures are logged', as
   assert.equal(r.status, 401);
   assert.ok(H.rpcCalls.some(([fn]) => fn === 'hit_rate_limit'), 'shared limiter used');
   // No address or e-mail in the stored key.
-  for (const [, args] of H.rpcCalls) assert.match(args.p_key, /^[0-9a-f]{64}$/);
+  for (const [fn, args] of H.rpcCalls) if (fn.endsWith('rate_limit')) assert.match(args.p_key, /^[0-9a-f]{64}$/);
   const ev = T.security_events.find(e => e.event === 'login_failed' && e.username === 'admin1@a.test');
   assert.ok(ev);
   assert.equal(JSON.stringify(ev).includes('wrong'), false, 'the password is never logged');

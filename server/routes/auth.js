@@ -8,6 +8,7 @@ const { requireAuth } = require('../auth');
 const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 const { sharedLimiter, clientIp } = require('../limits');
 const { logEvent } = require('../audit');
+const lockout = require('../lockout');
 const router = express.Router();
 
 if (!process.env.JWT_SECRET) throw new Error('JWT_SECRET environment variable is not set');
@@ -16,13 +17,21 @@ if (!process.env.JWT_SECRET) throw new Error('JWT_SECRET environment variable is
 // account still on a cheaper hash is moved up the next time it signs in.
 const BCRYPT_COST = 12;
 
-// Brute-force protection, two ways, counted across every server instance
-// (sharedLimiter; per instance until the SQL script has been run):
-//  - per IP: 20 attempts in 15 minutes;
-//  - per username: 10 FAILED attempts in 15 minutes, so spreading a guessing
-//    run over many addresses does not multiply the tries one account gets.
+// Brute-force protection, counted across every server instance:
+//  - per IP: 20 attempts in 15 minutes (sharedLimiter);
+//  - per account: 5 wrong passwords lock it, 15 min, then 1 h, then 24 h
+//    (server/lockout.js, once scripts/add-account-lockout.sql has been run);
+//  - per username otherwise: 5 failures pause it for 15 minutes. This covers
+//    names with no account, so they are refused the same way as real ones,
+//    and every account until the lockout script has been run.
 const ipLimit = sharedLimiter({ name: 'login-ip', windowMs: 15 * 60 * 1000, max: 20 });
-const userFailures = sharedLimiter({ name: 'login-user', windowMs: 15 * 60 * 1000, max: 10 });
+const userFailures = sharedLimiter({ name: 'login-user', windowMs: 15 * 60 * 1000, max: lockout.THRESHOLD });
+
+const minutesLeft = (until) => Math.max(1, Math.ceil((until.getTime() - Date.now()) / 60000));
+const lockedReply = (res, minutes) => res.status(429).json({
+  error: `Too many failed sign-in attempts. This account is locked for ${minutes} more minute${minutes === 1 ? '' : 's'}.`,
+  locked: true,
+});
 
 // /me and /logout need no password, so guessing is not the risk: these only
 // stop one address from hammering them. Per IP, counted on each instance.
@@ -90,9 +99,16 @@ router.post('/login', loginRateLimit, async (req, res) => {
     }
 
     const name = username.toLowerCase().trim();
+    // A locked account is refused before the password is even checked: the
+    // right password does not open it until the lock ends.
+    const until = await lockout.lockedUntil(name);
+    if (until) {
+      await logEvent(req, 'login_blocked', { username: name, detail: { reason: 'locked', until: until.toISOString() } });
+      return lockedReply(res, minutesLeft(until));
+    }
     if (await userFailures.blocked(name)) {
       await logEvent(req, 'login_blocked', { username: name, detail: { reason: 'account' } });
-      return res.status(429).json({ error: 'Too many failed attempts for this account. Try again in 15 minutes.' });
+      return lockedReply(res, 15);
     }
 
     const { data: user, error } = await supabase
@@ -102,11 +118,34 @@ router.post('/login', loginRateLimit, async (req, res) => {
     const hash = (!error && user?.password_hash) ? user.password_hash : await DUMMY_HASH;
     const match = await bcrypt.compare(password, hash);
     if (error || !user || !match) {
-      await userFailures.hit(name);
       await logEvent(req, 'login_failed', { username: name, detail: { known_account: !!user } });
+      // Real accounts go to the lockout table; unknown names (and every name,
+      // before the lockout script is run) to the per-username pause.
+      const lock = user && !error ? await lockout.registerFailure(user.username, clientIp(req)) : null;
+      if (!lock) {
+        await userFailures.hit(name);
+        // The failure that reaches the limit answers like a real lock, so the
+        // 5th wrong password on a made-up address looks the same as on a real
+        // one and does not tell which addresses have accounts.
+        if (await userFailures.blocked(name)) return lockedReply(res, 15);
+      }
+      if (lock && lock.justLocked) {
+        lockedReply(res, lock.minutes);
+        // E-mails and the log entry after the answer (see inBackground).
+        const ip = clientIp(req);
+        lockout.inBackground(async () => {
+          const alerts = await lockout.sendAlerts(user.username, lock, ip);
+          await logEvent(req, 'account_locked', {
+            username: user.username,
+            detail: { minutes: lock.minutes, level: lock.level, until: lock.lockedUntil && lock.lockedUntil.toISOString(), alerts },
+          });
+        });
+        return;
+      }
       return res.status(401).json({ error: 'Invalid credentials' });
     }
     await userFailures.reset(name);
+    await lockout.clearFailures(user.username);
 
     const { token, scope, workspace_id } = issueToken(user);
     const body = await sessionBody(user, scope, workspace_id);

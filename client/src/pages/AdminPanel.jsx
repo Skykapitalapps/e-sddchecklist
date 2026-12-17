@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import api from '../api';
 import { Page, PageHeader, Card, Stat, Tabs, selectCls, inputCls, Empty } from '../components/ui';
 import SecurityLog from '../components/SecurityLog';
+import LockedAccounts from '../components/LockedAccounts';
 
 /**
  * The platform operator's panel: the clients on the platform, what each one
@@ -85,6 +86,7 @@ export default function AdminPanel({ user }) {
   const [templates, setTemplates] = useState([]);
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [lockedCount, setLockedCount] = useState(0);
   const [setupNeeded, setSetupNeeded] = useState(false);
   const [msg, setMsg] = useState(null);
 
@@ -103,6 +105,10 @@ export default function AdminPanel({ user }) {
         api.get('/users').catch(() => ({ data: [] })),
       ]);
       setWorkspaces(w.data); setTemplates(t.data); setUsers(u.data);
+      // The red dot on the Locked accounts tab, before it is opened.
+      api.get('/admin/account-locks')
+        .then(r => setLockedCount((r.data?.accounts || []).filter(a => a.locked).length))
+        .catch(() => setLockedCount(0));
       setSetupNeeded(false);
     } catch (e) {
       if (e.response?.data?.error === 'setup_required') setSetupNeeded(true);
@@ -198,6 +204,8 @@ export default function AdminPanel({ user }) {
     { key: 'workspaces', label: `Clients (${workspaces.length})` },
     { key: 'templates',  label: `Sector templates (${templates.length})` },
     { key: 'users',      label: `Users (${users.length})` },
+    { key: 'locks',      label: lockedCount ? `Locked accounts (${lockedCount})` : 'Locked accounts',
+      dot: lockedCount ? '#dc2626' : undefined },
     { key: 'security',   label: 'Security log' },
   ];
 
@@ -335,6 +343,7 @@ export default function AdminPanel({ user }) {
       )}
 
       {/* ───────────────────────────── USERS ─────────────────────────────── */}
+      {!loading && tab === 'locks' && <LockedAccounts onCount={setLockedCount} />}
       {!loading && tab === 'security' && <SecurityLog />}
 
       {!loading && tab === 'users' && (

@@ -23,6 +23,7 @@ const EVENTS = new Set([
   'password_changed', 'password_change_failed',
   'user_created', 'user_updated', 'user_deleted',
   'workspace_changed', 'session_refused',
+  'account_locked', 'account_unlocked',
 ]);
 
 async function logEvent(req, event, { username, detail } = {}) {
