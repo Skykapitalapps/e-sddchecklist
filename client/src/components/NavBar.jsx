@@ -229,7 +229,11 @@ export default function NavBar({ user, onLogout }) {
 
             <div className="hidden sm:block w-px h-8 bg-white/10" />
 
-            <div className="hidden sm:flex items-center gap-1.5">
+            {/* flex-wrap, parce qu un onglet de trop sortait de l ecran sans rien
+                dire: le conteneur ne se repliait ni ne defilait, et le dernier
+                lien passait simplement sous le menu profil. Il vaut mieux une
+                barre sur deux lignes qu un ecran introuvable. */}
+            <div className="hidden sm:flex flex-wrap items-center gap-1.5">
               {user?.role?.startsWith('consultant_') ? (
                 <>
                   {navLink('/capture', 'Capture Extraction')}
@@ -276,8 +280,19 @@ export default function NavBar({ user, onLogout }) {
                   {canSeeDashboard(user) && navLink('/esg-dashboard', 'ESG Dashboard')}
                   {navLink('/calendar', 'Skykapital Calendar')}
                   {user?.role === 'admin' && navLink('/construction', 'Construction Progress')}
-                  {navLink('/monitoring', 'Monitoring')}
-                  {navLink('/corridor-monitoring', 'Corridor Monitoring')}
+                  {/* Les deux ecrans de suivi sous un seul menu. Cote a cote, ils
+                      portaient la barre a 1030 px -- 1490 avec le logo et le menu
+                      profil, soit 124 de trop sur un portable 1366. Le conteneur
+                      est un flex sans retour a la ligne ni defilement, donc le
+                      dernier onglet sortait simplement de l ecran au lieu de se
+                      replier. Mesure faite avec les polices du site, pas estimee. */}
+                  <DropdownMenu
+                    label="Monitoring"
+                    items={[
+                      { path: '/monitoring',          label: 'Compliance Readings' },
+                      { path: '/corridor-monitoring', label: 'Corridor Monitoring' },
+                    ]}
+                  />
                   {/* A read-only account is not offered the screens it cannot
                       use. The API refuses the write either way; offering the
                       form and then rejecting it is a worse way to say no. */}
