@@ -120,7 +120,7 @@ router.post('/login', loginRateLimit, async (req, res) => {
 // Who the cookie belongs to, re-read from the account. The app calls it on
 // start-up, so a role or scope changed since the last visit is picked up and
 // an ended session goes straight to the login screen.
-router.get('/me', requireAuth, async (req, res) => {
+router.get('/me', sharedLimiter, requireAuth, async (req, res) => {
   try {
     const { scope, workspace_id } = issueToken(req.user);
     res.json(await sessionBody(req.user, scope, workspace_id ?? req._workspaceId ?? null));
