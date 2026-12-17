@@ -140,8 +140,8 @@
 .sk-label::after { content: ""; flex: 1; height: 1px; background: var(--sk-line); }
 
 /* KPI cards */
-.sk-kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 168px), 1fr)); gap: 12px; }
-.sk-kpis-lg { grid-template-columns: repeat(auto-fill, minmax(min(100%, 218px), 1fr)); }
+.sk-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 168px), 1fr)); gap: 12px; }
+.sk-kpis-lg { grid-template-columns: repeat(auto-fit, minmax(min(100%, 218px), 1fr)); }
 .sk-kpi { --acc: var(--sk-ink); position: relative; display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 14px 15px 13px; background: var(--sk-card); border: 1px solid var(--sk-line); border-top: 3px solid var(--acc); border-radius: var(--sk-radius); box-shadow: var(--sk-shadow); }
 .sk-acc-ink { --acc: var(--sk-ink); } .sk-acc-red { --acc: var(--sk-red); --acc-num: var(--sk-red-num); } .sk-acc-green { --acc: var(--sk-green); --acc-num: var(--sk-green-num); } .sk-acc-blue { --acc: var(--sk-blue); }
 .sk-acc-amber { --acc: var(--sk-amber); --acc-num: var(--sk-amber-num); } .sk-acc-orange { --acc: var(--sk-orange); } .sk-acc-purple { --acc: var(--sk-purple); } .sk-acc-teal { --acc: var(--sk-teal); }
@@ -393,7 +393,7 @@
 
 .sk-tabs { margin-top: 12px; }
 .sk-panel { padding-top: 14px; }
-.sk-kpis { grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); gap: 10px; }
+.sk-kpis { grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 10px; }
 .sk-kpi { padding: 12px 14px 11px; gap: 4px; min-height: 104px; }
 .sk-kpi-label { font-size: 10.5px; }
 .sk-kpi-value { font-size: clamp(22px, 2vw, 28px); }
@@ -611,8 +611,16 @@
 
 /* Room to breathe once the column cap is gone: cards that fill the width
    without turning into a row of slivers on a wide screen. */
-.sk-kpis { grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); }
-.sk-kpis-lg { grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); }
+/* auto-FIT, et non auto-fill. Mesure a 1600 px sur le panneau Environment:
+   la grille faisait bien 1529 px de large, mais auto-fill y fabriquait SEPT
+   pistes de 218 px pour QUATRE tuiles. Les trois pistes vides laissaient
+   654 px de blanc a droite de chaque groupe -- le conteneur s arretait a
+   mi-chemin et la page avait l air inachevee.
+   auto-fit effondre les pistes vides et rend leur place aux tuiles presentes:
+   4 tuiles font 374 px, 5 en font 299. Le minimum de 200 px reste, donc sur un
+   ecran etroit elles se replient comme avant. */
+.sk-kpis { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
+.sk-kpis-lg { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
 
 /* The period buttons were drawn white for the dark band, which left them
    invisible once the strip went white. Back to the app's Segmented look. */
