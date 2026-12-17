@@ -186,65 +186,11 @@ function compose(addr, items) {
   return { to: addr, subject, html, text };
 }
 
-// Which way out, decided by what is configured. SMTP first: it is the path that
-// needs no new account and no DNS change, because the domain already sends.
-function transport() {
-  if (process.env.SMTP_USER && process.env.SMTP_PASS) return 'smtp';
-  if (process.env.RESEND_API_KEY) return 'resend';
-  return null;
-}
-
-// Nothing can be sent without a sender either, whichever way out is chosen.
-const senderSet = () => !!process.env.ALERT_FROM;
-
-let mailer = null;
-function smtp() {
-  if (mailer) return mailer;
-  const nodemailer = require('nodemailer');
-  mailer = nodemailer.createTransport({
-    host: process.env.SMTP_HOST || 'smtp.gmail.com',
-    port: Number(process.env.SMTP_PORT || 465),
-    // 465 is implicit TLS; 587 upgrades with STARTTLS.
-    secure: Number(process.env.SMTP_PORT || 465) === 465,
-    auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
-  });
-  return mailer;
-}
-
-async function send(message) {
-  const via = transport();
-  const from = process.env.ALERT_FROM;
-  if (!via || !from) return { sent: false, reason: 'not_configured' };
-
-  if (via === 'smtp') {
-    try {
-      const info = await smtp().sendMail({
-        from, to: message.to, subject: message.subject, html: message.html, text: message.text,
-      });
-      return { sent: true, via: 'smtp', id: info.messageId || null };
-    } catch (e) {
-      // Named, not swallowed. An app password dies silently when the account's
-      // password changes or its 2FA is reset, and alerts would simply stop.
-      return { sent: false, via: 'smtp', reason: 'smtp_failed', detail: String(e.message).slice(0, 300) };
-    }
-  }
-
-  try {
-    const res = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from, to: [message.to], subject: message.subject, html: message.html, text: message.text }),
-    });
-    if (!res.ok) {
-      const body = await res.text().catch(() => '');
-      return { sent: false, via: 'resend', reason: 'rejected', status: res.status, detail: body.slice(0, 300) };
-    }
-    const body = await res.json().catch(() => ({}));
-    return { sent: true, via: 'resend', id: body.id || null };
-  } catch (e) {
-    return { sent: false, via: 'resend', reason: 'threw', detail: e.message };
-  }
-}
+// transport, senderSet and send live in server/mailer.js, shared with the
+// account-lock alerts.
+const mailer = require('../mailer');
+const { transport, senderSet } = mailer;
+const send = (message) => mailer.send(message);
 
 router.get('/run', async (req, res) => {
   try {

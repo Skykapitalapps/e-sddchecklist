@@ -18,8 +18,10 @@ const EVENT_LABELS = {
   user_deleted: 'Account deleted',
   workspace_changed: 'Client settings changed',
   session_refused: 'Session refused',
+  account_locked: 'Account locked',
+  account_unlocked: 'Account unlocked',
 };
-const WARN = new Set(['login_failed', 'login_blocked', 'password_change_failed', 'session_refused']);
+const WARN = new Set(['login_failed', 'login_blocked', 'password_change_failed', 'session_refused', 'account_locked']);
 
 function fmt(ts) {
   try {
@@ -39,6 +41,16 @@ function describe(detail) {
   if (detail.is_active === true) parts.push('activated');
   if (detail.reason === 'ip') parts.push('too many tries from this address');
   if (detail.reason === 'account') parts.push('too many tries on this account');
+  if (detail.reason === 'locked') parts.push('account is locked');
+  if (detail.minutes) parts.push(`locked ${detail.minutes >= 60 ? `${detail.minutes / 60} h` : `${detail.minutes} min`}`);
+  if (detail.alerts && typeof detail.alerts === 'object') {
+    const a = detail.alerts;
+    if (a.owner === 'sent') parts.push('owner e-mailed');
+    else if (a.owner === 'not_configured') parts.push('no e-mail (not set up)');
+    else if (a.skipped === 'sent_recently') parts.push('e-mail already sent this hour');
+    else if (a.owner) parts.push(`owner e-mail: ${a.owner}`);
+    if (a.user === 'sent') parts.push('user e-mailed');
+  }
   if (detail.known_account === false) parts.push('no such account');
   return parts.join(' · ');
 }

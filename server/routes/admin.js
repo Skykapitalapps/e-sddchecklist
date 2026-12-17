@@ -11,6 +11,8 @@ const { requireAuth } = require('../auth');
 const { isOwner, firstWorkspaceId, forgetWorkspaces } = require('../workspace');
 const { forgetAccount } = require('../session');
 const { logEvent } = require('../audit');
+const lockout = require('../lockout');
+const mailer = require('../mailer');
 const router = express.Router();
 
 router.use(requireAuth);
@@ -279,6 +281,33 @@ router.get('/security-events', async (req, res) => {
     }
     res.json(data || []);
   } catch (err) { fail(res, err, 'GET /admin/security-events'); }
+});
+
+// --------------------------------------------------------- locked accounts --
+// Accounts locked now, or with failed sign-ins in the last 24 hours, and
+// whether alert e-mails can go out at all. Owner only.
+const LOCK_SETUP = 'Account lockout is not set up yet: run scripts/add-account-lockout.sql in the Supabase SQL Editor.';
+router.get('/account-locks', async (req, res) => {
+  try {
+    const accounts = await lockout.list();
+    if (accounts === null) return res.status(409).json({ error: LOCK_SETUP });
+    res.json({ email_configured: mailer.configured(), accounts });
+  } catch (err) { fail(res, err, 'GET /admin/account-locks'); }
+});
+
+router.post('/account-locks/unlock', async (req, res) => {
+  try {
+    const username = req.body && req.body.username;
+    if (typeof username !== 'string' || !username || username.length > 320) {
+      return res.status(400).json({ error: 'username required' });
+    }
+    const name = username.toLowerCase().trim();
+    const r = await lockout.unlock(name);
+    if (!r.ok) return res.status(409).json({ error: LOCK_SETUP });
+    if (!r.found) return res.status(404).json({ error: 'That account is not locked.' });
+    await logEvent(req, 'account_unlocked', { username: name });
+    res.json({ ok: true });
+  } catch (err) { fail(res, err, 'POST /admin/account-locks/unlock'); }
 });
 
 // Which workspace an account belongs to. The rest of user management stays in

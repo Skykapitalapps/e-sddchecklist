@@ -50,6 +50,14 @@ scanning runs too, and its results are under the repository's Security tab.
 - **Login and password-change limits** are counted in the database
   (`sharedLimiter`). They work per server instance until
   `scripts/add-security-log-and-limits.sql` has been run.
+- **Account lockout** (`server/lockout.js`): 5 wrong passwords lock an
+  account for 15 min, then 1 h, then 24 h (the owner's own account: 15 min
+  at most). The owner and the account holder are e-mailed (at most once an
+  hour per account), and the owner unlocks in Admin panel > Locked accounts.
+  The sign-in answer never waits for e-mail, and a made-up address is
+  refused at the same attempt as a real one, so neither timing nor wording
+  tells which addresses have accounts. Needs `scripts/add-account-lockout.sql`;
+  before it, a 15-minute pause per username applies.
 
 ## Secrets
 
