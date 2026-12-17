@@ -8,6 +8,10 @@ on:
   push:
     branches: [main]
 
+# Node 22 comes with npm 10. A lock file written by a newer npm can be
+# refused by `npm ci` here ("Missing: ... from lock file") while working on
+# your machine: run `npm install` once with npm 10 to fill it in.
+#
 # Read-only token: nothing in this workflow writes to the repository.
 permissions:
   contents: read
@@ -22,10 +26,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -43,10 +47,10 @@ jobs:
       run:
         working-directory: client
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm

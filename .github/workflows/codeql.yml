@@ -22,16 +22,19 @@ jobs:
       contents: read
       security-events: write # to upload the results to the Security tab
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: github/codeql-action/init@v3
+      - uses: github/codeql-action/init@v4
         with:
           languages: javascript-typescript
           queries: security-extended
+          # test/ reads this repository's own files with quick regular
+          # expressions; nothing in it ships or sees outside input.
           config: |
             paths-ignore:
+              - test
               - client/public/esg-dash/js/d3.min.js
               - public
               - '**/node_modules'
-      - uses: github/codeql-action/analyze@v3
+      - uses: github/codeql-action/analyze@v4

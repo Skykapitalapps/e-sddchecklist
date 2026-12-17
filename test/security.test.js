@@ -299,6 +299,21 @@ test('logout clears the cookie', async () => {
   assert.match(sessionCookie(r).raw, /Max-Age=0/);
 });
 
+// A limiter wired in wrong never calls next(): the request just hangs. These
+// two routes have no password, so they are limited per address, not counted
+// against the login store.
+test('/auth/me and /auth/logout answer, and stop one address hammering them', async () => {
+  const ip = { 'X-Real-IP': '203.0.113.77' };
+  const me = await call('GET', '/auth/me', sign(U('admin1')), undefined, ip);
+  assert.equal(me.status, 200);
+  assert.equal(me.data.username, 'admin1@a.test');
+  let last;
+  for (let i = 0; i < 31; i++) last = await call('POST', '/auth/logout', null, undefined, { ...XHR, ...ip });
+  assert.equal(last.status, 429, 'the 31st logout in a minute from one address is refused');
+  const other = await call('POST', '/auth/logout', null, undefined, { ...XHR, 'X-Real-IP': '203.0.113.78' });
+  assert.equal(other.status, 200, 'another address is not affected');
+});
+
 test('an old cheaper hash is upgraded to cost 12 at login', async () => {
   const bcrypt = require('bcryptjs');
   const u = T.users.find(x => x.username === 'esg1@a.test');

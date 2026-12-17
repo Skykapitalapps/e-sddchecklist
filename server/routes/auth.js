@@ -5,6 +5,7 @@ const supabase = require('../db');
 const jwt = require('jsonwebtoken');
 const { issueToken, setSessionCookie, clearSessionCookie, forgetAccount, tokenFromRequest } = require('../session');
 const { requireAuth } = require('../auth');
+const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 const { sharedLimiter, clientIp } = require('../limits');
 const { logEvent } = require('../audit');
 const router = express.Router();
@@ -22,6 +23,26 @@ const BCRYPT_COST = 12;
 //    run over many addresses does not multiply the tries one account gets.
 const ipLimit = sharedLimiter({ name: 'login-ip', windowMs: 15 * 60 * 1000, max: 20 });
 const userFailures = sharedLimiter({ name: 'login-user', windowMs: 15 * 60 * 1000, max: 10 });
+
+// /me and /logout need no password, so guessing is not the risk: these only
+// stop one address from hammering them. Per IP, counted on each instance.
+// (sharedLimiter above is a factory that builds a limiter, not middleware:
+// passed straight to a route it never calls next() and the request hangs.)
+function perIpLimit(limit) {
+  return rateLimit({
+    windowMs: 60 * 1000,
+    limit,
+    keyGenerator: (req) => ipKeyGenerator(clientIp(req)),
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    // The address is read from Vercel's header by clientIp, not from req.ip.
+    validate: { xForwardedForHeader: false },
+    handler: (req, res) => res.status(429).json({ error: 'Too many requests. Try again in a minute.' }),
+  });
+}
+// Every page load calls /me once; an office shares one address.
+const sessionCheckLimit = perIpLimit(300);
+const logoutLimit = perIpLimit(30);
 
 async function loginRateLimit(req, res, next) {
   if (!(await ipLimit.hit(clientIp(req)))) {
@@ -120,7 +141,7 @@ router.post('/login', loginRateLimit, async (req, res) => {
 // Who the cookie belongs to, re-read from the account. The app calls it on
 // start-up, so a role or scope changed since the last visit is picked up and
 // an ended session goes straight to the login screen.
-router.get('/me', sharedLimiter, requireAuth, async (req, res) => {
+router.get('/me', sessionCheckLimit, requireAuth, async (req, res) => {
   try {
     const { scope, workspace_id } = issueToken(req.user);
     res.json(await sessionBody(req.user, scope, workspace_id ?? req._workspaceId ?? null));
@@ -133,14 +154,14 @@ router.get('/me', sharedLimiter, requireAuth, async (req, res) => {
 // Ends the session in this browser. Open to anyone: clearing a cookie that is
 // already gone does no harm, and an expired session must still be able to
 // sign out cleanly.
-router.post('/logout', sharedLimiter, async (req, res) => {
+router.post('/logout', logoutLimit, async (req, res) => {
   let username = null;
-  const { token } = tokenFromRequest(req);
-  if (token) {
-    try {
-      username = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] }).username || null;
-    } catch { /* expired or foreign: nothing to name */ }
-  }
+  // Only to name the account in the log. No token makes verify throw, like
+  // an expired or foreign one: the cookie is cleared either way.
+  try {
+    const { token } = tokenFromRequest(req);
+    username = jwt.verify(String(token || ''), process.env.JWT_SECRET, { algorithms: ['HS256'] }).username || null;
+  } catch { /* nothing to name */ }
   clearSessionCookie(res);
   if (username) await logEvent(req, 'logout', { username });
   res.json({ ok: true });

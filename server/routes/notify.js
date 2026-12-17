@@ -83,16 +83,15 @@ async function authorise(req) {
   // The platform owner may run it by hand, to see a day's warnings: with a
   // bearer token, or from the browser with the session cookie. Checked
   // against the live account, like every other session.
-  const { token } = tokenFromRequest(req);
-  if (token) {
-    try {
-      const payload = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
-      if (payload?.username === OWNER) {
-        const account = await loadAccount(payload.username);
-        if (account && !tokenRevoked(payload, account)) return { ok: true, as: 'owner:' + payload.username };
-      }
-    } catch { /* not a session token */ }
-  }
+  // No token makes verify throw, like a forged or expired one.
+  try {
+    const { token } = tokenFromRequest(req);
+    const payload = jwt.verify(String(token || ''), process.env.JWT_SECRET, { algorithms: ['HS256'] });
+    if (payload?.username === OWNER) {
+      const account = await loadAccount(payload.username);
+      if (account && !tokenRevoked(payload, account)) return { ok: true, as: 'owner:' + payload.username };
+    }
+  } catch { /* not a valid session token */ }
   return { ok: false, as: null };
 }
 
