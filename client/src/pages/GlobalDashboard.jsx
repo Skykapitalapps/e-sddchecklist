@@ -153,6 +153,20 @@ export default function GlobalDashboard({ user }) {
     win.SK_DATA.hr_employment = feed.hr_employment || [];
     win.SK_DATA.hr_gender = feed.hr_gender || [];
     win.SK_DATA.hr_nationality = feed.hr_nationality || [];
+    // The two roads' nominal employee register, aggregated per yard. It is the
+    // only part of this feed that breaks gender, nationality, division and
+    // trade down BY SITE: the monthly HR tables above are company totals and
+    // break down nothing but headcount. Leave these out and every Workforce
+    // card answers a yard filter with "not covered by the employee register",
+    // which is what the frame did until now -- the figures existed on the
+    // server and stopped at this function.
+    win.SK_DATA.reg_sites = feed.reg_sites || [];
+    win.SK_DATA.reg_gender = feed.reg_gender || [];
+    win.SK_DATA.reg_nationality = feed.reg_nationality || [];
+    win.SK_DATA.reg_division = feed.reg_division || [];
+    win.SK_DATA.reg_department = feed.reg_department || [];
+    win.SK_DATA.reg_labour_type = feed.reg_labour_type || [];
+    win.SK_DATA.reg_category = feed.reg_category || [];
     // The online worker grievance channel: the PS2 worker mechanism, which
     // is not the community register above and not the HR system's own count.
     win.SK_DATA.wg_weeks = feed.wg_weeks || [];

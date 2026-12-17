@@ -205,6 +205,37 @@
     card.classList.toggle(SCOPE_HIDDEN, refused);
   });
 
+  /* Dit d ou vient le chiffre que la carte montre.
+
+     Une mention ecrite en dur dans la page ne peut pas etre vraie dans les
+     deux cas. "company-wide" est juste tant que rien n est filtre et devient
+     un mensonge des qu un chantier est choisi, parce que la carte lit alors
+     le registre employes -- une autre source, arretee a une autre date. La
+     phrase est donc calculee par le calcul, seul a savoir laquelle des deux
+     a repondu, et seulement affichee ici. Par defaut c est le champ
+     `scope_note`, que les calculs Effectifs posent sur chaque ligne.
+
+     Lit le champ sur la PREMIERE LIGNE, puis, faute de ligne, sur le TABLEAU
+     lui-meme: un calcul dont le registre ne couvre pas la selection rend un
+     tableau vide qui porte quand meme son drapeau, et c est precisement ce
+     cas qu une carte doit pouvoir nommer plutot que rester muette.
+
+     Ne vide JAMAIS rien. En chargement, en erreur, sans champ a lire ou sur
+     une valeur absente, le texte deja dans la page reste tel quel: une carte
+     qui perd sa mention en dit moins qu une carte qui garde l ancienne, et
+     une source en panne se signale deja par son propre etat. */
+  dash.draw('scopesrc', (el) => {
+    const id = el.dataset.src || el.dataset.source;
+    if (!id) return;
+    const res = dash.data(id);
+    if (res.status !== 'ok' || !Array.isArray(res.data)) return;
+    const field = el.dataset.field || 'scope_note';
+    const row = SK.findRow(res.data, el.dataset.where, el.dataset.row);
+    const v = row && row[field] !== undefined ? row[field] : res.data[field];
+    if (v === null || v === undefined || v === '') return;
+    el.textContent = SK.format(v, el.dataset.fmt);
+  });
+
   SK.flagTone = (flag, v, r) => {
     if (!flag || v === null || v === undefined) return null;
     if (flag === 'pos') return +v > 0 ? 'bad' : null;

@@ -69,6 +69,13 @@
      What the selection actually reaches, resolved the same way the dashboard
      resolves it, so this document and the screen can never disagree about
      which yards are in the section. */
+  // ROLLUP:LCCH:1 -> "Section 1 (whole section)", la meme phrase que le
+  // serveur ecrit dans la liste, pour que les deux ne divergent pas.
+  const readable = (code) => {
+    const m = /^ROLLUP:[A-Z]+:([0-9A-Za-z]+)$/.exec(String(code || ''));
+    return m ? 'Section ' + m[1] + ' (whole section)' : String(code || '');
+  };
+
   const model = () => {
     const p = (typeof dash !== 'undefined' && dash.params) ? dash.params() : {};
     const picked = p.site || '';
@@ -96,7 +103,10 @@
     return {
       kind,
       code: picked,
-      label: named ? (named.site_name || picked) : picked,
+      // Si la ligne de la liste manque, on ne laisse JAMAIS sortir le code
+      // brut: "ROLLUP:LCCH:1" en titre d un document qui part chez un preteur
+      // ne veut rien dire pour personne. On relit le chiffre dans le code.
+      label: (named && named.site_name) ? named.site_name : readable(picked),
       road: named ? (named.org_name || named.org || null) : null,
       yards,
       names: yards.map((y) => y.site_name),
@@ -143,17 +153,45 @@
      "nothing happened", and a zero here would say the second. */
   const clinic = (m) => {
     const want = new Set(m.names);
-    const rows = rowsOf('ohs_month').filter((r) => want.has(r.site_name));
-    if (!rows.length) return null;
+    const all = rowsOf('ohs_month').filter((r) => want.has(r.site_name));
+    if (!all.length) return null;
+
+    // ohs_month porte une ligne par chantier ET PAR MOIS: la route sert les
+    // mois concatenes. Filtrer sur le seul chantier additionnait donc
+    // octobre et novembre et imprimait le chantier deux fois. Un releve
+    // mensuel compte double n est pas un releve, c est un chiffre faux dans
+    // un document qui part chez un preteur. On ne garde que le dernier mois
+    // de chaque chantier, et on dit lequel.
+    const latest = {};
+    all.forEach((r) => {
+      const prev = latest[r.site_name];
+      if (!prev || String(r.month || '') > String(prev.month || '')) latest[r.site_name] = r;
+    });
+    const rows = Object.keys(latest).map((k) => latest[k]);
+    rows.sort((x, y) => String(x.site_name).localeCompare(String(y.site_name)));
+
+    const months = [];
+    rows.forEach((r) => { if (r.month && months.indexOf(r.month) === -1) months.push(r.month); });
+    months.sort();
+
+    const filed = (r) => r.ohs_consultations !== null && r.ohs_consultations !== undefined;
+    const spoke = {};
+    rows.forEach((r) => { if (filed(r)) spoke[r.site_name] = true; });
+
     const sum = (k) => {
       const seen = rows.filter((r) => r[k] !== null && r[k] !== undefined);
-      return seen.length ? seen.reduce((a, r) => a + (+r[k] || 0), 0) : null;
+      return seen.length ? seen.reduce((acc, r) => acc + (+r[k] || 0), 0) : null;
     };
+
     return {
       rows,
-      reported: rows.filter((r) => r.ohs_consultations !== null && r.ohs_consultations !== undefined).length,
-      silent: rows.filter((r) => r.ohs_consultations === null || r.ohs_consultations === undefined)
-        .map((r) => r.site_name),
+      months,
+      // Le denominateur, ce sont les chantiers DE LA SECTION, pas les lignes
+      // du tableau: un chantier qui n a aucune ligne n a rien depose non plus,
+      // et le taire ferait passer une couverture partielle pour complete.
+      total: m.names.length,
+      reported: m.names.filter((n) => spoke[n]).length,
+      silent: m.names.filter((n) => !spoke[n]),
       consultations: sum('ohs_consultations'),
       major: sum('ohs_major_injuries'),
       minor: sum('ohs_minor_injuries'),
@@ -265,7 +303,7 @@
     row.append(kpi({
       label: 'Consultations', icon: 'medical', accent: 'sk-acc-teal',
       value: cl && cl.consultations !== null ? SK.format(cl.consultations, 'int') : DASH,
-      sub: cl ? cl.reported + ' of ' + cl.rows.length + ' yards reporting' : 'no clinic record',
+      sub: cl ? cl.reported + ' of ' + cl.total + ' ' + plural(cl.total, 'yard', 'yards') + ' reporting' : 'no clinic record',
     }));
     row.append(kpi({
       label: 'Fatalities', icon: 'heart',
@@ -702,10 +740,18 @@
         : num(nok) + ' of ' + num(tot) + ' missing';
     };
 
+    // Le mois compte autant que les chiffres: sans lui, le lecteur ne sait
+    // pas si ces consultations couvrent un mois ou toute l annee.
+    const when = cl.months.length
+      ? (cl.months.length === 1 ? SK.format(cl.months[0], 'month')
+        : SK.format(cl.months[0], 'month') + ' to ' + SK.format(cl.months[cl.months.length - 1], 'month'))
+      : null;
+    const span = when ? ' Latest clinic report held for each yard: ' + when + '.' : '';
     const note = cl.silent.length
-      ? cl.silent.length + ' of this selection\u2019s yards filed no clinic report for the '
-        + 'period (' + cl.silent.join(', ') + '), so their lines are blank rather than zero.'
-      : 'Every yard in this selection filed a clinic report for the period.';
+      ? cl.silent.length + ' of this selection\u2019s ' + cl.total + ' '
+        + plural(cl.total, 'yard', 'yards') + ' filed no clinic report (' + cl.silent.join(', ')
+        + '), so their lines are blank rather than zero.' + span
+      : 'Every yard in this selection filed a clinic report.' + span;
     const b = block('Occupational health', note);
 
     b.append(table(
