@@ -175,8 +175,10 @@ export default function NavBar({ user, onLogout }) {
   const navigate = useNavigate();
   const location = useLocation();
 
-  function handleLogout() {
-    localStorage.removeItem('token');
+  async function handleLogout() {
+    // Ends the session on the server side too: the HttpOnly cookie can only be
+    // cleared by the server's answer, not by this code.
+    try { await api.post('/auth/logout'); } catch { /* signed out locally either way */ }
     localStorage.removeItem('user');
     onLogout();
     navigate('/login');

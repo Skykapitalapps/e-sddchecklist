@@ -13,13 +13,12 @@ export default function Settings({ user }) {
     e.preventDefault();
     setMsg(null);
     if (next !== confirm) { setMsg({ type: 'error', text: 'New passwords do not match.' }); return; }
-    if (next.length < 8) { setMsg({ type: 'error', text: 'New password must be at least 8 characters.' }); return; }
+    if (next.length < 10) { setMsg({ type: 'error', text: 'New password must be at least 10 characters.' }); return; }
     setSaving(true);
     try {
-      const res = await api.post('/users/change-password', { current_password: cur, new_password: next });
       // The change signs out every earlier session, this one included; the
-      // server hands back a fresh token so this browser stays signed in.
-      if (res.data?.token) localStorage.setItem('token', res.data.token);
+      // server sets a fresh session cookie so this browser stays signed in.
+      await api.post('/users/change-password', { current_password: cur, new_password: next });
       setMsg({ type: 'success', text: 'Password updated successfully.' });
       setCur(''); setNext(''); setConfirm('');
     } catch (err) {
@@ -61,8 +60,8 @@ export default function Settings({ user }) {
           </div>
           <div>
             <label className="block text-[11px] font-medium uppercase tracking-[0.08em] mb-1.5 text-[#8c826e]">New Password</label>
-            <input type="password" value={next} onChange={e => setNext(e.target.value)} required minLength={8}
-              placeholder="At least 8 characters"
+            <input type="password" value={next} onChange={e => setNext(e.target.value)} required minLength={10}
+              placeholder="At least 10 characters"
               className="w-full rounded-lg border border-[#d9ccb2] bg-white px-3.5 py-2.5 text-[13px] text-[#1E1C10] shadow-sm placeholder:text-[#8c826e] focus:border-[#152238] focus:outline-none focus:ring-2 focus:ring-[#152238]/10" />
           </div>
           <div>

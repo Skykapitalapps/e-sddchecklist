@@ -1,12 +1,39 @@
 const jwt = require('jsonwebtoken');
-const { loadAccount, tokenRevoked, claimsFor } = require('./session');
+const { loadAccount, tokenRevoked, claimsFor, tokenFromRequest } = require('./session');
+
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+// Cross-site request forgery. A session cookie is attached by the browser on
+// its own, so a page on another site could try to make a signed-in user's
+// browser POST here. SameSite=Strict already stops the browser attaching the
+// cookie to such a request; this is the second lock, for any browser or
+// redirect path that gets around it:
+//  - the request must carry X-Requested-With, a header that an HTML form or a
+//    plain cross-site fetch cannot set without the CORS preflight we refuse;
+//  - and when the browser names the page that sent it (Origin), that page must
+//    be this same site.
+// A bearer token is never attached automatically, so header-authenticated
+// calls (the alert job, scripts) are not subject to it.
+function forgedRequest(req) {
+  if (SAFE_METHODS.has(req.method)) return false;
+  if (req.get('x-requested-with') !== 'XMLHttpRequest') return true;
+  const origin = req.get('origin');
+  if (!origin) return false;
+  try {
+    return new URL(origin).host !== req.get('host');
+  } catch {
+    return true; // "null" and other unparseable origins
+  }
+}
 
 async function requireAuth(req, res, next) {
-  const header = req.headers['authorization'];
-  if (!header || !header.startsWith('Bearer ')) {
+  const { token, via } = tokenFromRequest(req);
+  if (!token) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
-  const token = header.slice(7);
+  if (via === 'cookie' && forgedRequest(req)) {
+    return res.status(403).json({ error: 'Request refused: it did not come from this site.' });
+  }
   let payload;
   try {
     // Pin the algorithm: the secret is symmetric, so nothing but HS256 is ever

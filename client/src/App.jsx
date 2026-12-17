@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import api from './api';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import Login from './pages/Login';
 import EsgChecklist from './pages/EsgChecklist';
@@ -30,6 +31,30 @@ export default function App() {
       return null;
     }
   });
+
+  // The cached profile paints the shell at once; the server then confirms the
+  // session cookie is still valid and returns the account as it is now, so a
+  // changed role or scope applies on the next visit. An ended session answers
+  // 401 and the api module sends the browser to the login screen.
+  const signedIn = !!user;
+  useEffect(() => {
+    if (!signedIn) return;
+    let cancelled = false;
+    api.get('/auth/me').then(({ data }) => {
+      if (cancelled || !data?.username) return;
+      const fresh = {
+        username: data.username,
+        role: data.role,
+        scope_project_ids: data.scope_project_ids ?? [],
+        scope_sub_section_ids: data.scope_sub_section_ids ?? [],
+        scope_project_id: data.scope_project_id ?? null,
+        scope_sub_section_id: data.scope_sub_section_id ?? null,
+      };
+      localStorage.setItem('user', JSON.stringify(fresh));
+      setUser(prev => (JSON.stringify(prev) === JSON.stringify(fresh) ? prev : fresh));
+    }).catch(() => { /* 401 handled by the api module; other errors keep the cache */ });
+    return () => { cancelled = true; };
+  }, [signedIn]);
 
   function handleLogin(userData) { setUser(userData); }
   function handleLogout() { setUser(null); }

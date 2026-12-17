@@ -10,6 +10,7 @@ const supabase = require('../db');
 const { requireAuth } = require('../auth');
 const { isOwner, firstWorkspaceId, forgetWorkspaces } = require('../workspace');
 const { forgetAccount } = require('../session');
+const { logEvent } = require('../audit');
 const router = express.Router();
 
 router.use(requireAuth);
@@ -128,6 +129,11 @@ router.patch('/workspaces/:id', async (req, res) => {
       .update(payload).eq('id', req.params.id).select().single();
     if (error) throw error;
     forgetWorkspaces(); // a deactivation applies to live sessions at once
+    if (payload.is_active !== undefined || payload.modules !== undefined) {
+      await logEvent(req, 'workspace_changed', {
+        detail: { workspace: Number(req.params.id), is_active: payload.is_active, modules: payload.modules },
+      });
+    }
     res.json(data);
   } catch (err) { fail(res, err, 'PATCH /admin/workspaces/:id'); }
 });
@@ -252,6 +258,29 @@ router.delete('/templates/:id', async (req, res) => {
 });
 
 // ------------------------------------------------------------- user moves --
+// The security log, newest first. Owner only, like the rest of this router.
+// Filters: ?event=login_failed  ?username=someone@x  ?limit=200 (max 500).
+router.get('/security-events', async (req, res) => {
+  try {
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 200, 1), 500);
+    let q = supabase.from('security_events')
+      .select('id, at, event, username, actor, workspace_id, ip, user_agent, detail')
+      .order('at', { ascending: false }).limit(limit);
+    if (typeof req.query.event === 'string' && /^[a-z_]{1,40}$/.test(req.query.event)) q = q.eq('event', req.query.event);
+    if (typeof req.query.username === 'string' && req.query.username.length <= 320) {
+      q = q.eq('username', req.query.username.toLowerCase().trim());
+    }
+    const { data, error } = await q;
+    if (error) {
+      if (/does not exist|PGRST205|42P01/i.test(`${error.code} ${error.message}`)) {
+        return res.status(409).json({ error: 'The security log is not set up yet: run scripts/add-security-log-and-limits.sql in the Supabase SQL Editor.' });
+      }
+      throw error;
+    }
+    res.json(data || []);
+  } catch (err) { fail(res, err, 'GET /admin/security-events'); }
+});
+
 // Which workspace an account belongs to. The rest of user management stays in
 // /users; only the operator may move someone between clients.
 router.patch('/users/:username/workspace', async (req, res) => {
@@ -273,6 +302,7 @@ router.patch('/users/:username/workspace', async (req, res) => {
       .eq('username', username).select('username, role, workspace_id').single();
     if (error) throw error;
     forgetAccount(username);
+    await logEvent(req, 'user_updated', { username, detail: { fields: ['workspace_id'], workspace_id } });
     res.json(data);
   } catch (err) { fail(res, err, 'PATCH /admin/users/:username/workspace'); }
 });

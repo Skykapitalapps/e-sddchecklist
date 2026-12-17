@@ -12,7 +12,8 @@ export default function Login({ onLogin }) {
     setLoading(true);
     try {
       const res = await api.post('/auth/login', form);
-      localStorage.setItem('token', res.data.token);
+      // The session itself is in an HttpOnly cookie the server just set; only
+      // the profile (no secret in it) is kept for the next page load.
       const u = {
         username: res.data.username,
         role: res.data.role,

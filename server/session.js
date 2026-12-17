@@ -69,12 +69,23 @@ async function revokeSessionsPayload() {
   return (await hasTokenCutoff()) ? { tokens_valid_after: new Date().toISOString() } : {};
 }
 
-// Is this token older than the account's last revocation?
+// When a token was issued, in milliseconds. Tokens carry `ims` for that;
+// older ones only have the standard `iat`, in whole seconds.
+function issuedAtMs(payload) {
+  const ims = Number(payload?.ims);
+  if (Number.isFinite(ims)) return ims;
+  const iat = Number(payload?.iat);
+  return Number.isFinite(iat) ? iat * 1000 : -Infinity;
+}
+
+// Is this token older than the account's last revocation? Compared to the
+// millisecond: in whole seconds, a token stolen in the same second as the
+// password change survived it.
 function tokenRevoked(payload, account) {
   if (!account?.tokens_valid_after) return false;
-  const cutoff = Math.floor(Date.parse(account.tokens_valid_after) / 1000);
+  const cutoff = Date.parse(account.tokens_valid_after);
   if (!Number.isFinite(cutoff)) return false;
-  return !(Number(payload?.iat) >= cutoff);
+  return issuedAtMs(payload) < cutoff;
 }
 
 // The claims a request runs with: identity from the token, everything that
@@ -89,18 +100,75 @@ function claimsFor(payload, account) {
   };
 }
 
-function issueToken(user) {
+// `after` (ms): a revocation the new token must postdate -- the session a
+// password change hands back has to outlive the cut-off it just wrote.
+function issueToken(user, { after } = {}) {
   const scope = scopeClaims(user);
   const workspace_id = user.workspace_id ?? null;
+  const ims = Math.max(Date.now(), Number.isFinite(after) ? after : 0);
   const token = jwt.sign(
-    { username: user.username, role: user.role, workspace_id, ...scope },
+    { username: user.username, role: user.role, workspace_id, ...scope, ims },
     process.env.JWT_SECRET,
     { expiresIn: TOKEN_LIFETIME },
   );
   return { token, scope, workspace_id };
 }
 
+// ---------------------------------------------------------------------------
+// The session cookie.
+//
+// The browser keeps the token in an HttpOnly cookie, not in localStorage: a
+// script that ends up running in the page -- an XSS -- can read localStorage
+// and walk away with an 8-hour session, but cannot read an HttpOnly cookie.
+//
+//  - Secure, and the __Host- prefix, once deployed: the browser then refuses
+//    the cookie over plain HTTP and refuses any Domain attribute, so no
+//    subdomain can set or read it. Locally (http://localhost) neither is
+//    possible, so the plain name is used there.
+//  - SameSite=Strict: the browser never attaches it to a request started by
+//    another site, which is the first defence against cross-site request
+//    forgery. requireAuth adds the second (a header no form can send).
+//  - Path=/ (required by __Host-), same lifetime as the token inside it.
+// ---------------------------------------------------------------------------
+const IS_DEPLOYED = () => !!process.env.VERCEL;
+const COOKIE_NAME = () => (IS_DEPLOYED() ? '__Host-sk_session' : 'sk_session');
+const COOKIE_MAX_AGE = 8 * 60 * 60; // seconds, matches TOKEN_LIFETIME
+
+function cookieAttributes(maxAge) {
+  return ['Path=/', 'HttpOnly', 'SameSite=Strict', `Max-Age=${maxAge}`]
+    .concat(IS_DEPLOYED() ? ['Secure'] : [])
+    .join('; ');
+}
+
+function setSessionCookie(res, token) {
+  res.append('Set-Cookie', `${COOKIE_NAME()}=${token}; ${cookieAttributes(COOKIE_MAX_AGE)}`);
+}
+
+function clearSessionCookie(res) {
+  res.append('Set-Cookie', `${COOKIE_NAME()}=; ${cookieAttributes(0)}`);
+}
+
+function readCookie(req, name) {
+  const header = req.headers.cookie;
+  if (!header) return null;
+  for (const part of header.split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0 && part.slice(0, i).trim() === name) return part.slice(i + 1).trim() || null;
+  }
+  return null;
+}
+
+// The token a request carries, and how. A bearer header wins: the scheduled
+// alert job and scripts send one. The browser sends the cookie.
+function tokenFromRequest(req) {
+  const header = req.headers.authorization;
+  if (header && header.startsWith('Bearer ')) return { token: header.slice(7), via: 'header' };
+  const cookie = readCookie(req, COOKIE_NAME());
+  return cookie ? { token: cookie, via: 'cookie' } : { token: null, via: null };
+}
+
 module.exports = {
   loadAccount, forgetAccount, hasTokenCutoff, revokeSessionsPayload,
   tokenRevoked, claimsFor, issueToken,
+  setSessionCookie, clearSessionCookie, tokenFromRequest,
 };
