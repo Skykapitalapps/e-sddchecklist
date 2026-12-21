@@ -453,6 +453,10 @@
     if (garde) m.value = garde;
 
     var s = document.getElementById('f-section');
+    // Garder la section choisie, comme le medium au-dessus : chaque filtre du
+    // tableau de bord rejoue fillSelects, et sans cela le choix du lecteur
+    // revenait a "All sections" a chaque coup.
+    var gardeSection = s.value;
     s.replaceChildren();
     // Les sections que le tableau de bord laisse voir, et elles seules: offrir
     // une section hors perimetre produirait un graphique qui contredit le
@@ -471,6 +475,10 @@
     }
     // Une seule section possible: le selecteur n a plus de choix a offrir.
     s.disabled = visibles.length <= 1;
+    // Restauree seulement si elle est encore offerte : une section sortie du
+    // perimetre retombe sur "All sections", qui veut dire "toutes celles du
+    // perimetre".
+    if (gardeSection && visibles.indexOf(gardeSection) !== -1) s.value = gardeSection;
   }
 
   // La page ne va rien chercher: l application lui remet les donnees, qu elle a

@@ -58,7 +58,9 @@
       + get(p, 'section') + '<br>';
     h += 'Printed value: <b>' + get(p, 'imprime') + '</b><br>';
     if (nd) h += '<span class="dim">Not detected: the true value is below this threshold.</span><br>';
-    h += '<span class="dim">' + get(p, 'period') + ' · '
+    // La colonne du paquet s appelle "periode" (voir series_columns) : lire
+    // "period" affichait le mot undefined dans chaque infobulle.
+    h += '<span class="dim">' + (get(p, 'periode') || '') + ' · '
       + (get(p, 'suivi') ? 'site monitoring' : 'baseline') + '</span><br>';
     if (get(p, 'doute')) {
       h += '<br><span class="hot">Coordinates flagged doubtful in the source:'
