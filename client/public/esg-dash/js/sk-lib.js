@@ -424,6 +424,68 @@
     sel.disabled = status !== 'ok';
     sel.onchange = () => dash.setParams({ org: sel.value || null, site: null });
   });
+  /* ------------------------------------------------------- le niveau section */
+  // Un troisieme menu, SANS troisieme parametre.
+  //
+  // Le filtre n a que deux axes de lieu: org et site. Une section entiere a
+  // deja son code -- "ROLLUP:LCCH:1" -- que le serveur fabrique et que tous
+  // les calculs savent lire. Le menu Section ecrit donc dans `site`, comme le
+  // menu des chantiers: trois menus a l ecran, toujours deux parametres.
+  //
+  // Ajouter un vrai parametre `section` aurait voulu dire le faire respecter
+  // par CHAQUE calcul, chaque export et chaque carte -- des dizaines
+  // d endroits, dont un seul oubli redonne un chiffre trop large sous un nom
+  // trop precis. Le code de rollup existe deja et traverse tout.
+  const DIGIT = (s) => (String(s || '').match(/^\s*(\d+)/) || [])[1] || null;
+  const rollupOf = (rows, org, digit) => {
+    const r = rows.find((x) => String(x.site || '').startsWith('ROLLUP:')
+      && String(x.rollup_digit) === String(digit)
+      && (!org || x.org === org || x.org_name === org));
+    return r ? r.site : null;
+  };
+  // Quelle section le filtre courant designe-t-il ? Soit un rollup choisi
+  // directement, soit celle du chantier choisi -- pour que le menu Section
+  // reste d accord avec le menu des chantiers au lieu de se vider.
+  const currentDigit = (rows, site) => {
+    if (!site) return '';
+    if (String(site).startsWith('ROLLUP:')) {
+      const r = rows.find((x) => x.site === site);
+      return r && r.rollup_digit ? String(r.rollup_digit) : '';
+    }
+    const y = rows.find((x) => x.site === site);
+    return (y && DIGIT(y.section)) || '';
+  };
+
+  dash.draw('f_section', (sel) => {
+    const { status, rows } = filterSites();
+    const p = dash.params();
+    const org = p.org || '';
+    const inOrg = rows.filter((r) => !org || r.org === org || r.project_name === org
+      || r.rollup_project === org);
+    // Les chiffres de section presents, pris des chantiers ET des rollups: un
+    // numero qui n existe dans aucun des deux ne doit pas etre proposable.
+    const digits = [...new Set(inOrg
+      .map((r) => (r.rollup_digit ? String(r.rollup_digit) : DIGIT(r.section)))
+      .filter(Boolean))].sort((a, b) => +a - +b);
+    sel.replaceChildren(new Option('All sections', ''), ...digits.map((d) => new Option('Section ' + d, d)));
+    const cur = currentDigit(rows, p.site || '');
+    if (cur && !digits.includes(cur)) sel.append(new Option('Section ' + cur, cur));
+    sel.value = cur;
+    // Sans projet choisi, les numeros des deux routes se melangeraient: la
+    // section 1 de l une n est pas celle de l autre.
+    sel.disabled = status !== 'ok' || !org;
+    sel.onchange = () => {
+      const d = sel.value;
+      if (!d) { dash.setParams({ site: null }); return; }
+      const code = rollupOf(rows, org, d);
+      // Pas de rollup pour ce numero -- une section a sous-section unique n en
+      // recoit pas: on prend alors le seul chantier qui la porte.
+      if (code) { dash.setParams({ site: code }); return; }
+      const only = inOrg.filter((r) => DIGIT(r.section) === d);
+      dash.setParams({ site: only.length === 1 ? only[0].site : null });
+    };
+  });
+
   dash.draw('f_site', (sel) => {
     const { status, rows } = filterSites();
     const org = dash.params().org || '';
@@ -439,8 +501,16 @@
     // Le defaut existait avant, mais la ligne "Hitech Construction" le
     // masquait: elle seule montrait les chantiers. En la retirant du menu, il
     // devenait atteignable.
-    const sites = rows.filter((r) => !org || r.org === org || r.project_name === org
+    let sites = rows.filter((r) => !org || r.org === org || r.project_name === org
       || r.rollup_project === org);
+    // Puis la section, si le menu du dessus en designe une: choisir la section
+    // 1 ne doit laisser que 1A, 1B, 1C et la ligne "section entiere". C est le
+    // retrecissement progressif qui manquait -- jusqu ici le menu listait les
+    // chantiers des quatre sections a la fois.
+    const digitNow = currentDigit(rows, dash.params().site || '');
+    if (digitNow) {
+      sites = sites.filter((r) => (r.rollup_digit ? String(r.rollup_digit) : DIGIT(r.section)) === digitNow);
+    }
     // Grouped by organisation, because the list runs over two registers that
     // share no codes: Hitech's own sites, which Safety/Health/Environment/
     // Workforce are reported against, and the highway sections the grievance
