@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import api from '../api';
 import ProjectRegistry from '../components/ProjectRegistry';
+import { TwoStepSettings } from '../components/TwoStep';
 
 export default function Settings({ user }) {
   const [cur, setCur] = useState('');
@@ -78,6 +79,8 @@ export default function Settings({ user }) {
           </button>
         </form>
       </div>
+
+      <TwoStepSettings />
 
       {user?.role === 'admin' && (
         <div className="mt-5">

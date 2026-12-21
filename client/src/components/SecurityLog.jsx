@@ -20,8 +20,18 @@ const EVENT_LABELS = {
   session_refused: 'Session refused',
   account_locked: 'Account locked',
   account_unlocked: 'Account unlocked',
+  mfa_enabled: 'Two-step sign-in turned on',
+  mfa_disabled: 'Two-step sign-in turned off',
+  mfa_reset: 'Two-step sign-in reset',
+  mfa_failed: 'Wrong two-step code',
+  mfa_recovery_used: 'Backup code used',
+  mfa_recovery_codes_renewed: 'New backup codes',
+  password_reset_requested: 'Password reset link asked for',
+  password_reset_completed: 'Password reset by e-mail link',
+  password_reset_failed: 'Bad password reset link',
 };
-const WARN = new Set(['login_failed', 'login_blocked', 'password_change_failed', 'session_refused', 'account_locked']);
+const WARN = new Set(['login_failed', 'login_blocked', 'password_change_failed', 'session_refused', 'account_locked',
+  'mfa_failed', 'mfa_disabled', 'mfa_reset', 'password_reset_failed']);
 
 function fmt(ts) {
   try {
@@ -52,6 +62,19 @@ function describe(detail) {
     if (a.user === 'sent') parts.push('user e-mailed');
   }
   if (detail.known_account === false) parts.push('no such account');
+  if (detail.mfa === 'totp') parts.push('with authenticator code');
+  if (detail.mfa === 'recovery') parts.push('with a backup code');
+  if (detail.mfa === 'setup') parts.push('two-step sign-in set up');
+  if (detail.reason === 'wrong' || detail.reason === 'wrong_code') parts.push('wrong code');
+  if (detail.reason === 'reused') parts.push('code already used');
+  if (detail.reason === 'wrong_password') parts.push('wrong password');
+  if (detail.reason === 'unreadable') parts.push('secret unreadable: reset it');
+  if (detail.reason === 'bad_link') parts.push('expired or used link');
+  if (detail.reason === 'too_many_requests') parts.push('too many requests, nothing sent');
+  if (detail.reason === 'no_account') parts.push('no such account, nothing sent');
+  if (detail.reason === 'not_an_email_address') parts.push('not an e-mail address, nothing sent');
+  if (detail.sent === true) parts.push('link e-mailed');
+  if (typeof detail.left === 'number') parts.push(`${detail.left} backup codes left`);
   return parts.join(' · ');
 }
 
