@@ -7,6 +7,7 @@ const { OWNER, applyWorkspace } = require('../workspace');
 const { forgetAccount, revokeSessionsPayload, issueToken, setSessionCookie } = require('../session');
 const { sharedLimiter } = require('../limits');
 const { logEvent } = require('../audit');
+const mfa = require('../mfa');
 const { BCRYPT_COST } = require('./auth');
 const router = express.Router();
 
@@ -60,19 +61,8 @@ router.use(requireAuth);
 // session must not become an unlimited way to guess the real password.
 const changeFailures = sharedLimiter({ name: 'change-password', windowMs: 15 * 60 * 1000, max: 5 });
 
-// New passwords: at least 10 characters (existing shorter ones still sign in
-// and are asked for nothing until they are next changed), and not the
-// account's own address.
-const MIN_PASSWORD = 10;
-function passwordProblem(password, username) {
-  if (typeof password !== 'string' || password.length < MIN_PASSWORD || password.length > 1024) {
-    return `Password must be ${MIN_PASSWORD} to 1024 characters.`;
-  }
-  if (username && password.trim().toLowerCase() === String(username).toLowerCase()) {
-    return 'Password must not be the account name.';
-  }
-  return null;
-}
+// New passwords: see server/passwords.js.
+const { passwordProblem } = require('../passwords');
 
 router.post('/change-password', async (req, res) => {
   try {
@@ -155,6 +145,8 @@ router.get('/', async (req, res) => {
       : 'username, role, workspace_id, scope_project_id, scope_sub_section_id';
     const { data, error } = await supabase.from('users').select(cols).order('username');
     if (error) throw error;
+    // Who has two-step sign-in on; null before its script has been run.
+    const withMfa = await mfa.enabledUsernames().catch(() => null);
     // Always hand the client arrays, whichever columns the DB has. resolveScope
     // is the same function the API enforces with, so the screen can never show a
     // wider scope than the one actually applied (a legacy project+section pair
@@ -166,6 +158,8 @@ router.get('/', async (req, res) => {
         scope_project_ids: projectIds,
         scope_sub_section_ids: subSectionIds,
         multi_scope_enabled: multiScopeReady === true,
+        mfa: withMfa ? withMfa.has(u.username) : null,
+        mfa_required: mfa.isRequired(u),
       };
     }));
   } catch (err) {
@@ -203,6 +197,9 @@ router.post('/', async (req, res) => {
       return res.status(400).json({ error: 'Granting more than one project/section needs the database migration: run scripts/add-auditor-multi-scope.sql in the Supabase SQL Editor.' });
 
     const password_hash = await bcrypt.hash(password, BCRYPT_COST);
+    // A two-step setup left behind by an earlier account of the same name
+    // must not apply to this new one.
+    await mfa.remove(username);
     // The account belongs to the workspace the owner is working in (the admin
     // panel's x-workspace-id). It used to be created with none, which filed it
     // under the first client until someone remembered to move it.
@@ -276,6 +273,33 @@ router.patch('/:username', async (req, res) => {
   }
 });
 
+// Reset a user's two-step sign-in: a lost phone and lost backup codes. They
+// sign in with their password alone next time; an admin is then asked to set
+// it up again straight away. Their open sessions are signed out.
+router.delete('/:username/mfa', async (req, res) => {
+  try {
+    const target = decodeURIComponent(req.params.username).toLowerCase().trim();
+    if (target === OWNER) {
+      return res.status(400).json({ error: "The owner's two-step sign-in cannot be reset from here. See SECURITY.md." });
+    }
+    if (!(await mfa.available())) return res.status(409).json({ error: 'Two-step sign-in is not set up on the server yet.' });
+    const { data: exists } = await supabase.from('users').select('username').eq('username', target).maybeSingle();
+    if (!exists) return res.status(404).json({ error: 'User not found.' });
+    await mfa.remove(target);
+    const revoke = await revokeSessionsPayload();
+    if (revoke.tokens_valid_after) {
+      const { error } = await supabase.from('users').update(revoke).eq('username', target);
+      if (error) throw error;
+    }
+    forgetAccount(target);
+    await logEvent(req, 'mfa_reset', { username: target });
+    res.json({ success: true });
+  } catch (err) {
+    console.error('DELETE /users/:username/mfa error:', err);
+    res.status(500).json({ error: 'An internal error occurred' });
+  }
+});
+
 // DELETE a user (cannot delete the owner)
 router.delete('/:username', async (req, res) => {
   try {
@@ -284,6 +308,7 @@ router.delete('/:username', async (req, res) => {
     const { error } = await supabase.from('users').delete().eq('username', target);
     if (error) throw error;
     forgetAccount(target);
+    await mfa.remove(target);
     await logEvent(req, 'user_deleted', { username: target });
     res.json({ success: true });
   } catch (err) {

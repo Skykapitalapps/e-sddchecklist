@@ -42,6 +42,11 @@ async function requireAuth(req, res, next) {
   } catch {
     return res.status(401).json({ error: 'Invalid or expired token' });
   }
+  // Session tokens carry no `typ`. Anything that does (a two-step sign-in
+  // challenge) is not a session, even if it were ever signed with this key.
+  if (!payload || typeof payload !== 'object' || payload.typ !== undefined) {
+    return res.status(401).json({ error: 'Invalid or expired token' });
+  }
 
   // The token says who is calling; the account row says what they may do.
   // A deleted account, or a token older than the last password change, is
