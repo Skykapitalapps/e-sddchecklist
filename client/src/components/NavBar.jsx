@@ -180,6 +180,8 @@ export default function NavBar({ user, onLogout }) {
     // cleared by the server's answer, not by this code.
     try { await api.post('/auth/logout'); } catch { /* signed out locally either way */ }
     localStorage.removeItem('user');
+    // Le pilotage d'un espace ne survit pas a la session qui l'a ouvert.
+    try { sessionStorage.removeItem('pilotWorkspace'); sessionStorage.removeItem('pilotWorkspaceName'); } catch { /* storage off */ }
     onLogout();
     navigate('/login');
   }
@@ -320,5 +322,38 @@ export default function NavBar({ user, onLogout }) {
         </div>
       </div>
     </nav>
+  );
+}
+
+// Le bandeau de pilotage : visible du proprietaire tant qu'il est "chez" un
+// client (Admin panel, bouton Enter). Impossible a manquer, parce que toutes
+// les pages montrent alors les donnees de CE client : sans le bandeau,
+// l'operateur oublierait chez qui il est et lirait les chiffres d'un client
+// en croyant lire ceux d'un autre.
+export function PilotBanner({ user }) {
+  let ws = null;
+  let name = '';
+  try {
+    ws = sessionStorage.getItem('pilotWorkspace');
+    name = sessionStorage.getItem('pilotWorkspaceName') || ws || '';
+  } catch { /* storage disabled */ }
+  if (!ws || user?.username !== OWNER) return null;
+  const leave = () => {
+    try {
+      sessionStorage.removeItem('pilotWorkspace');
+      sessionStorage.removeItem('pilotWorkspaceName');
+    } catch { /* storage disabled */ }
+    window.location.href = '/admin';
+  };
+  return (
+    <div className="bg-[#b45309] text-white px-4 py-2 flex items-center justify-center gap-3 flex-wrap">
+      <span className="text-[13px] font-medium">
+        Viewing as client: <span className="font-bold">{name}</span>. Every page shows that client's data.
+      </span>
+      <button onClick={leave}
+        className="rounded-md bg-white/15 hover:bg-white/25 px-3 py-1 text-[12px] font-semibold ring-1 ring-inset ring-white/30 transition">
+        Return to Skykapital
+      </button>
+    </div>
   );
 }

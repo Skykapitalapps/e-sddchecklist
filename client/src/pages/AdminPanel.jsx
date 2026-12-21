@@ -175,6 +175,19 @@ export default function AdminPanel({ user }) {
     } catch (e) { flash('error', e.response?.data?.error || 'Could not remove it.'); }
   }
 
+  // Entrer chez un client : toutes les pages montrent alors SON espace, par
+  // l'en-tete x-workspace-id (client/src/api.js, decide par server/workspace.js).
+  // Rechargement complet plutot que navigation : chaque page refait ainsi ses
+  // lectures dans le bon espace, sans garder en memoire celles de l'ancien.
+  function enterWorkspace(w) {
+    try {
+      // Par onglet (sessionStorage) : voir le bandeau PilotBanner et api.js.
+      sessionStorage.setItem('pilotWorkspace', String(w.id));
+      sessionStorage.setItem('pilotWorkspaceName', w.name || w.slug || String(w.id));
+    } catch { /* storage disabled */ }
+    window.location.href = '/';
+  }
+
   async function moveUser(username, workspace_id) {
     try {
       await api.patch(`/admin/users/${username}/workspace`, { workspace_id });
@@ -286,6 +299,10 @@ export default function AdminPanel({ user }) {
                   </div>
 
                   <div className="mt-5 flex flex-wrap gap-2">
+                    {/* Entrer chez ce client. Ambre comme le bandeau de pilotage :
+                        la couleur suit l'etat qu'elle declenche. */}
+                    <button onClick={() => enterWorkspace(w)}
+                      className="rounded-lg bg-[#b45309] px-3.5 py-2 text-[13px] font-semibold text-white shadow-sm transition hover:bg-[#92400e]">Enter</button>
                     <button onClick={() => startEdit(w)}
                       className="rounded-lg bg-[#152238] px-3.5 py-2 text-[13px] font-semibold text-white shadow-sm transition hover:bg-[#1d2e49]">Configure</button>
                     <button onClick={() => toggleActive(w)}
