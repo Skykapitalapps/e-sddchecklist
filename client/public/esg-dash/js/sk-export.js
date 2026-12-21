@@ -224,6 +224,54 @@
         injected.push(head);
       });
 
+      // Les graphiques du corridor, qui vivent dans un AUTRE document.
+      //
+      // La page de l app porte deux iframes soeurs: celle-ci, et celle du
+      // corridor. L export s execute ici, donc il n a jamais vu les trois
+      // graphiques environnementaux -- le PDF sortait sans eux, sans rien dire.
+      //
+      // On remonte au document parent pour les copier dans la section
+      // Environment. Les SVG portent deja un viewBox, donc ils se remettent a
+      // l echelle de la page imprimee au lieu d etre des captures.
+      //
+      // Deliberement silencieux en cas d echec: hors de l app, la page tourne
+      // seule et n a pas de parent a interroger; un parent d une autre origine
+      // leve des l acces. Dans les deux cas le PDF doit sortir sans eux plutot
+      // que de ne pas sortir.
+      try {
+        const envPanel = document.getElementById('esg-environment');
+        const host = window.parent && window.parent !== window ? window.parent.document : null;
+        const cFrame = host && host.querySelector('iframe[title="Corridor environmental monitoring"]');
+        const cDoc = cFrame && cFrame.contentDocument;
+        const svgs = cDoc ? ['c-ratio', 'c-profile', 'c-texture']
+          .map((id) => { const el = cDoc.getElementById(id); return el && el.querySelector('svg'); })
+          .filter(Boolean) : [];
+        if (envPanel && svgs.length) {
+          const block = document.createElement('section');
+          block.className = 'sk-card sk-corridor-print';
+          const h = document.createElement('h3');
+          h.className = 'sk-card-title';
+          h.textContent = 'Corridor environmental monitoring';
+          block.appendChild(h);
+          svgs.forEach((svg) => {
+            const copy = svg.cloneNode(true);
+            // Une largeur fixe reprise de l ecran deborderait la page; le
+            // viewBox garde les proportions.
+            copy.removeAttribute('width');
+            copy.removeAttribute('height');
+            copy.style.width = '100%';
+            copy.style.height = 'auto';
+            copy.style.breakInside = 'avoid';
+            const wrap = document.createElement('div');
+            wrap.style.marginTop = '10px';
+            wrap.appendChild(copy);
+            block.appendChild(wrap);
+          });
+          envPanel.appendChild(block);
+          injected.push(block);
+        }
+      } catch (e) { /* pas de parent lisible: le PDF sort sans eux */ }
+
       // Inside .sk-main, not at the top of #dash-root: the dashboard's base
       // styles hang off a .sk class rather than off body, so anything placed
       // outside that subtree inherits the browser's default serif. The cover
