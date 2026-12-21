@@ -170,6 +170,29 @@ const matchesProject = (ddRow, projectCode) => {
 // map puts on it; the contractor keeps reaching its own yards. When a site is
 // selected the keys above already pin the scope, so org must not narrow it
 // again — that is what kept the operational tabs empty under a section filter.
+// Un CHANTIER appartient-il a la route choisie ?
+//
+// Different d orgOk, qui juge une ligne de mesure. Ici on juge une ligne du
+// registre des chantiers, et ce registre range autrement: les 65 chantiers
+// portent tous le contractant dans org, la route vivant dans project_name.
+// Comparer org seul ne rendait donc JAMAIS rien des que l on choisissait une
+// route -- et le menu ne propose plus que des routes depuis qu on en a retire
+// le contractant. C est le meme defaut que celui repare dans le menu des
+// sites, laisse dans les calculs.
+const siteOfOrg = (s, org) => {
+  if (!org) return true;
+  if (s.org === org || s.project_name === org || s.project === org) return true;
+  const n = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const want = n(org);
+  if (!want) return true;
+  // "Sokoto Badagry" et "Sokoto-Badagry Super Highway" sont la meme route;
+  // deux routes distinctes different des leurs premiers mots.
+  return [s.project, s.project_name, s.org].some((v) => {
+    const h = n(v);
+    return h && (h.startsWith(want) || want.startsWith(h));
+  });
+};
+
 const orgOk = (r) => {
   const { org, site } = dash.params();
   if (!org) return true;
@@ -574,7 +597,7 @@ dash.calc('safety_sites', {
     const { org } = dash.params();
     const day = (d) => Date.parse(d + 'T00:00:00Z');
     const num = (v) => (v === null || v === undefined || v === '' ? null : +v);
-    return sites.filter((s) => !org || s.org === org).map((s) => {
+    return sites.filter((s) => siteOfOrg(s, org)).map((s) => {
       const rs = rows.filter((r) => r.site === s.site && r.month >= cur.from && r.month <= cur.to);
       const mh = d3.sum(rs, (r) => +r.manhours || 0), lti = d3.sum(rs, (r) => +r.lti || 0);
       // Null, not zero, wherever the register holds nothing. The site register
@@ -844,7 +867,7 @@ dash.calc('environment_sites', {
     if (!cur) return [];
     const { org } = dash.params();
     const factor = (k) => +((refs.find((r) => r.key === k) || {}).value || 0);
-    return sites.filter((s) => !org || s.org === org).map((s) => {
+    return sites.filter((s) => siteOfOrg(s, org)).map((s) => {
       const rs = rows.filter((r) => r.site === s.site && r.month >= cur.from && r.month <= cur.to);
       // No rows in this window means the figure is unknown, not zero: a 0 here
       // reads as "no fatalities" when it means "nothing reported". And a
@@ -1263,7 +1286,7 @@ dash.calc('workforce_by', {
     const inOrg = people.filter((r) => !org || r.org === org);
     const inScope = inOrg.filter((r) => siteOk(r));
     const out = [];
-    sites.filter((s) => !org || s.org === org).forEach((s) => out.push({ dim: 'site', key: s.site, label: s.site_name, site_type: s.site_type, ...split(inOrg.filter((r) => r.site === s.site)) }));
+    sites.filter((s) => siteOfOrg(s, org)).forEach((s) => out.push({ dim: 'site', key: s.site, label: s.site_name, site_type: s.site_type, ...split(inOrg.filter((r) => r.site === s.site)) }));
     d3.groups(inScope, (r) => r.department).forEach(([d, g]) => out.push({ dim: 'department', key: d, label: d, ...split(g) }));
     d3.groups(inScope, (r) => r.site_type).forEach(([d, g]) => out.push({ dim: 'division', key: d, label: d, ...split(g) }));
     return out;
@@ -1351,7 +1374,7 @@ dash.calc('worker_grievance_sites', {
     const cur = (period || []).find((w) => w.window === 'current');
     if (!cur) return [];
     const { org } = dash.params();
-    return sites.filter((s) => !org || s.org === org).map((s) => {
+    return sites.filter((s) => siteOfOrg(s, org)).map((s) => {
       const rs = grievances.filter((r) => r.site === s.site);
       const open = rs.filter((r) => r.status !== 'closed');
       const age = (r) => (Date.parse(s.as_of + 'T00:00:00Z') - Date.parse(r.recorded_on + 'T00:00:00Z')) / 864e5;
@@ -1778,7 +1801,7 @@ dash.calc('monitoring_sites', {
     const rs = readings.filter((r) => orgOk(r) && siteOk(r) && r.campaign_date && r.campaign_date <= end);
     const latest = d3.max(rs, (r) => r.campaign_date);
     const outside = (r) => (r.limit_max !== null && +r.value > +r.limit_max) || (r.limit_min !== null && +r.value < +r.limit_min);
-    return sites.filter((s) => !org || s.org === org).map((s) => ({ site: s.site, site_name: s.site_name, exceedances: rs.filter((r) => r.site === s.site && r.campaign_date === latest && outside(r)).length }));
+    return sites.filter((s) => siteOfOrg(s, org)).map((s) => ({ site: s.site, site_name: s.site_name, exceedances: rs.filter((r) => r.site === s.site && r.campaign_date === latest && outside(r)).length }));
   },
 });
 

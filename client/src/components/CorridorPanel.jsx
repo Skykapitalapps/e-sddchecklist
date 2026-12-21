@@ -76,6 +76,20 @@ const CORRIDOR_OF = (project, digit) => {
   return axis && digit ? axis + '-S' + digit : null;
 };
 
+// Les sections que les fichiers du corridor portent reellement.
+//
+// Le registre peut designer une section qui n a jamais ete echantillonnee:
+// Sokoto Badagry n a qu un seul rollup utile, de chiffre 3, d ou 'SBS-S3' --
+// alors que les releves ne couvrent que SBS-S1 et SBS-S2. Restreindre sur une
+// section vide vidait les trois figures tout en affichant une pastille bleue
+// affirmant un perimetre exact: le lecteur voyait trois cadres blancs sous un
+// titre qui nommait sa route, ce qui se lit comme une panne.
+//
+// On ne garde donc que les sections mesurees. S il n en reste aucune, on ne
+// restreint pas et la pastille le dit.
+const MESUREES = ['LCCH-S1', 'LCCH-S2', 'LCCH-S3', 'LCCH-S4', 'SBS-S1', 'SBS-S2'];
+const mesurees = (list) => (list || []).filter((s) => MESUREES.includes(s));
+
 export function corridorSectionsFor(filter, sites) {
   const org = (filter && filter.org) || '';
   const site = (filter && filter.site) || '';
@@ -97,7 +111,7 @@ export function corridorSectionsFor(filter, sites) {
     const r = rows.find((x) => x.site === site);
     const digit = r && DIGIT_OF(r.section);
     const sec = r && CORRIDOR_OF(r.project, digit);
-    if (sec) {
+    if (sec && MESUREES.includes(sec)) {
       return {
         sections: [sec], exact: false, label: (r.site_name || site) + ' → section ' + digit,
         why: 'the corridor files stop at the section: a yard has no sampling points of its own',
@@ -117,9 +131,16 @@ export function corridorSectionsFor(filter, sites) {
   const uniq = [...new Set(rows
     .map((x) => CORRIDOR_OF(x.project || x.rollup_project, DIGIT_OF(x.section) || x.rollup_digit))
     .filter((s) => s && s.startsWith(axis + '-')))].sort();
-  return uniq.length
-    ? { sections: uniq, label: org, exact: true, why: null }
-    : { ...partout, exact: false };
+  const gardees = mesurees(uniq);
+  if (gardees.length) return { sections: gardees, label: org, exact: true, why: null };
+  // Le registre nomme des sections, mais aucune n a ete echantillonnee.
+  return {
+    ...partout,
+    exact: false,
+    why: uniq.length
+      ? 'no sampling point falls in ' + (uniq.length === 1 ? 'that section' : 'those sections') + ' yet'
+      : null,
+  };
 }
 
 // La fenetre du tableau de bord, dite en campagnes du corridor.

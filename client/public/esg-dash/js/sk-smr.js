@@ -99,7 +99,50 @@
       const b = norm(org);
       return !!a && !!b && (a.startsWith(b) || b.startsWith(a));
     };
-    const scoped = (r) => orgOk(r) && (!site || r.site === site);
+    // Une SECTION ENTIERE n est portee par aucune ligne.
+    //
+    // Le menu offre "Section 1 (whole section)", dont le code est
+    // ROLLUP:<route>:<chiffre>. Ce code est une etiquette de regroupement: il
+    // n existe dans AUCUN registre. Comparer r.site a ce code ne rendait donc
+    // jamais rien, et le SMR sortait ses 41 lignes entierement en tirets sous
+    // un en-tete qui nommait correctement la section -- une feuille d apparence
+    // complete ou chaque cellule etait vide.
+    //
+    // Il faut l ouvrir vers les lignes reelles, dans les DEUX vocabulaires:
+    // les chantiers de cette route et de ce chiffre, et les sections de
+    // doleances de la meme route, qui ecrivent leur section autrement
+    // ("Sokoto Section 1") mais portent le meme chiffre de tete.
+    const siteKeys = (() => {
+      if (!site) return null;
+      const roll = /^ROLLUP:([^:]+):(\d+)$/.exec(site);
+      if (!roll) return new Set([site]);
+      const keys = new Set();
+      const route = roll[1];
+      const chiffre = roll[2];
+      // Le chiffre OU QU IL SOIT, pas seulement en tete: un chantier ecrit sa
+      // section '1A', mais le registre des doleances ecrit 'Sokoto Section 1'.
+      // N accepter qu un chiffre initial ne trouvait donc aucune doleance, et
+      // la feuille restait vide pour l autre moitie du probleme.
+      const tete = (v) => (String(v || '').match(/(\d+)/) || [])[1] || null;
+      rowsOf('erp_sites').forEach((s2) => {
+        const memeRoute = s2.project === route || s2.project_name === route
+          || norm(s2.project) === norm(route) || norm(s2.project_name) === norm(route);
+        if (memeRoute && tete(s2.section) === chiffre) keys.add(s2.site);
+      });
+      rowsOf('dd_sites').forEach((s2) => {
+        const memeRoute = [s2.org, s2.org_name, s2.rollup_project].some((v) => {
+          const h = norm(v);
+          const w = norm(route);
+          return h && w && (h === w || h.startsWith(w) || w.startsWith(h));
+        });
+        if (memeRoute && tete(s2.site_name) === chiffre) keys.add(s2.site);
+      });
+      // Rien derriere ce code: on ne restreint pas sur le site plutot que de
+      // rendre une feuille entierement vide. L en-tete nomme deja la section,
+      // et orgOk garde la route.
+      return keys.size ? keys : null;
+    })();
+    const scoped = (r) => orgOk(r) && (!siteKeys || siteKeys.has(r.site));
 
     /* ---------------------------------------------------------- registers */
     const hse = rowsOf('hse_month').filter(scoped);

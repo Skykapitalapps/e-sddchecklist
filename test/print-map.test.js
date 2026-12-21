@@ -183,3 +183,43 @@ test('le perimetre est le MEME objet que celui de la carte a l ecran', () => {
   });
   assert.ok(s.inSet instanceof Set && s.alignSet instanceof Set);
 });
+
+// ---------------------------------------------------------------------------
+// Le filtre "section entiere" sur la carte
+//
+// ROLLUP:<route>:<chiffre> n est le code d aucun chantier: c est une etiquette
+// de regroupement. Sans branche dediee, resolveScope tombait sur 'nothing' et
+// la carte disparaissait de l ecran ET du PDF -- alors que les cartes chiffrees
+// du cadre agregeaient correctement la meme section.
+// ---------------------------------------------------------------------------
+
+test('une section entiere garde les chantiers de cette section', () => {
+  const s = resolveScope(DONNEES(), 'LCCH', 'ROLLUP:LCCH:1');
+  assert.notStrictEqual(s.kind, 'nothing',
+    'le code de regroupement doit etre decode, pas tombe au rebut');
+  assert.ok(s.inSet.size > 0, 'la carte ne doit pas se vider');
+  assert.ok([...s.inSet].every((c) => c.indexOf('ROLLUP') < 0),
+    'ce sont des codes de chantier qui sortent, pas le code de regroupement');
+});
+
+test('une section entiere ne ramasse pas l autre route', () => {
+  const s = resolveScope(DONNEES(), 'LCCH', 'ROLLUP:LCCH:1');
+  const tout = resolveScope(DONNEES(), '', '');
+  assert.ok(s.inSet.size < tout.inSet.size,
+    'une section est plus etroite que le registre entier');
+});
+
+test('une section sans chantier retombe sur la route, pas sur le vide', () => {
+  const s = resolveScope(DONNEES(), 'LCCH', 'ROLLUP:LCCH:9');
+  assert.notStrictEqual(s.kind, 'nothing');
+  assert.ok(s.inSet.size > 0,
+    'une carte vide se lit comme une panne: on montre la route et on le dit');
+  assert.ok(/whole road/i.test(s.title), 'et la legende doit l annoncer');
+});
+
+test('le PDF dessine bien une carte sous un filtre de section entiere', () => {
+  const s = resolveScope(DONNEES(), 'LCCH', 'ROLLUP:LCCH:1');
+  const html = buildPrintMap(DONNEES(), ORIGIN, s);
+  assert.ok(html && html.length > 0,
+    'sans cela le PDF sortait sans carte et sans phrase disant pourquoi');
+});

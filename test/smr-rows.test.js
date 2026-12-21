@@ -189,3 +189,54 @@ test('le tableau garde ses 41 lignes', () => {
   assert.strictEqual(flat.length, 41,
     'le modele du SMR a 41 lignes : aucune correction ne doit en ajouter ni en retirer');
 });
+
+// ---------------------------------------------------------------------------
+// Le filtre "section entiere"
+//
+// Le menu offre "Section 1 (whole section)", dont le code -- ROLLUP:<route>:<n>
+// -- n existe dans AUCUN registre: c est une etiquette de regroupement. Une
+// comparaison litterale rendait donc une feuille de 41 lignes entierement en
+// tirets sous un en-tete qui nommait correctement la section.
+// ---------------------------------------------------------------------------
+
+const scenarioRollup = () => ({
+  period: [{ window: 'current', from: '2026-11', to: '2026-11', label: 'Nov 2026' }],
+  erp_sites: [
+    { site: 'Y1A', site_name: 'Yard 1A', org: 'Hitech Construction', project: 'LCCH', project_name: 'Lagos-Calabar Coastal Road', section: '1A' },
+    { site: 'Y1B', site_name: 'Yard 1B', org: 'Hitech Construction', project: 'LCCH', project_name: 'Lagos-Calabar Coastal Road', section: '1B' },
+    { site: 'Y2', site_name: 'Yard 2', org: 'Hitech Construction', project: 'LCCH', project_name: 'Lagos-Calabar Coastal Road', section: '2' },
+  ],
+  dd_sites: [
+    { site: 'LCCH-S1', site_name: 'Section 1', org: 'LCCH', org_name: 'Lagos-Calabar Coastal Road' },
+    { site: 'LCCH-S2', site_name: 'Section 2', org: 'LCCH', org_name: 'Lagos-Calabar Coastal Road' },
+  ],
+  dd_grievances: [
+    { org: 'LCCH', site: 'LCCH-S1', received_on: '2026-11-03', status: 'open', category: 'noise' },
+    { org: 'LCCH', site: 'LCCH-S1', received_on: '2026-11-08', status: 'closed', category: 'dust' },
+    { org: 'LCCH', site: 'LCCH-S2', received_on: '2026-11-09', status: 'open', category: 'access' },
+  ],
+});
+const valeurs = (flat) => flat.flatMap((r) => (r.cells || [])
+  .filter((c) => typeof c === 'number'));
+
+test('une section entiere atteint les doleances de ses sous-sections', () => {
+  const { flat } = build(scenarioRollup(), { org: 'LCCH', site: 'ROLLUP:LCCH:1' });
+  assert.ok(valeurs(flat).some((n) => n > 0),
+    'le code ROLLUP n existe dans aucun registre: sans expansion la feuille sort entierement en tirets');
+});
+
+test('une section entiere ne ramasse pas les doleances de la voisine', () => {
+  const s1 = build(scenarioRollup(), { org: 'LCCH', site: 'ROLLUP:LCCH:1' });
+  const tout = build(scenarioRollup(), { org: 'LCCH', site: '' });
+  const somme = (b) => valeurs(b.flat).reduce((a, n) => a + n, 0);
+  assert.ok(somme(s1) > 0, 'la section 1 porte deux doleances: elle doit compter');
+  assert.ok(somme(s1) < somme(tout),
+    'deux doleances sur trois: la section doit compter moins que la route entiere');
+});
+
+test('un code ROLLUP sans correspondance ne vide pas la feuille', () => {
+  const vide = build(scenarioRollup(), { org: 'LCCH', site: 'ROLLUP:LCCH:9' });
+  const tout = build(scenarioRollup(), { org: 'LCCH', site: '' });
+  assert.deepStrictEqual(valeurs(vide.flat), valeurs(tout.flat),
+    'une section inexistante garde la route pour perimetre plutot que de tout vider');
+});

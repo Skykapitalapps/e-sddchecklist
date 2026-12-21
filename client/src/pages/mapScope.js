@@ -42,6 +42,57 @@
   // Nigeria ne dit rien de l endroit ou elle est -- est paye par le trace de
   // la route, qui lui continue d etre dessine (alignSet), et par la note qui
   // dit combien d autres chantiers s y trouvent sans les montrer.
+// Ce qu une SECTION ENTIERE doit montrer sur la carte.
+//
+// Le menu offre "Section 1 (whole section)", dont le code est
+// ROLLUP:<route>:<chiffre>. Aucun registre ne porte ce code: c est une
+// etiquette de regroupement. Faute de cette branche il tombait jusqu au
+// "rien a dessiner" de resolveScope, et choisir l option meme que le
+// proprietaire avait demandee effacait la carte a l ecran ET la retirait du
+// PDF -- pendant que les cartes chiffrees du cadre, elles, agregeaient
+// correctement la section.
+//
+// Tous les autres lecteurs de ce code le decodent deja (siteKeys dans
+// sk-calcs, CorridorPanel, et desormais le SMR); la carte etait la derniere.
+function rollupScope(all, routeCode, chiffreVoulu, key) {
+  const nrm = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const chiffre = (v) => (String(v || '').match(/(\d+)/) || [])[1] || null;
+  const route = nrm(routeCode);
+  if (!route) return null;
+  const memeRoute = (x) => [x.project, x.project_name].some((v) => {
+    const h = nrm(v);
+    return h && (h === route || h.startsWith(route) || route.startsWith(h));
+  });
+  const fait = (lieux, title, note) => {
+    const ids = new Set(lieux.map((x) => x.alignment_id).filter((v) => v != null));
+    return {
+      key,
+      kind: 'section',
+      inSet: new Set(lieux.map((x) => x.site)),
+      alignSet: ids,
+      fitAligns: ids,
+      title,
+      note,
+    };
+  };
+  const sur = all.filter((x) => memeRoute(x) && chiffre(x.section) === chiffreVoulu);
+  if (sur.length) {
+    return fait(sur, 'Yards the register files under section ' + chiffreVoulu + '.',
+      sur.length + (sur.length === 1 ? ' yard carries' : ' yards carry')
+      + ' this section. Yards with no section recorded cannot be reached by it.');
+  }
+  // La route est connue mais aucun chantier n y porte ce chiffre: on retombe
+  // sur la route entiere plutot que sur une carte vide, et la legende le dit.
+  // Une carte vide se lit comme une panne, pas comme une absence de donnee.
+  const surRoute = all.filter(memeRoute);
+  if (surRoute.length) {
+    return fait(surRoute, 'No yard records section ' + chiffreVoulu + ': the whole road is shown.',
+      'The place map gives no section to these yards, so the section cannot be '
+      + 'drawn more finely than the road.');
+  }
+  return null;
+}
+
 export function resolveScope(data, filterOrg, filterSite) {
   const blank = {
     key: '', kind: 'all', inSet: new Set(),
@@ -65,6 +116,9 @@ export function resolveScope(data, filterOrg, filterSite) {
   if (!filterSite && !filterOrg) return everything;
 
   if (filterSite) {
+    const roll = /^ROLLUP:([^:]+):(\d+)$/.exec(filterSite);
+    if (roll) { const r = rollupScope(all, roll[1], roll[2], key); if (r) return r; }
+
     // A site wins over an org, exactly as the dashboard's own calcs decide it
     // (orgOk in sk-calcs.js): once a site is chosen it pins the scope, and
     // narrowing again by org is what used to empty the operational tabs under

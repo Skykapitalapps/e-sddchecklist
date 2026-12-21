@@ -114,6 +114,36 @@ essai('LCCH par son nom long', { org: 'Lagos-Calabar Coastal Road' }, 'LCCH-S1,L
 essai('LCCH par son code', { org: 'LCCH' }, 'LCCH-S1,LCCH-S2,LCCH-S3,LCCH-S4', true);
 
 console.log(lignes.join('\n'));
+
+// Une section que le registre nomme mais que personne n a echantillonnee.
+//
+// Dans les vraies donnees, Sokoto Badagry ne recoit qu un rollup utile, de
+// chiffre 3, d ou 'SBS-S3' -- alors que les releves ne couvrent que SBS-S1 et
+// SBS-S2. Restreindre sur une section vide vidait les trois figures tout en
+// affichant une pastille bleue affirmant un perimetre exact: trois cadres
+// blancs sous un titre nommant la route, ce qui se lit comme une panne.
+//
+// Ce cas a son propre registre: celui des autres essais porte des sections 1
+// et 2, qui existent bel et bien, et ne reproduit donc pas le defaut.
+(() => {
+  const seulementS3 = [
+    { site: 'ROLLUP:SBSH:3', site_name: 'Section 3 (whole section)', rollup_project: 'SBSH', rollup_digit: '3' },
+    { site: 'UNE-YARD', site_name: 'Un chantier', project: 'SBSH', section: '3 - Zamfara' },
+  ];
+  const r = corridorSectionsFor({ org: 'Sokoto-Badagry Super Highway', site: '' }, seulementS3);
+  const inventee = (r.sections || []).filter((s) => REELLES.indexOf(s) === -1);
+  const ok = r.sections === null && r.exact === false && !inventee.length;
+  lignes.push(ok);
+  if (!ok) ko++;
+  console.log((ok ? '  ok  ' : '  KO  ')
+    + 'une section nommee mais jamais echantillonnee ne vide pas les figures');
+  if (!ok) {
+    console.log('        sections: ' + (r.sections === null ? 'null' : r.sections.join(',')));
+    console.log('        exact: ' + r.exact);
+    console.log('        attendu: null / false, et aucune section absente des fichiers');
+  }
+})();
+
 console.log('\n' + (lignes.length - ko) + '/' + lignes.length + ' passent.');
 process.exit(ko ? 1 : 0);
 
