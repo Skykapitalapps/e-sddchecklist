@@ -115,8 +115,9 @@ export default function GlobalDashboard({ user }) {
   const [places, setPlaces] = useState(null);
   const [placesState, setPlacesState] = useState('loading');
 
-  // 'loading' -> 'live' (real grievances) or 'sample' (the fetch failed, the
-  // page is showing what it shipped with).
+  // 'loading' -> 'live' (real grievances), 'sample' (the fetch failed, the
+  // page is showing what it shipped with) or 'none' (204 : cet espace n a
+  // aucune source branchee -- les chiffres Hitech restent chez hitech).
   const [feed, setFeed] = useState(null);
   const [feedState, setFeedState] = useState('loading');
 
@@ -128,7 +129,13 @@ export default function GlobalDashboard({ user }) {
   useEffect(() => {
     let alive = true;
     api.get('/esg-dashboard')
-      .then(r => { if (alive) { setFeed(r.data); setFeedState('live'); } })
+      .then(r => {
+        if (!alive) return;
+        // 204 : rien de branche sur cet espace. Surtout ne pas charger le
+        // cadre : il s ouvrirait sur ses chiffres d exemple, pris pour vrais.
+        if (r.status === 204 || !r.data) { setFeedState('none'); return; }
+        setFeed(r.data); setFeedState('live');
+      })
       .catch(() => { if (alive) setFeedState('sample'); });
     return () => { alive = false; };
   }, []);
@@ -660,7 +667,7 @@ export default function GlobalDashboard({ user }) {
           frame's own filter strip stays with the figures it filters.
           Only on the Overview: on the other tabs the figures are the subject
           and a map above them would just push them off the screen. */}
-      {tab === OVERVIEW && (() => {
+      {feedState !== 'none' && tab === OVERVIEW && (() => {
         const f = frameFilter ? JSON.parse(frameFilter) : { org: '', site: '' };
         return (
           <div className={`${GUTTER} pt-1 pb-6`}>
@@ -684,7 +691,27 @@ export default function GlobalDashboard({ user }) {
         );
       })()}
 
+      {/* Un espace sans source : le dire en toutes lettres, a la place des
+          figures. Montrer le cadre reviendrait a montrer ses chiffres
+          d exemple -- ou ceux d un autre client. */}
+      {feedState === 'none' && (
+        <div className={GUTTER + ' py-14'}>
+          <div className="max-w-xl">
+            <h2 className="text-[17px] font-semibold" style={{ color: C.ink }}>
+              Nothing is connected to this workspace yet
+            </h2>
+            <p className="text-[13.5px] mt-2 leading-relaxed" style={{ color: C.muted }}>
+              This dashboard lights up when the workspace starts receiving
+              figures - for a new client, through the Skykapital ERP connector.
+              The register pages (checklist, grievances, map) already work on
+              their own and will fill as the client records begin.
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Edge to edge, with a hairline above and below instead of a card. */}
+      {feedState !== 'none' && (
       <div className="relative" style={{ background: C.white, borderTop: `1px solid ${C.line}`, borderBottom: `1px solid ${C.line}` }}>
         {!loaded && (
           <div className="absolute inset-0 flex items-center justify-center text-[13px]"
@@ -704,6 +731,7 @@ export default function GlobalDashboard({ user }) {
           style={{ height, border: 0 }}
         />
       </div>
+      )}
 
       {/* Le suivi de corridor, sous l onglet Environment.
 
@@ -713,7 +741,7 @@ export default function GlobalDashboard({ user }) {
           redessineraient au plancher en partant, puis de nouveau au retour.
           Un conteneur qui deborde-cache ne touche ni la largeur ni la hauteur
           du cadre: rien a l interieur ne s en apercoit. */}
-      {envSeen && (() => {
+      {feedState !== 'none' && envSeen && (() => {
         // Le filtre du cadre, dit dans les mots du corridor. Calcule ici parce
         // que c est le seul endroit qui a les deux: le filtre publie par le
         // cadre, et dd_sites qui porte le projet et la section de chaque

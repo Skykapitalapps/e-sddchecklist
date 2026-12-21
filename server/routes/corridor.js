@@ -17,12 +17,25 @@
 
 const express = require('express');
 const { requireAuth, requireModule } = require('../auth');
+const { workspaceSlug } = require('../workspace');
 const supabase = require('../db');
 const { BUCKET } = require('../storage');
 
 const router = express.Router();
 
 router.use(requireAuth);
+// Les mesures du corridor sont celles des routes de Hitech : un autre espace
+// n a pas de corridor. 204 -- le panneau dit "rien pour cet espace" -- jamais
+// les mesures d un client sous le nom d un autre. Avant requireModule, pour
+// que la reponse ne depende que de l espace, pas du role.
+router.use(async (req, res, next) => {
+  try {
+    if (await workspaceSlug(req) !== 'hitech') return res.status(204).end();
+  } catch {
+    return res.status(204).end();
+  }
+  next();
+});
 router.use(requireModule('corridor'));
 
 const SETS = ['ratio', 'profile', 'texture'];

@@ -36,7 +36,7 @@ const HASH = bcrypt.hashSync(PASSWORD, 4);
 
 function seed() {
   return {
-    workspaces: [{ id: 1, is_active: true }, { id: 2, is_active: true }],
+    workspaces: [{ id: 1, slug: 'hitech', is_active: true }, { id: 2, slug: 'autre-client', is_active: true }],
     users: [
       { id: 1, username: 'owner@x.test', role: 'admin', workspace_id: 1 },
       { id: 2, username: 'admin1@a.test', role: 'admin', workspace_id: 1 },

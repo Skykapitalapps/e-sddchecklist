@@ -56,12 +56,23 @@ async function firstWorkspaceId() {
 let wsCache = { at: 0, rows: null };
 async function workspaceRows() {
   if (wsCache.rows && wsCache.at > Date.now() - CACHE_MS) return wsCache.rows;
-  const { data, error } = await supabase.from('workspaces').select('id, is_active').order('id');
+  const { data, error } = await supabase.from('workspaces').select('id, slug, is_active').order('id');
   const rows = error ? [] : (data || []);
   wsCache = { at: Date.now(), rows };
   return rows;
 }
 const forgetWorkspaces = () => { wsCache = { at: 0, rows: null }; };
+
+// Le slug de l espace EFFECTIF de la requete -- pilotage du proprietaire
+// compris. Pour les routes dont les donnees n appartiennent qu a UN client
+// (les chiffres Hitech du tableau de bord, le corridor) : elles comparent ce
+// slug et repondent vide partout ailleurs.
+async function workspaceSlug(req) {
+  const id = await resolveWorkspace(req);
+  if (!id) return null;
+  const ws = (await workspaceRows()).find(r => r.id === id);
+  return (ws && ws.slug) || null;
+}
 
 // The workspace this request belongs to. Resolved once and hung on req.
 async function resolveWorkspace(req) {
@@ -275,7 +286,7 @@ async function foreignRef(req, body, refs) {
 }
 
 module.exports = {
-  OWNER, isOwner, canSeeDashboard, DASHBOARD_GUESTS, withWorkspace, resolveWorkspace,
+  OWNER, isOwner, canSeeDashboard, DASHBOARD_GUESTS, withWorkspace, resolveWorkspace, workspaceSlug,
   applyWorkspace, stamp, inWorkspace, firstWorkspaceId, forgetWorkspaces,
   scopedDb, TENANT_TABLES, ownsRow, foreignRef,
 };

@@ -219,21 +219,29 @@ export default function CorridorPanel({
 }) {
   const frame = useRef(null);
   const [feed, setFeed] = useState(null);
-  const [state, setState] = useState('loading'); // loading | live | error
+  const [state, setState] = useState('loading'); // loading | live | error | none
   const [height, setHeight] = useState(FALLBACK_HEIGHT);
   const [loaded, setLoaded] = useState(false);
 
   const load = useCallback(() => {
     setState((s) => (s === 'live' ? s : 'loading'));
     return api.get('/corridor')
-      .then((r) => { setFeed(r.data); setState('live'); })
+      .then((r) => {
+        if (r.status === 204 || !r.data) { setState('none'); return; }
+        setFeed(r.data); setState('live');
+      })
       .catch(() => setState('error'));
   }, []);
 
   useEffect(() => {
     let alive = true;
     api.get('/corridor')
-      .then((r) => { if (alive) { setFeed(r.data); setState('live'); } })
+      .then((r) => {
+        if (!alive) return;
+        // 204 : pas de corridor pour cet espace (il est propre a hitech).
+        if (r.status === 204 || !r.data) { setState('none'); return; }
+        setFeed(r.data); setState('live');
+      })
       .catch(() => { if (alive) setState('error'); });
     return () => { alive = false; };
   }, []);
@@ -337,6 +345,16 @@ export default function CorridorPanel({
     ? 'No corridor campaign falls between ' + from + ' and ' + to
       + ': the three figures keep showing every campaign, references included.'
     : null;
+
+  // Pas de corridor rattache a cet espace : une ligne le dit, et rien ne se
+  // charge -- surtout pas le cadre, dont la page vide semblerait en panne.
+  if (state === 'none') {
+    return (
+      <p className="text-[13px] py-4" style={{ color: '#74777c' }}>
+        No corridor monitoring is attached to this workspace.
+      </p>
+    );
+  }
 
   return (
     <>

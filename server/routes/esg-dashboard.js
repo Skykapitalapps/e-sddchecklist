@@ -12,7 +12,7 @@
 // ---------------------------------------------------------------------------
 const express = require('express');
 const { requireAuth } = require('../auth');
-const { canSeeDashboard } = require('../workspace');
+const { canSeeDashboard, workspaceSlug } = require('../workspace');
 const { LEVEL_VALUES, toCanonicalLevel } = require('../config/escalationLevels');
 const { toCanonical, NATURE_GROUPS } = require('../config/grievanceNatures');
 const HITECH = require('../config/hitechSites');
@@ -35,6 +35,23 @@ router.use(requireAuth);
 router.use((req, res, next) => {
   if (!canSeeDashboard(req)) {
     return res.status(404).json({ error: 'Not found' });
+  }
+  next();
+});
+
+// Tout ce que cette route sert au-dela des reclamations -- effectifs, HSE,
+// OHS, registre routier -- vient encore de fichiers transcrits a la main
+// depuis les rapports de Hitech (config/*), qui ignorent les espaces. Ces
+// chiffres n appartiennent qu a l espace hitech : pilote ailleurs
+// (Infiouest...), la reponse est 204 et la page montre "rien de branche",
+// plutot que les chiffres d un autre client pris pour les siens. Quand le
+// flux es_feed_* nourrira d autres espaces, ce verrou cedera la place a une
+// lecture de ces tables. En doute (espace illisible) : vide aussi.
+router.use(async (req, res, next) => {
+  try {
+    if (await workspaceSlug(req) !== 'hitech') return res.status(204).end();
+  } catch {
+    return res.status(204).end();
   }
   next();
 });
