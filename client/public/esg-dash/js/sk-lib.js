@@ -427,7 +427,20 @@
   dash.draw('f_site', (sel) => {
     const { status, rows } = filterSites();
     const org = dash.params().org || '';
-    const sites = rows.filter((r) => !org || r.org === org);
+    // Un chantier appartient a sa route par project_name, PAS par org.
+    //
+    // Les deux registres ne rangent pas pareil: une section de doleances porte
+    // la route dans org, tandis qu un chantier porte le contractant dans org et
+    // la route dans project_name. Comparer org seul faisait donc disparaitre
+    // TOUS les chantiers des que l on choisissait un projet -- il ne restait
+    // que les sections. Choisir LCCH cachait 1A, 1B et 1C, exactement l inverse
+    // de ce qu on attend d un filtre par projet.
+    //
+    // Le defaut existait avant, mais la ligne "Hitech Construction" le
+    // masquait: elle seule montrait les chantiers. En la retirant du menu, il
+    // devenait atteignable.
+    const sites = rows.filter((r) => !org || r.org === org || r.project_name === org
+      || r.rollup_project === org);
     // Grouped by organisation, because the list runs over two registers that
     // share no codes: Hitech's own sites, which Safety/Health/Environment/
     // Workforce are reported against, and the highway sections the grievance

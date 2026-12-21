@@ -39,3 +39,4 @@ client/public/vendor/
 # Le rapport de couverture KPI cite des chiffres du registre RH prive.
 # Le depot est public: il reste local.
 COUVERTURE-KPI.md
+SMR-COUVERTURE.md
