@@ -35,3 +35,7 @@ server/data/corridor/
 
 # Copied from node_modules by client/scripts/copy-vendor.js before start/build.
 client/public/vendor/
+
+# Le rapport de couverture KPI cite des chiffres du registre RH prive.
+# Le depot est public: il reste local.
+COUVERTURE-KPI.md

@@ -48,22 +48,42 @@ const esc = (s) => String(s == null ? '' : s)
  *
  * @param {object} data   the /places payload: {alignments, places, tiers}
  * @param {string} origin absolute origin for the links, e.g. https://host
+ * @param {object} [scope] what the filter selects, from mapScope.resolveScope.
+ *        Omitted or null means no filter: every yard, exactly as before.
  * @returns {string} HTML for a .sk-printmap block, or '' when there is nothing
  *          to draw -- an empty string rather than an empty frame, so the PDF
  *          simply has no map section instead of a blank box captioned as one.
  */
-export function buildPrintMap(data, origin) {
+export function buildPrintMap(data, origin, scope) {
   if (!data || !data.alignments || !Array.isArray(data.places)) return '';
 
-  const pins = data.places.filter((p) => p.lng != null && p.lat != null);
+  // Le filtre, applique ici comme a l ecran.
+  //
+  // Avant, cette fonction recevait la liste complete et dessinait les 65
+  // chantiers quel que soit le filtre. Un PDF exporte sous "Kebbi Yard"
+  // montrait donc tout le pays, sous une couverture qui annoncait un seul
+  // chantier -- le lecteur ne pouvait pas savoir lequel des 65 points etait
+  // celui dont parlait le rapport.
+  //
+  // inSet et alignSet viennent du MEME resolveur que la carte a l ecran
+  // (mapScope.js), donc les deux cartes ne peuvent pas diverger.
+  const narrowed = !!(scope && scope.kind && scope.kind !== 'all');
+  const keepYard = (p) => !narrowed || scope.inSet.has(p.site);
+  const keepAlign = (f) => !narrowed || scope.alignSet.has(f.properties.id);
+
+  const inScope = data.places.filter(keepYard);
+  const pins = inScope.filter((p) => p.lng != null && p.lat != null);
   const lines = [];
-  data.alignments.features.forEach((f) => {
+  data.alignments.features.filter(keepAlign).forEach((f) => {
     const g = f.geometry;
     const parts = g.type === 'LineString' ? [g.coordinates] : g.coordinates;
     parts.forEach((part) => {
       if (Array.isArray(part) && part.length > 1) lines.push({ road: f.properties.road, pts: part });
     });
   });
+  // Un filtre qui ne designe rien rend une section vide, pas une carte du
+  // Nigeria vide: une carte sans epingle sous un filtre se lit comme "aucun
+  // chantier ici", ce qui est faux -- le filtre ne touche simplement rien.
   if (!pins.length && !lines.length) return '';
 
   // Fit to everything that will be drawn, in projected units.
@@ -199,7 +219,19 @@ export function buildPrintMap(data, origin) {
     + (p.tier === 'surveyed' ? ' <i class="sk-pm-surveyed" aria-hidden="true"></i>' : '')
     + '</a></li>').join('');
 
-  const t = data.tiers || {};
+  // Les comptes de la legende se recalculent sur le perimetre.
+  //
+  // data.tiers est le decompte du registre ENTIER. Le reutiliser tel quel sous
+  // un filtre affichait "48 surveyed" a cote d une carte portant une epingle.
+  // Sous filtre on recompte donc sur inScope; sans filtre on garde le compte
+  // du serveur, qui fait autorite.
+  const t = narrowed
+    ? inScope.reduce((acc, p) => {
+      const k = p.tier || 'unplaced';
+      acc[k] = (acc[k] || 0) + 1;
+      return acc;
+    }, {})
+    : (data.tiers || {});
   const legend = [
     ['surveyed', 'Surveyed position', t.surveyed],
     ['geocoded', 'Town located, not the yard gate', t.geocoded],
@@ -208,17 +240,35 @@ export function buildPrintMap(data, origin) {
   ].filter((r) => r[2]).map((r) => '<li><i class="sk-pm-' + r[0] + '"></i>'
     + esc(r[1]) + ' <b>' + r[2] + '</b></li>').join('');
 
-  const offMap = data.places.filter((p) => p.lng == null || p.lat == null);
+  // La liste des chantiers sans position se restreint elle aussi, sinon un
+  // export filtre sur un seul chantier listait dessous les 43 autres qui n ont
+  // pas de coordonnees -- des noms qui n ont rien a voir avec le rapport.
+  const offMap = inScope.filter((p) => p.lng == null || p.lat == null);
   const offList = offMap.length
-    ? '<p class="sk-printmap-off"><b>' + offMap.length + ' of ' + data.places.length
+    ? '<p class="sk-printmap-off"><b>' + offMap.length + ' of ' + inScope.length
       + ' yards have no position in any system this report can read:</b> '
       + offMap.map((p) => esc(p.site_name)).join(' · ') + '.</p>'
     : '';
 
+  // La legende dit ce qui est montre, et sous filtre elle le dit EN PREMIER.
+  //
+  // Sans cela, une carte filtree est indiscernable d une carte ou le reste du
+  // pays n aurait rien: le lecteur d un PDF n a pas le filtre sous les yeux.
+  // scope.title et scope.note sont la formulation de la carte a l ecran, mot
+  // pour mot, pour que le papier et l ecran se lisent pareil.
+  const quoi = narrowed
+    ? '<b>' + esc(scope.title) + '</b> '
+      + (pins.length === 1
+        ? 'One yard, shown alone because the dashboard was filtered to it. '
+        : pins.length + ' yards, shown alone because the dashboard was filtered. ')
+      + (scope.note ? esc(scope.note) + ' ' : '')
+      + 'The rest of the register is not absent from the project, only out of this selection. '
+    : 'The two alignments as surveyed, and the ' + pins.length + ' yards that carry a position. ';
+
   return '<div class="sk-printmap">'
     + '<h3>Where the work is</h3>'
-    + '<p class="sk-printmap-note">The two alignments as surveyed, and the '
-    + pins.length + ' yards that carry a position. Every yard on the map is a link: opening it in a '
+    + '<p class="sk-printmap-note">' + quoi
+    + 'Every yard on the map is a link: opening it in a '
     + 'PDF reader goes to the live dashboard filtered to that yard. A hollow ring is the settlement a '
     + 'yard is named after rather than the yard itself, so it may be some kilometres out.</p>'
     + '<div class="sk-printmap-box">' + svg + links + '</div>'

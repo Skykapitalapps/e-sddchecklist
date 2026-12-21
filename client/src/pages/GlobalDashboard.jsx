@@ -5,6 +5,7 @@ import CorridorPanel, { corridorSectionsFor } from '../components/CorridorPanel'
 import ExternalGrievances from './grv/ExternalGrievances';
 import PlacesMap from './PlacesMap';
 import { buildPrintMap } from './printMap';
+import { resolveScope } from './mapScope';
 
 // The dashboard itself is a self-contained static page (d3 + its own small
 // runtime) served from client/public/esg-dash. It is shown in a frame so
@@ -333,12 +334,18 @@ export default function GlobalDashboard({ user }) {
   // const referenced from above its own declaration is a temporal dead zone
   // error -- which does not fail the build, it throws on the first render and
   // takes the whole page down. That is exactly what shipped in e4eec5e.
-  const injectPrintMap = useCallback((payload) => {
+  // Prend le filtre en second argument, parce que la carte du PDF doit montrer
+  // la meme chose que celle de l ecran. Elle recevait la liste complete et
+  // dessinait les 65 chantiers quel que soit le filtre; un export fait sous un
+  // chantier donnait une carte du pays entier sous une couverture qui en
+  // nommait un seul.
+  const injectPrintMap = useCallback((payload, f) => {
     try {
       const doc = frame.current?.contentDocument;
       const panel = doc?.getElementById('esg-overview');
       if (!panel || !payload) return;
-      const html = buildPrintMap(payload, window.location.origin);
+      const html = buildPrintMap(payload, window.location.origin,
+        resolveScope(payload, f?.org || '', f?.site || ''));
       if (!html) return;
       const old = panel.querySelector('.sk-printmap');
       if (old) old.remove();
@@ -381,7 +388,7 @@ export default function GlobalDashboard({ user }) {
     urlReady.current = true;
 
     // The frame is new, so whatever was injected into the old one is gone.
-    injectPrintMap(places);
+    injectPrintMap(places, frameFilter ? JSON.parse(frameFilter) : null);
     measure();
   }, [applyFeed, measure, injectPrintMap, places]);
 
@@ -420,9 +427,17 @@ export default function GlobalDashboard({ user }) {
 
   // Inject whenever either side becomes ready -- the fetch and the frame load
   // race, and whichever lands second is the one that has to do the work.
+  // frameFilter est dans les dependances: sans lui la carte du PDF restait
+  // celle du filtre precedent, et un export fait juste apres avoir change de
+  // chantier partait avec la carte du chantier d avant.
   useEffect(() => {
-    if (places && loaded) injectPrintMap(places);
-  }, [places, loaded, injectPrintMap]);
+    if (places && loaded) {
+      let f = null;
+      try { f = frameFilter ? JSON.parse(frameFilter) : null; }
+      catch { f = null; /* un filtre illisible vaut pas de filtre */ }
+      injectPrintMap(places, f);
+    }
+  }, [places, loaded, injectPrintMap, frameFilter]);
 
   // Refresh re-reads the register as well as redrawing the frame. It used to
   // only reload the frame, which re-applied the figures already in hand -- so
