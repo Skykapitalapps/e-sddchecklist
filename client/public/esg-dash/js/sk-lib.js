@@ -394,10 +394,25 @@
     return { status: erp.status === 'ok' || dd.status === 'ok' ? 'ok' : erp.status, rows };
   };
 
+  // Le contractant n est PAS une option.
+  //
+  // Les 65 chantiers portent tous org = "Hitech Construction": choisir cette
+  // ligne ne retire rien, et elle occupait le menu a cote des vrais projets.
+  // La carte le disait deja de son cote ("owns every yard in this register.
+  // This filter narrows nothing on the map"), mais le menu l offrait quand
+  // meme. Ne restent que les routes, qui elles separent reellement.
+  //
+  // Repere par les chantiers qu elles portent, pas par une liste de noms
+  // ecrite ici: une liste en dur se serait desynchronisee du registre au
+  // premier projet ajoute.
+  const CONTRACTOR = 'Hitech Construction';
   dash.draw('f_org', (sel) => {
     const { status, rows } = filterSites();
-    const orgs = d3.groups(rows, (r) => r.org).map(([org, rs]) => ({ org, name: rs[0].org_name }));
-    sel.replaceChildren(new Option('All organisations', ''), ...orgs.map((o) => new Option(o.name, o.org)));
+    const orgs = d3.groups(rows, (r) => r.org)
+      .map(([org, rs]) => ({ org, name: rs[0].org_name }))
+      .filter((o) => o.org !== CONTRACTOR && o.name !== CONTRACTOR)
+      .sort((a, b) => d3.ascending(a.name || a.org, b.name || b.org));
+    sel.replaceChildren(new Option('All projects', ''), ...orgs.map((o) => new Option(o.name, o.org)));
     // Same reason as f_site below: assigning a value that matches no option
     // leaves selectedIndex at -1 and the box renders blank, which the cover
     // printed as "All organisations".

@@ -57,7 +57,7 @@
     // it covers: organisation, site, period, and when it was taken.
     const s = scopeNow();
     titles.append(el('p', 'sk-cover-sub', [
-      s.site ? (s.site_org || 'Not in either register') : (s.org || 'All organisations'),
+      s.site ? (s.site_org || 'Not in either register') : (s.org || 'All projects'),
       s.site ? (s.site_name || s.site) : 'All sites',
       model.periodLabel,
       'Exported ' + stamp(),

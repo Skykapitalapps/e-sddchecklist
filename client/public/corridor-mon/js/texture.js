@@ -129,8 +129,12 @@
       return;
     }
 
-    var W = Math.max(640, Math.min(host.clientWidth || 860, 900));
-    var ML = 56, MR = 150, MT = 30, MB = 54;
+    // Plafonne a 620 au lieu de 900. Un triangle est aussi HAUT que large
+    // (fois sin 60), donc 900 de large faisait 685 de haut: il remplissait
+    // l ecran a lui seul et poussait les deux autres graphiques hors de vue.
+    // A 620 il fait 430 de haut, lisible sans etre envahissant.
+    var W = Math.max(480, Math.min(host.clientWidth || 620, 620));
+    var ML = 46, MR = 128, MT = 26, MB = 46;
     var side = W - ML - MR;
     var hgt = side * Math.sin(Math.PI / 3);
     var H = hgt + MT + MB;
