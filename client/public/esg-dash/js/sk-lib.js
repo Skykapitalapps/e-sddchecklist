@@ -519,10 +519,36 @@
     // leaves selectedIndex at -1 and the box renders blank, which the cover
     // printed as "All organisations".
     const curOrg = dash.params().org || '';
-    if (curOrg && !orgs.some((o) => o.org === curOrg)) {
+    // Ramener l ecriture courante a celle du menu AVANT de conclure a l absence.
+    //
+    // Le menu n emet plus que le nom long, mais d autres endroits ecrivent
+    // autrement dans org: la carte y met l ecriture des doleances ('LCCH',
+    // 'Sokoto Badagry') ou le contractant, et un lien partage garde ce qui y
+    // etait. Sans cette etape, le tableau de bord annoncait
+    // "LCCH -- not in this register" pour une route qui EST au registre, et
+    // "Hitech Construction -- not in this register" pour le proprietaire des 65
+    // chantiers. C est la seule phrase qui dit au lecteur ce que les chiffres
+    // couvrent, et elle etait fausse.
+    // Le CONTRACTANT n est pas une route: il possede les 65 chantiers, donc le
+    // garder dans org ne retire rien. La carte l y ecrit pourtant des qu on
+    // clique un chantier. On le traite comme "toutes les routes" plutot que de
+    // le declarer absent d un registre dont il est le proprietaire.
+    if (curOrg === CONTRACTOR) { dash.setParams({ org: null }); return; }
+    const paires = pairsOf(rows);
+    const connu = curOrg
+      ? routes.find((nom) => sameRoad({ org: nom, project_name: nom }, curOrg, paires)
+        || sameRoad({ org: curOrg }, nom, paires))
+      : null;
+    if (curOrg && connu && connu !== curOrg) {
+      // On REECRIT le parametre plutot que d ajouter une option jumelle: deux
+      // ecritures de la meme route dans le filtre, c est le defaut d origine.
+      dash.setParams({ org: connu });
+      return;
+    }
+    if (curOrg && !connu && !orgs.some((o) => o.org === curOrg)) {
       sel.append(new Option(curOrg + ' \u2014 not in this register', curOrg));
     }
-    sel.value = curOrg;
+    sel.value = connu || curOrg;
     sel.disabled = status !== 'ok';
     sel.onchange = () => dash.setParams({ org: sel.value || null, site: null });
   });
@@ -540,9 +566,20 @@
   // trop precis. Le code de rollup existe deja et traverse tout.
   const DIGIT = (s) => (String(s || '').match(/^\s*(\d+)/) || [])[1] || null;
   const rollupOf = (rows, org, digit) => {
+    // sameRoad et non une comparaison brute: les lignes de rollup portent le NOM
+    // LONG dans org et org_name, donc un code court n en trouvait AUCUNE. Le
+    // menu Section se remplissait correctement -- sa liste passe par sameRoad --
+    // mais choisir une section ne faisait RIEN: le repli cherchait ensuite un
+    // chantier unique portant ce chiffre, et une route en a toujours plusieurs.
+    // Un controle mort, et le chiffre affiche restait celui de la route entiere
+    // sous un titre annoncant une section.
+    //
+    // Atteignable en un clic: la carte ecrit l ecriture des doleances ('LCCH',
+    // 'Sokoto Badagry') ou le contractant dans org.
+    const paires = pairsOf(rows);
     const r = rows.find((x) => String(x.site || '').startsWith('ROLLUP:')
       && String(x.rollup_digit) === String(digit)
-      && (!org || x.org === org || x.org_name === org));
+      && sameRoad(x, org, paires));
     return r ? r.site : null;
   };
   // Quelle section le filtre courant designe-t-il ? Soit un rollup choisi

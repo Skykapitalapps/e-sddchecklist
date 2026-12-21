@@ -84,5 +84,38 @@ essai('Sokoto ne ramasse pas une ligne de Lagos',
   !sameRoad(rows[2], LONG_S) && !sameRoad(rows[0], LONG_S));
 essai('sans filtre, tout passe', rows.every((r) => sameRoad(r, '')));
 
+
+// --------------------------------------------------------------------------
+// rollupOf: choisir une section doit AGIR, quelle que soit l ecriture de org.
+//
+// La liste du menu Section passait par sameRoad et se remplissait bien, mais
+// le onchange comparait encore org brut. Les lignes de rollup portant le NOM
+// LONG, un code court n en trouvait aucune: le controle etait mort et le
+// chiffre affiche restait celui de la route entiere sous un titre de section.
+// Atteignable en un clic -- la carte ecrit le code court dans org.
+// --------------------------------------------------------------------------
+const rollupOf = new Function('pairsOf', 'sameRoad',
+  src.slice(src.indexOf('const rollupOf = (rows, org, digit) =>'),
+    src.indexOf('// Quelle section le filtre courant'))
+  + '\nreturn rollupOf;')(outils.pairsOf, outils.sameRoad);
+
+['LCCH', 'Lagos-Calabar Coastal Road'].forEach((ecriture) => {
+  essai('section 1 agit avec org = "' + ecriture + '"',
+    rollupOf(rows, ecriture, '1') === 'ROLLUP:LCCH:1',
+    'rendu: ' + rollupOf(rows, ecriture, '1'));
+});
+
+['Sokoto Badagry', 'Sokoto-Badagry Super Highway'].forEach((ecriture) => {
+  essai('section 1 agit avec org = "' + ecriture + '"',
+    rollupOf(rows, ecriture, '1') === 'ROLLUP:SBSH:1',
+    'rendu: ' + rollupOf(rows, ecriture, '1'));
+});
+
+essai('une section d une route ne rend pas le rollup de l autre',
+  rollupOf(rows, 'LCCH', '1') !== rollupOf(rows, 'Sokoto Badagry', '1'));
+
+essai('sans route, le premier rollup de ce chiffre suffit',
+  String(rollupOf(rows, '', '1') || '').startsWith('ROLLUP:'));
+
 console.log('\n' + (n - ko) + '/' + n + ' passent.');
 process.exit(ko ? 1 : 0);
