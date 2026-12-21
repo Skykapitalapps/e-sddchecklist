@@ -3008,12 +3008,22 @@ dash.calc('filter_scope', {
     // What the selection reaches once the place map has expanded it, not what
     // was literally clicked: a section reaches its yards, a yard its section.
     const keys = siteKeys();
-    const erp = keys ? erpAll.filter((s) => keys.has(s.site)) : erpAll.filter((s) => orgOk(s));
+    // ROUTE SEULE: siteKeys() ne rend rien faute de chantier, et le repli
+    // tombait sur orgOk -- qui compare org a une ligne du registre ERP, laquelle
+    // porte le CONTRACTANT. Aucune ligne ne passait, donc inErp etait faux,
+    // covers_operational faux, et hrOutOfScope vidait TOUTES les cartes RH.
+    // C est pour cela que choisir une route ne donnait que des tirets alors que
+    // le registre nomme bien chaque chantier et porte son effectif.
+    const keysEff = keys || roadKeys();
+    const erp = keysEff ? erpAll.filter((s) => keysEff.has(s.site))
+      : erpAll.filter((s) => siteOfOrg(s, org));
     const dd = keys ? ddAll.filter((s) => keys.has(s.site)) : ddAll.filter((s) => orgOk(s));
 
     // Ce que la selection atteint du registre, pour que les compteurs de
     // securite disent sur quelle part ils portent au lieu d’un zero nu.
-    const coverage = sectionCoverage(erpAll, keys);
+    // keysEff: la couverture doit decrire la ROUTE quand c est elle qui est
+    // choisie, sinon la carte annonce "4 chantiers" pour une route qui en a deux.
+    const coverage = sectionCoverage(erpAll, keysEff);
     const inErp = erp.length > 0;
     const inDd = dd.length > 0;
     const namedRow = site
@@ -3029,7 +3039,9 @@ dash.calc('filter_scope', {
     const reached = new Set(erp.map((x) => x.site_name));
     // Also when only an organisation is chosen: picking a road should give
     // that road's headcount, not the contractor's company total.
-    const narrowed = site && erp.length && erp.length < erpAll.length;
+    // keysEff et non site: une route seule retrecit aussi, et c est tout
+    // l objet de la demande -- voir un total par route sans descendre au chantier.
+    const narrowed = keysEff && erp.length && erp.length < erpAll.length;
     const rows = narrowed && month
       ? (hrSites || []).filter((x) => x.month === month && reached.has(x.name))
       : [];
