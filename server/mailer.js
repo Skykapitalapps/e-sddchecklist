@@ -65,5 +65,13 @@ async function send(message) {
   }
 }
 
+// A link into the app for an e-mail. Always built from FRONTEND_URL, never
+// from the request's Host header: a forged Host must not be able to send a
+// reset link that points somewhere else.
+function appUrl(path) {
+  const base = String(process.env.FRONTEND_URL || 'https://e-sddchecklist.vercel.app').split(',')[0].trim().replace(/\/+$/, '');
+  return base + path;
+}
+
 // Called through the module object (mailer.send), so tests can replace it.
-module.exports = { transport, senderSet, configured, send };
+module.exports = { transport, senderSet, configured, send, appUrl };

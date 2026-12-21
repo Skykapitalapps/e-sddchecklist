@@ -54,6 +54,12 @@ function seed() {
       { id: 13, username: 'lock3@a.test', role: 'viewer', workspace_id: 1 },
       { id: 14, username: 'lock4@a.test', role: 'viewer', workspace_id: 1 },
       { id: 15, username: 'lock5@a.test', role: 'viewer', workspace_id: 1 },
+      // Accounts the two-step sign-in and password reset tests use.
+      { id: 16, username: 'mfa1@a.test', role: 'viewer', workspace_id: 1 },
+      { id: 17, username: 'mfaadmin@a.test', role: 'admin', workspace_id: 1 },
+      { id: 18, username: 'reset1@a.test', role: 'viewer', workspace_id: 1 },
+      { id: 19, username: 'reset2@a.test', role: 'viewer', workspace_id: 1 },
+      { id: 20, username: 'mfaadmin2@a.test', role: 'admin', workspace_id: 1 },
     ].map(u => ({ password_hash: HASH, ...u })),
     grv_projects: [{ id: 10, name: 'A-proj', workspace_id: 1 }, { id: 20, name: 'B-secret-proj', workspace_id: 2 }],
     grv_sub_sections: [
@@ -73,6 +79,8 @@ function seed() {
     esg_reporting_schedules: [],
     security_events: [],
     account_locks: [],
+    user_mfa: [],
+    password_resets: [],
   };
 }
 
@@ -90,6 +98,9 @@ function parseOr(expr) {
     return () => false;
   });
 }
+
+// Tables to treat as not created yet (their SQL script not run).
+const tablesMissing = new Set();
 
 // Enough of the PostgREST query builder for the routes under test.
 function builder(table) {
@@ -118,6 +129,9 @@ function builder(table) {
     then(res, rej) { return Promise.resolve(run()).then(res, rej); },
   };
   function run() {
+    if (tablesMissing.has(table)) {
+      return { data: null, error: { code: '42P01', message: `relation "public.${table}" does not exist` } };
+    }
     const match = rows().filter(r => filters.every(f => f(r)));
     if (mode === 'insert') {
       const list = (Array.isArray(payload) ? payload : [payload]).map(p => ({ id: nextId++, ...p }));
@@ -237,7 +251,7 @@ async function call(method, url, auth, body, headers = {}) {
 }
 
 module.exports = {
-  ROOT, T, PASSWORD, storageCalls, rpcCalls, rateRows, rpcMissing,
+  ROOT, T, PASSWORD, storageCalls, rpcCalls, rateRows, rpcMissing, tablesMissing,
   start, stop, call, sign, U, jwt,
   session: () => require(path.join(ROOT, 'server/session')),
   workspace: () => require(path.join(ROOT, 'server/workspace')),

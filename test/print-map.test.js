@@ -20,7 +20,17 @@ const Module = require('node:module');
 const CLIENT = path.join(__dirname, '..', 'client');
 const SRC = path.join(CLIENT, 'src', 'pages');
 const depuisClient = Module.createRequire(path.join(CLIENT, 'package.json'));
-const babel = depuisClient('@babel/core');
+let babel;
+try {
+  babel = depuisClient('@babel/core');
+} catch (e) {
+  // Comme render-components.test.js: le job serveur de la CI n installe que
+  // les paquets du serveur. On ignore ce fichier au lieu de faire echouer
+  // toute la suite (et de masquer les autres resultats).
+  test('carte imprimee: dependances du client absentes, test ignore', { skip: e.message }, () => {});
+}
+
+if (!babel) return;
 
 const cache = new Map();
 function charger(abs) {

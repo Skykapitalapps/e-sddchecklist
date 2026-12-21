@@ -24,6 +24,8 @@ const EVENTS = new Set([
   'user_created', 'user_updated', 'user_deleted',
   'workspace_changed', 'session_refused',
   'account_locked', 'account_unlocked',
+  'mfa_enabled', 'mfa_disabled', 'mfa_reset', 'mfa_failed', 'mfa_recovery_used', 'mfa_recovery_codes_renewed',
+  'password_reset_requested', 'password_reset_completed', 'password_reset_failed',
 ]);
 
 async function logEvent(req, event, { username, detail } = {}) {

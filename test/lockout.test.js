@@ -168,9 +168,9 @@ test('Admin panel: only the owner sees locked accounts and can unlock', async ()
 });
 
 test('unlock from the browser needs the anti-forgery header, like every change', async () => {
-  const owner = U('owner');
-  const r = await login(owner.username, H.PASSWORD, freshIp());
-  const cookie = { cookie: String(r.headers.get('set-cookie')).split(';')[0] };
+  // A real session cookie, as the browser holds it after signing in (the
+  // owner's sign-in itself now has a second step, see mfa.test.js).
+  const cookie = { cookie: 'sk_session=' + H.session().issueToken(U('owner')).token };
   assert.equal((await call('POST', '/admin/account-locks/unlock', cookie, { username: 'lock2@a.test' })).status, 403);
   assert.equal((await call('POST', '/admin/account-locks/unlock', cookie, { username: 'lock2@a.test' }, XHR)).status, 200);
 });

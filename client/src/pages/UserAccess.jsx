@@ -227,6 +227,17 @@ export default function UserAccess({ user }) {
     } catch (err) { flash('error', err.response?.data?.error || 'Could not reset password.'); }
   }
 
+  // Lost phone and lost backup codes: they sign in with the password alone
+  // next time (an admin is asked to set it up again at once).
+  async function resetTwoStep(u) {
+    if (!window.confirm(`Reset two-step sign-in for ${u.username}? Their open sessions will be signed out.`)) return;
+    try {
+      await api.delete(`/users/${encodeURIComponent(u.username)}/mfa`);
+      flash('success', `Two-step sign-in reset for "${u.username}".`);
+      load();
+    } catch (err) { flash('error', err.response?.data?.error || 'Could not reset two-step sign-in.'); }
+  }
+
   async function deleteUser() {
     try {
       await api.delete(`/users/${encodeURIComponent(deleteTarget.username)}`);
@@ -350,6 +361,8 @@ export default function UserAccess({ user }) {
                   <td className="px-4 py-3 text-[13px] font-medium text-[#1E1C10] break-all">
                     {u.username}
                     {isOwner && <span className="ml-2 text-[10px] font-semibold uppercase tracking-[0.06em] text-white bg-[#152238] px-2 py-0.5 rounded-full">OWNER</span>}
+                    {u.mfa === true && <span title="Two-step sign-in is on" className="ml-2 inline-block whitespace-nowrap text-[10px] font-semibold uppercase tracking-[0.06em] text-[#047857] bg-[#ecfdf5] ring-1 ring-inset ring-[#a7f3d0] px-2 py-0.5 rounded-full">2-step</span>}
+                    {u.mfa === false && u.mfa_required && <span title="Will be asked to set up two-step sign-in at the next sign-in" className="ml-2 inline-block whitespace-nowrap text-[10px] font-semibold uppercase tracking-[0.06em] text-[#a16207] bg-[#fffbeb] ring-1 ring-inset ring-[#fde68a] px-2 py-0.5 rounded-full">2-step pending</span>}
                   </td>
                   <td className="px-4 py-3">
                     {isOwner ? (
@@ -376,6 +389,12 @@ export default function UserAccess({ user }) {
                         className="rounded-lg border border-[#d9ccb2] bg-white px-3.5 py-2 text-[13px] font-semibold text-[#1E1C10] shadow-sm transition hover:bg-[#faf3e0]">
                         Reset Password
                       </button>
+                      {u.mfa === true && !isOwner && (
+                        <button onClick={() => resetTwoStep(u)}
+                          className="rounded-lg border border-[#d9ccb2] bg-white px-3.5 py-2 text-[13px] font-semibold text-[#1E1C10] shadow-sm transition hover:bg-[#faf3e0]">
+                          Reset 2-step
+                        </button>
+                      )}
                       {!isOwner && (
                         <button onClick={() => setDeleteTarget(u)}
                           className="rounded-lg bg-[#dc2626] px-3.5 py-2 text-[13px] font-semibold text-white shadow-sm transition hover:bg-[#912018]">

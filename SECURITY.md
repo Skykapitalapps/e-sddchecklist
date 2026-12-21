@@ -58,6 +58,24 @@ scanning runs too, and its results are under the repository's Security tab.
   refused at the same attempt as a real one, so neither timing nor wording
   tells which addresses have accounts. Needs `scripts/add-account-lockout.sql`;
   before it, a 15-minute pause per username applies.
+- **Two-step sign-in** (`server/mfa.js`): an authenticator-app code after the
+  password. Required for admin accounts (asked at the next sign-in), optional
+  for everyone else (Settings). The right password alone gives only a
+  10-minute challenge, signed with its own key, never a session; wrong codes
+  count toward the same lock as wrong passwords, and the count is not cleared
+  until the code is right. Secrets are encrypted (AES-256-GCM, key from
+  `MFA_ENCRYPTION_KEY`, else derived from `JWT_SECRET`: changing that key
+  makes existing setups unreadable, and those users must be reset). 10
+  one-time backup codes, stored hashed. The owner resets a user's setup in
+  User Access; the owner's own can only be reset in SQL (see
+  `scripts/add-mfa-and-password-reset.sql`).
+- **Forgot password** (`server/passwordReset.js`): a one-time link, 30
+  minutes, only its hash stored, the token after `#` so it is never sent to a
+  server. Same answer, given before any lookup, for every address; 3 links per
+  address per hour. Using it signs out every session and ends a lock, but
+  two-step sign-in still applies. Links are built from `FRONTEND_URL`, never
+  from the request's Host. Needs e-mail on Vercel (`ALERT_FROM` + SMTP or
+  Resend) and the SQL script; before both, the page says it is not available.
 
 ## Secrets
 

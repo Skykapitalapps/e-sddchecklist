@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import api from '../api';
+import { CodeStep, SetupStep, RecoveryCodes, ForgotPassword, Alerte } from '../components/TwoStep';
 
 /* LA PAGE DE CONNEXION
  *
@@ -39,6 +40,11 @@ export default function Login({ onLogin }) {
   // la seule que le champ masque empeche de voir. On le dit au lieu de laisser
   // la personne retaper trois fois le bon mot de passe.
   const [capsLock, setCapsLock] = useState(false);
+  // Where the sign-in is: the password form, then -- for an account with
+  // two-step sign-in -- the code ('verify') or its first setup ('setup'), the
+  // backup codes after a setup ('codes'), a backup-code notice ('notice'), or
+  // the "forgot password" form ('forgot').
+  const [step, setStep] = useState({ kind: 'password' });
 
   const guetterCaps = (e) => {
     const m = e.getModifierState && e.getModifierState('CapsLock');
@@ -51,24 +57,52 @@ export default function Login({ onLogin }) {
     setLoading(true);
     try {
       const res = await api.post('/auth/login', form);
-      // The session itself is in an HttpOnly cookie the server just set; only
-      // the profile (no secret in it) is kept for the next page load.
-      const u = {
-        username: res.data.username,
-        role: res.data.role,
-        scope_project_ids: res.data.scope_project_ids ?? [],
-        scope_sub_section_ids: res.data.scope_sub_section_ids ?? [],
-        scope_project_id: res.data.scope_project_id ?? null,
-        scope_sub_section_id: res.data.scope_sub_section_id ?? null,
-      };
-      localStorage.setItem('user', JSON.stringify(u));
-      onLogin(u);
+      // The password was right but the account has two-step sign-in: no
+      // session yet, only a short-lived challenge for the next step.
+      if (res.data.mfa) {
+        setForm((f) => ({ ...f, password: '' }));
+        setStep({ kind: res.data.mfa, challenge: res.data.challenge });
+        return;
+      }
+      finish(res.data);
     } catch (err) {
       setError(err.response?.data?.error || 'Login failed');
     } finally {
       setLoading(false);
     }
   }
+
+  // The session itself is in an HttpOnly cookie the server just set; only the
+  // profile (no secret in it) is kept for the next page load.
+  function finish(data) {
+    if (data.recovery_codes) return setStep({ kind: 'codes', data });
+    if (typeof data.recovery_codes_left === 'number' && step.kind !== 'notice') {
+      return setStep({ kind: 'notice', data });
+    }
+    const u = {
+      username: data.username,
+      role: data.role,
+      scope_project_ids: data.scope_project_ids ?? [],
+      scope_sub_section_ids: data.scope_sub_section_ids ?? [],
+      scope_project_id: data.scope_project_id ?? null,
+      scope_sub_section_id: data.scope_sub_section_id ?? null,
+    };
+    localStorage.setItem('user', JSON.stringify(u));
+    onLogin(u);
+  }
+
+  function restart(message) {
+    setStep({ kind: 'password' });
+    setError(message || '');
+  }
+
+  const TITRES = {
+    verify: ['Two-step sign-in', 'Enter the code from your authenticator app.'],
+    setup: ['Set up two-step sign-in', 'Required for administrator accounts.'],
+    codes: ['Your backup codes', 'Two-step sign-in is on.'],
+    notice: ['Backup code used', 'You are signed in.'],
+    forgot: ['Forgot your password?', 'We will e-mail you a link.'],
+  };
 
   return (
     <div className="min-h-screen bg-[#faf3e0] lg:grid lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
@@ -119,10 +153,46 @@ export default function Login({ onLogin }) {
           </div>
 
           <div className="mb-8 hidden lg:block">
-            <h1 className="text-[27px] font-semibold tracking-[-0.025em] text-[#152238]">Sign in</h1>
-            <p className="mt-2 text-[13.5px] text-[#8c826e]">E&amp;S Due Diligence Tracker</p>
+            <h1 className="text-[27px] font-semibold tracking-[-0.025em] text-[#152238]">{TITRES[step.kind]?.[0] || 'Sign in'}</h1>
+            <p className="mt-2 text-[13.5px] text-[#8c826e]">{TITRES[step.kind]?.[1] || 'E&S Due Diligence Tracker'}</p>
           </div>
+          {step.kind !== 'password' && (
+            <h2 className="mb-5 text-[19px] font-semibold tracking-[-0.02em] text-[#152238] lg:hidden">{TITRES[step.kind]?.[0]}</h2>
+          )}
 
+          {step.kind === 'verify' && (
+            <CodeStep challenge={step.challenge} onDone={finish} onRestart={restart} />
+          )}
+          {step.kind === 'setup' && (
+            <SetupStep challenge={step.challenge} onDone={finish} onRestart={restart}
+              intro={(
+                <p className="mb-4 text-[13.5px] leading-[1.6] text-[#5f5746]">
+                  Administrator accounts need a second step to sign in: a code from an app on your phone,
+                  so that a stolen password alone is not enough. It takes a minute, once.
+                </p>
+              )} />
+          )}
+          {step.kind === 'codes' && (
+            <RecoveryCodes codes={step.data.recovery_codes}
+              onContinue={() => { const { recovery_codes, ...rest } = step.data; finish(rest); }} />
+          )}
+          {step.kind === 'notice' && (
+            <div>
+              <Alerte tone={step.data.recovery_codes_left <= 3 ? 'warn' : 'info'}>
+                You signed in with a backup code. It cannot be used again: {step.data.recovery_codes_left} left.
+                {step.data.recovery_codes_left <= 3 && ' Make new ones in Settings, Two-step sign-in.'}
+              </Alerte>
+              <button type="button" onClick={() => finish(step.data)}
+                className="flex w-full items-center justify-center rounded-lg bg-[#152238] py-3.5 text-[13.5px] font-semibold text-white shadow-sm transition hover:bg-[#1d2e49]">
+                Continue
+              </button>
+            </div>
+          )}
+          {step.kind === 'forgot' && (
+            <ForgotPassword initialUsername={form.username} onBack={() => restart('')} />
+          )}
+
+          {step.kind === 'password' && (
           <form onSubmit={handleSubmit} noValidate>
             <div className="mb-5">
               <label htmlFor="login-username" className={Etiquette}>Username</label>
@@ -191,6 +261,12 @@ export default function Login({ onLogin }) {
                   Caps Lock is on
                 </p>
               )}
+              <div className="mt-2 text-right">
+                <button type="button" onClick={() => { setError(''); setStep({ kind: 'forgot' }); }}
+                  className="text-[12.5px] font-medium text-[#152238] underline-offset-2 hover:underline">
+                  Forgot password?
+                </button>
+              </div>
             </div>
 
             {/* role=alert: un lecteur d ecran annonce l echec sans qu il faille
@@ -219,6 +295,7 @@ export default function Login({ onLogin }) {
               {loading ? 'Signing in' : 'Sign in'}
             </button>
           </form>
+          )}
 
           <p className="mt-8 text-center text-[12px] leading-[1.6] text-[#9a8f79] lg:text-left">
             Accounts are issued by the E&amp;S team. Contact your HSE manager if you cannot sign in.

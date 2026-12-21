@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import api from './api';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import Login from './pages/Login';
+import ResetPassword from './pages/ResetPassword';
 import EsgChecklist from './pages/EsgChecklist';
 import ConstructionProgress from './pages/ConstructionProgress';
 import ExternalGrievances from './pages/grv/ExternalGrievances';
@@ -58,6 +59,10 @@ export default function App() {
 
   function handleLogin(userData) { setUser(userData); }
   function handleLogout() { setUser(null); }
+
+  // The "forgot password" link from the e-mail opens this page whether or not
+  // someone is signed in on this browser.
+  if (window.location.pathname === '/reset-password') return <ResetPassword />;
 
   if (!user) {
     return (

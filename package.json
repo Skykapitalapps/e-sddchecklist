@@ -18,7 +18,8 @@
     "express-rate-limit": "^8.5.2",
     "helmet": "^8.2.0",
     "jsonwebtoken": "^9.0.2",
-    "nodemailer": "^10.6.7"
+    "nodemailer": "^10.6.7",
+    "qrcode-generator": "^2.0.4"
   },
   "devDependencies": {
     "concurrently": "^8.2.2",
