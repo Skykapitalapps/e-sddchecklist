@@ -122,7 +122,41 @@ export function corridorSectionsFor(filter, sites) {
     : { ...partout, exact: false };
 }
 
-export default function CorridorPanel({ active = true, compact = false, scope = null }) {
+// La fenetre du tableau de bord, dite en campagnes du corridor.
+//
+// Les releves du corridor sont trimestriels -- "Q2 2026" -- tandis que le
+// filtre raisonne en mois. On garde une campagne des qu elle CHEVAUCHE la
+// fenetre: un trimestre a cheval sur la bordure a ete mesure en partie dedans,
+// et le jeter donnerait une page vide pour une periode ou l on a mesure.
+//
+// Les lignes de reference (Baseline ...) ne sont jamais listees: la page les
+// garde toujours, puisqu elles sont le point de comparaison et non une mesure
+// de la periode. Les oter laisserait des depassements sans rien a quoi les
+// comparer.
+export function corridorPeriodsFor(from, to, labels) {
+  if (!from || !to || !Array.isArray(labels) || !labels.length) return null;
+  const month = (s) => {
+    const m = String(s).match(/^(\d{4})-(\d{2})$/);
+    return m ? +m[1] * 12 + (+m[2] - 1) : null;
+  };
+  const a = month(from);
+  const b = month(to);
+  if (a === null || b === null) return null;
+  const keep = labels.filter((lab) => {
+    const q = String(lab).match(/^Q([1-4])\s+(\d{4})$/);
+    if (!q) return false; // Baseline et tout libelle non trimestriel
+    const y = +q[2];
+    const i = (+q[1] - 1) * 3;
+    return y * 12 + i <= b && y * 12 + i + 2 >= a;
+  });
+  // Rien de date dans la fenetre: on ne restreint pas plutot que de rendre une
+  // page vide. L ecart se voit alors dans les graphiques eux-memes.
+  return keep.length ? keep : null;
+}
+
+export default function CorridorPanel({
+  active = true, compact = false, scope = null, from = '', to = '',
+}) {
   const frame = useRef(null);
   const [feed, setFeed] = useState(null);
   const [state, setState] = useState('loading'); // loading | live | error
@@ -166,8 +200,15 @@ export default function CorridorPanel({ active = true, compact = false, scope = 
     // immediatement suivi d un seul dessin restreint.
     try { win.CORRIDOR.setScope(sectionsKey ? sectionsKey.split(',') : null); }
     catch { /* page pas prete */ }
+    // La periode, tiree des campagnes que porte reellement le paquet plutot
+    // que d une liste ecrite ici: le jour ou une campagne s ajoute, elle est
+    // prise en compte sans toucher a ce fichier.
+    try {
+      const labels = feed?.ratio?.dict?.period || null;
+      win.CORRIDOR.setPeriods(corridorPeriodsFor(from, to, labels));
+    } catch { /* page pas prete */ }
     try { win.CORRIDOR.render(feed); } catch { /* la page affiche son propre message */ }
-  }, [feed, sectionsKey]);
+  }, [feed, sectionsKey, from, to]);
 
   useEffect(() => { if (loaded) applyFeed(); }, [loaded, applyFeed]);
 
@@ -178,7 +219,11 @@ export default function CorridorPanel({ active = true, compact = false, scope = 
     const win = frame.current?.contentWindow;
     const sections = sectionsKey ? sectionsKey.split(',') : null;
     try { win?.CORRIDOR?.setScope(sections); } catch { /* page pas prete */ }
-  }, [loaded, sectionsKey]);
+    try {
+      const labels = feed?.ratio?.dict?.period || null;
+      win?.CORRIDOR?.setPeriods(corridorPeriodsFor(from, to, labels));
+    } catch { /* page pas prete */ }
+  }, [loaded, sectionsKey, from, to, feed]);
 
   // La hauteur du CONTENU, pas celle du cadre: le corps de la page porte un
   // padding bas, donc scrollHeight du documentElement est la bonne mesure et

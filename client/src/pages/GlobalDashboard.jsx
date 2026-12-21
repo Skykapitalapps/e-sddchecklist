@@ -267,6 +267,11 @@ export default function GlobalDashboard({ user }) {
             period: p.period || 'ytd',
             periodName: cur.name || '',
             window: cur.label || '',
+            // Les bornes, pas seulement leur etiquette: les graphiques du
+            // corridor raisonnent en campagnes trimestrielles et il faut
+            // savoir lesquelles tombent dans la fenetre choisie.
+            from: cur.from || '',
+            to: cur.to || '',
           });
           setScopeSnap(prev => (prev === next ? prev : next));
         }
@@ -542,7 +547,7 @@ export default function GlobalDashboard({ user }) {
 
   // What the bar states. Parsed from the frame's own filter_scope, so it is the
   // same wording the PDF cover carries.
-  let scope = { org: '', site: '', period: 'ytd', periodName: '', window: '' };
+  let scope = { org: '', site: '', period: 'ytd', periodName: '', window: '', from: '', to: '' };
   try { if (scopeSnap) scope = { ...scope, ...JSON.parse(scopeSnap) }; } catch { /* keep the default */ }
 
   return (
@@ -740,7 +745,18 @@ export default function GlobalDashboard({ user }) {
               the app's own type made this one block look like a second page
               grafted onto the first. The standalone /corridor-monitoring route
               keeps its title, because there the panel IS the page. */}
-          <CorridorPanel active={tab === ENVIRONMENT} scope={corridorScope} />
+          <CorridorPanel
+            active={tab === ENVIRONMENT}
+            scope={corridorScope}
+            // La fenetre de periode, pas seulement org et site: les graphiques
+            // du corridor l ignoraient completement, donc la barre pouvait
+            // annoncer un mois pendant qu ils montraient toutes les campagnes.
+            // Deux chaines plutot qu un objet: un litteral recree a chaque
+            // rendu changerait la dependance de l effet a chaque fois et
+            // relancerait un redessin en boucle.
+            from={scope.from || ''}
+            to={scope.to || ''}
+          />
         </div>
         );
       })()}

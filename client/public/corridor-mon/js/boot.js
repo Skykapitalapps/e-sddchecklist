@@ -120,6 +120,38 @@ window.CORRIDOR = (function () {
       if (payload) this.render(payload);
     },
 
+    // La periode du tableau de bord, traduite en campagnes du corridor.
+    //
+    // La barre du haut affiche toujours une pastille -- YTD, Trimestre, Mois
+    // -- et les trois graphiques l ignoraient completement: ils montraient
+    // toutes les campagnes du jeu quoi qu il arrive. On pouvait passer la page
+    // sur un seul mois sans qu ils bougent, ce qui laissait croire que les
+    // mesures affichees etaient celles de ce mois.
+    //
+    // null veut dire "toutes". La liste ne contient que des campagnes datees;
+    // les lignes de REFERENCE (Baseline ...) ne sont jamais retirees, parce
+    // qu elles sont le point de comparaison et non une mesure de la periode:
+    // les oter laisserait des depassements sans rien a quoi les comparer.
+    periods: null,
+    setPeriods: function (list) {
+      var next = list && list.length ? list.slice() : null;
+      var same = (next === null && this.periods === null)
+        || (next && this.periods && next.join() === this.periods.join());
+      if (same) return;
+      this.periods = next;
+      if (payload) this.render(payload);
+    },
+
+    // Vrai si la campagne doit rester a l ecran. Les trois graphiques passent
+    // par ici, pour qu une seule regle decide.
+    inPeriod: function (p) {
+      if (!this.periods) return true;
+      var s = String(p || '');
+      if (!s) return true;
+      if (/baseline|reference/i.test(s)) return true;
+      return this.periods.indexOf(s) >= 0;
+    },
+
     start: function () { waiting(); watchForOrphan(); },
   };
 }());

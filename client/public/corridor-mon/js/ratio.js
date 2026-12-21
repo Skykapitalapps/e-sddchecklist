@@ -107,6 +107,10 @@
       if (r[IDX.medium] !== mi) continue;
       if (si !== -1 && r[IDX.section] !== si) continue;
       if (dedans && !dedans[r[IDX.section]]) continue;
+      // La periode du tableau de bord. IDX.period pointe une valeur internee:
+      // on la redeploie par le dictionnaire avant de la comparer.
+      if (IDX.period !== undefined && IDX.period !== -1
+        && !window.CORRIDOR.inPeriod((D.dict.period || [])[r[IDX.period]])) continue;
       if (r[rcol] === null) continue;
       out.push(r);
     }

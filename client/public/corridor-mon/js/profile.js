@@ -157,7 +157,10 @@
     // Le perimetre du tableau de bord. Cette figure n a pas de selecteur de
     // section -- elle les montre toutes le long de l axe -- donc le filtre
     // global est le SEUL qui puisse la restreindre.
-    var pts = s.pts.filter(function (p) { return U.inScope(get(p, 'section')); });
+    var pts = s.pts.filter(function (p) {
+      return U.inScope(get(p, 'section'))
+        && window.CORRIDOR.inPeriod(get(p, 'periode'));
+    });
     if (!pts.length) {
       // Dire POURQUOI. Un filtre sur une section SBS vide cette figure par
       // construction -- l autre axe est a onze degres plus au nord et n a

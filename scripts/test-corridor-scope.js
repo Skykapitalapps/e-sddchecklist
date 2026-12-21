@@ -18,7 +18,10 @@ const src = fs.readFileSync(CIBLE, 'utf8');
 // table des orthographes, sinon la fonction extraite ne la trouve pas.
 const i = src.indexOf('const AXIS_ALIASES');
 const j = src.indexOf('export default function');
-const code = src.slice(i, j).replace(/^export /m, '');
+// replaceAll, pas replace: la tranche contient maintenant DEUX fonctions
+// exportees (corridorPeriodsFor et corridorSectionsFor), et n en denuder qu une
+// laissait l autre avec son mot-cle export, que new Function refuse.
+const code = src.slice(i, j).replace(/^export /gm, '');
 const corridorSectionsFor = new Function(code + '\nreturn corridorSectionsFor;')();
 
 // L UNION des deux registres, telle que la page la passe maintenant.

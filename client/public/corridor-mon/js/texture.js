@@ -75,6 +75,7 @@
   function pick() {
     var sel = selected();
     return D.samples.filter(function (s) {
+      if (!window.CORRIDOR.inPeriod(s.period)) return false;
       // Le perimetre du tableau de bord s applique EN PLUS du selecteur:
       // "toutes les sections" veut dire toutes celles du perimetre, pas les
       // six du corridor.
