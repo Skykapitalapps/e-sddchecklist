@@ -61,7 +61,45 @@
     }));
     const inWin = (m) => !!m && !!cur && m >= cur.from && m <= cur.to;
 
-    const scoped = (r) => (!org || r.org === org) && (!site || r.site === site);
+    // Les deux registres n appellent pas une route pareil.
+    //
+    // Le registre des doleances porte grv_projects.name ("LCCH"), tandis que
+    // les lignes de section construites depuis le registre des chantiers
+    // portent project_name ("Lagos-Calabar Coastal Road"). Le menu propose les
+    // deux. Avec une egalite litterale, choisir le nom long ne correspondait a
+    // AUCUNE ligne de doleance: le tableau rendait absent() -- "inconnu" --
+    // pour une route dont le registre est pourtant rempli, sous une couverture
+    // qui nomme cette route. Un preteur y lisait l absence de doleances.
+    //
+    // On resout par alias, dans cet ordre, du plus sur au moins sur:
+    //   1. egalite exacte
+    //   2. la paire (project, project_name) du registre des chantiers, qui
+    //      relie "LCCH" a "Lagos-Calabar Coastal Road" de source sure
+    //   3. a defaut, forme normalisee dont l une prefixe l autre, ce qui relie
+    //      "Sokoto Badagry" a "Sokoto-Badagry Super Highway" sans rapprocher
+    //      deux routes distinctes, leurs premiers mots differant.
+    const norm = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const orgAliases = (() => {
+      if (!org) return null;
+      const want = norm(org);
+      const set = new Set([org]);
+      rowsOf('erp_sites').forEach((s) => {
+        const code = s.project;
+        const long = s.project_name;
+        if (!code || !long) return;
+        if (norm(code) === want || norm(long) === want) { set.add(code); set.add(long); }
+      });
+      return set;
+    })();
+    const orgOk = (r) => {
+      if (!org) return true;
+      if (r.org === org) return true;
+      if (orgAliases && orgAliases.has(r.org)) return true;
+      const a = norm(r.org);
+      const b = norm(org);
+      return !!a && !!b && (a.startsWith(b) || b.startsWith(a));
+    };
+    const scoped = (r) => orgOk(r) && (!site || r.site === site);
 
     /* ---------------------------------------------------------- registers */
     const hse = rowsOf('hse_month').filter(scoped);
@@ -131,14 +169,24 @@
     };
 
     /* --------------------------------------------------------- fatalities */
-    // One death recorded in both the HSE and the medical register is still one
-    // death: the higher of the two, never their sum.
-    const fatalAt = (m) => {
-      const h = sumOf(hseAt(m), 'fatalities');
-      const med = sumOf(ohs.filter((r) => r.month === m), 'ohs_fatalities');
-      if (h === null && med === null) return null;
-      return Math.max(h === null ? -Infinity : h, med === null ? -Infinity : med);
-    };
+    // Le registre medical ne peut PAS alimenter cette ligne.
+    //
+    // Elle siege sous "OCCUPATIONAL HEALTH & SAFETY (cross-ref PS2.2)" avec
+    // une cible de "0 (absolute)": un preteur y lit des deces LIES AU TRAVAIL.
+    // Or ohs_fatalities vient du rapport mensuel de la clinique de chantier,
+    // qui enregistre les deces vus par la clinique sans aucun marqueur de lien
+    // avec le travail -- la forme de ligne n en porte pas. Un deces naturel
+    // survenu sur site remontait donc en deces professionnel PS2.2, sans que
+    // rien ne permette de le distinguer.
+    //
+    // Pire, hse_month porte site:null tandis que ohs_month porte le code du
+    // chantier: sous un filtre par chantier, la moitie HSE disparaissait et le
+    // chiffre imprime devenait purement medical, toujours sans le dire.
+    //
+    // On ne garde que le registre HSE, qui est celui du lien au travail. Un
+    // mois sans releve HSE rend null, donc un tiret -- l absence de mesure se
+    // dit, elle ne s emprunte pas a un autre registre.
+    const fatalAt = (m) => sumOf(hseAt(m), 'fatalities');
     const fatalTotal = (() => {
       const vs = all.map(fatalAt).filter((v) => v !== null);
       return vs.length ? vs.reduce((a, b) => a + b, 0) : null;
@@ -185,8 +233,24 @@
     /* ------------------------------------------------- monitoring domains */
     const outside = (r) => (r.limit_max !== null && r.limit_max !== undefined && +r.value > +r.limit_max)
       || (r.limit_min !== null && r.limit_min !== undefined && +r.value < +r.limit_min);
+    // Deux corrections ici, toutes deux sur ce que le chiffre VEUT DIRE.
+    //
+    // 1. Une ligne de dd_env_monitoring est UN RELEVE -- un parametre, a une
+    //    station, pour une campagne. Une seule campagne a une seule station
+    //    produisait donc autant de "incidents" qu elle avait de parametres
+    //    hors limite. Le mot incident se lit comme un evenement distinct, et
+    //    gonflait mecaniquement le chiffre. Les libelles disent maintenant
+    //    "readings outside limit", ce que le compte mesure vraiment.
+    //
+    // 2. Le serveur marque chaque releve scorable ou non (une mesure sans
+    //    limite n est ni conforme ni non conforme). Ce drapeau n etait jamais
+    //    lu: un mois dont AUCUN releve n avait de limite imprimait un zero
+    //    mesure -- "aucun depassement" -- alors que rien n avait pu etre
+    //    evalue. On ne compte que les relevés evaluables, et un mois sans
+    //    aucun releve evaluable rend null, donc un tiret.
+    const scorableOf = (r) => r.scorable !== false;
     const exceed = (label, target, domain) => {
-      const rs = env.filter((r) => r.domain === domain && r.campaign_date);
+      const rs = env.filter((r) => r.domain === domain && r.campaign_date && scorableOf(r));
       const win = rs.filter((r) => inWin(r.campaign_date.slice(0, 7)));
       return row(label, 'no.', target, 'int',
         shown.map((m) => {
@@ -274,9 +338,9 @@
       {
         title: 'ENVIRONMENT (cross-ref PS3)',
         rows: [
-          exceed('Air-quality / dust exceedance incidents', '0 / month', 'air_quality'),
-          exceed('Noise / vibration exceedance incidents', '0 / month', 'noise'),
-          grvRow('Dust / noise complaints from communities', 'no.', '0 / month',
+          exceed('Air-quality / dust readings outside limit', '0 / month', 'air_quality'),
+          exceed('Noise / vibration readings outside limit', '0 / month', 'noise'),
+          grvRow('Environmental complaints (noise, vibration, pollution)', 'no.', '0 / month',
             (r) => ENV_NATURE.indexOf(r.nature) >= 0),
           absent('On-site soil / fuel / hazmat spill incidents', 'no.', '0', 'int'),
           absent('Spills reaching soil / watercourse', 'no.', '0', 'int'),
@@ -290,7 +354,7 @@
           hseRow('Wastewater discharged / treated (compliant)', 'm\u00b3', '100% compliant', 'effluent_m3'),
           derived('Water abstracted (construction)', 'm\u00b3', 'Within permit', waterOf),
           hseRow('Fuel consumption (Scope 1)', 'litres', 'No unexplained rise', 'diesel_l'),
-          derived('GHG emissions \u2014 Scope 1 / Scope 2', 'kg CO\u2082e', 'Report', ghgOf),
+          derived('GHG emissions \u2014 Scope 1 only', 'kg CO\u2082e', 'Report', ghgOf),
         ],
       },
       {
@@ -302,13 +366,13 @@
           absent('Average grievance resolution time', 'days', '\u226414', 'rate'),
           absent('Stakeholder engagement activities', 'no.', '\u22651 / month (community)', 'int'),
           absent('Community awareness sessions delivered', 'no.', 'Track', 'int'),
-          share('% local workforce', 'Maximise; track', 'hr_nationality', ['Nigerian']),
+          share('% Nigerian nationals', 'Maximise; track', 'hr_nationality', ['Nigerian']),
           share('% women in workforce', 'Track & improve', 'hr_gender', ['Female']),
           absent('SEA/SH allegations (aggregated)', 'no.', '0 from workers', 'int'),
           absent('PAPs compensated this period', 'no.', 'Per RAP schedule', 'int'),
           absent('% PAPs compensated vs. RAP census (cumulative)', '%', '100% before works on plot', 'pct1'),
           absent('Livelihood-restoration beneficiaries (active)', 'no.', 'Per LRP', 'int'),
-          row('RAP/LRP grievances open at period end', 'no.', 'Downward trend', 'int', nulls(), rapOpen),
+          row('RAP/LRP grievances open NOW (no status history)', 'no.', 'Downward trend', 'int', nulls(), rapOpen),
         ],
       },
       {
@@ -316,7 +380,7 @@
         rows: [
           absent('Security incidents \u2014 assets / personnel', 'no.', 'Log & report', 'int'),
           absent('Use-of-force events', 'no.', '0', 'int'),
-          grvRow('Community\u2013security interface concerns', 'no.', '0 substantiated',
+          grvRow('Community grievances logged as security issues', 'no.', 'Log all',
             (r) => r.nature === 'Security issues'),
           absent('% security workforce VPSHR-trained', '%', '100%', 'pct1'),
         ],

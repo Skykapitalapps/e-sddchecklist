@@ -1,0 +1,191 @@
+/* Le SMR : ce que chaque ligne mesure vraiment.
+ *
+ * sk-smr.js est un script de navigateur, pas un module. On lui fabrique ici le
+ * minimum dont il a besoin -- un `window`, un `dash` et des jeux de donnees --
+ * puis on lit les lignes qu il produit.
+ *
+ * Ces tests portent sur le SENS des chiffres, pas sur leur mise en forme. Un
+ * libelle qui promet autre chose que ce que le champ mesure est le defaut le
+ * plus couteux dans un rapport preteur, parce que le lecteur ne peut pas le
+ * voir : il lit un nombre sous un intitule et le croit.
+ *
+ * Aucune donnee reelle ici. Tout est invente.
+ */
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const SRC = path.join(__dirname, '..', 'client', 'public', 'esg-dash', 'js', 'sk-smr.js');
+
+/* Monte sk-smr.js sur des donnees fabriquees et rend ses lignes a plat. */
+function build(data, params) {
+  const win = {};
+  const dash = {
+    params: () => Object.assign({ org: '', site: '', period: 'ytd' }, params || {}),
+    data: (id) => (Object.prototype.hasOwnProperty.call(data, id)
+      ? { status: 'ok', data: data[id] }
+      : { status: 'missing', data: null }),
+  };
+  const ctx = { window: win, dash, console };
+  ctx.globalThis = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(SRC, 'utf8'), ctx, { filename: 'sk-smr.js' });
+  const out = win.SK.smrRows();
+  const flat = [];
+  (out.groups || []).forEach((g) => (g.rows || []).forEach((r) => flat.push(r)));
+  return { out, flat, byLabel: (s) => flat.find((r) => r.label && r.label.indexOf(s) >= 0) };
+}
+
+/* Un mois de registre HSE, sans deces, et un mois de clinique avec un deces.
+   Le second ne doit JAMAIS alimenter la ligne PS2.2. */
+const BASE = () => ({
+  // La fenetre de periode : c est elle qui donne ses colonnes au tableau.
+  // Sans elle, sk-smr rend 41 lignes toutes vides -- ce qui est correct, mais
+  // ne teste rien.
+  period: [{ window: 'current', from: '2026-11', to: '2026-11', label: 'Nov 2026' }],
+  erp_sites: [
+    { site: 'Y1', site_name: 'Yard One', project: 'ROAD1', project_name: 'Road Number One', org: 'Contractor' },
+    { site: 'Y2', site_name: 'Yard Two', project: 'ROAD2', project_name: 'Road Number Two', org: 'Contractor' },
+  ],
+  hse_month: [{ month: '2026-11', org: 'Contractor', site: null, fatalities: 0, diesel_l: 100 }],
+  ohs_month: [{ month: '2026-11', org: 'Contractor', site: 'Y1', ohs_fatalities: 1 }],
+  dd_grievances: [],
+  dd_env_monitoring: [],
+  hr_month: [],
+  hr_nationality: [],
+});
+
+test('un deces vu par la clinique ne devient pas un deces professionnel', () => {
+  const { byLabel } = build(BASE(), {});
+  const r = byLabel('Fatalities (worker)');
+  assert.ok(r, 'la ligne des deces doit exister');
+  // Le registre HSE dit 0. La clinique dit 1, sans lien au travail etabli.
+  // La ligne PS2.2 doit suivre le registre HSE.
+  assert.strictEqual(r.total, 0,
+    'la ligne doit valoir 0 (le registre HSE), pas 1 (la clinique)');
+});
+
+test('sans releve HSE la ligne des deces rend un tiret, pas un zero', () => {
+  const d = BASE();
+  d.hse_month = [];
+  const { byLabel } = build(d, {});
+  const r = byLabel('Fatalities (worker)');
+  assert.strictEqual(r.total, null,
+    'aucun registre HSE : la valeur est inconnue, donc null, jamais 0');
+});
+
+test('les depassements comptent des releves et le disent', () => {
+  const { flat } = build(BASE(), {});
+  const labels = flat.map((r) => r.label || '');
+  assert.ok(labels.some((l) => l.indexOf('readings outside limit') >= 0),
+    'le libelle doit dire "readings outside limit"');
+  assert.ok(!labels.some((l) => l.indexOf('exceedance incidents') >= 0),
+    'plus aucun libelle ne doit dire "exceedance incidents" : une ligne est un releve, pas un evenement');
+});
+
+test('un mois dont aucun releve n est evaluable rend un tiret, pas zero', () => {
+  const d = BASE();
+  // Deux relevés d air sans aucune limite : ni conformes ni non conformes.
+  d.dd_env_monitoring = [
+    { domain: 'air_quality', campaign_date: '2026-11-10', value: 7, limit_max: null, limit_min: null, scorable: false, is_baseline: false, org: 'Contractor', site: 'Y1' },
+    { domain: 'air_quality', campaign_date: '2026-11-10', value: 9, limit_max: null, limit_min: null, scorable: false, is_baseline: false, org: 'Contractor', site: 'Y1' },
+  ];
+  const { byLabel } = build(d, {});
+  const r = byLabel('Air-quality / dust readings outside limit');
+  assert.ok(r, 'la ligne air doit exister');
+  assert.strictEqual(r.total, null,
+    'rien n etait evaluable : la valeur est inconnue, pas un zero rassurant');
+});
+
+test('un releve evaluable hors limite est bien compte', () => {
+  const d = BASE();
+  d.dd_env_monitoring = [
+    { domain: 'air_quality', campaign_date: '2026-11-10', value: 50, limit_max: 10, limit_min: null, scorable: true, is_baseline: false, org: 'Contractor', site: 'Y1' },
+    { domain: 'air_quality', campaign_date: '2026-11-10', value: 2, limit_max: 10, limit_min: null, scorable: true, is_baseline: false, org: 'Contractor', site: 'Y1' },
+  ];
+  const { byLabel } = build(d, {});
+  const r = byLabel('Air-quality / dust readings outside limit');
+  assert.strictEqual(r.total, 1, 'un seul des deux releves depasse sa limite');
+});
+
+test('aucune ligne ne promet un Scope 2 qui n est pas calcule', () => {
+  const { flat } = build(BASE(), {});
+  const ghg = flat.find((r) => (r.label || '').indexOf('GHG emissions') >= 0);
+  assert.ok(ghg, 'la ligne GHG doit exister');
+  assert.ok(ghg.label.indexOf('Scope 2') < 0,
+    'le libelle ne doit pas promettre un Scope 2 : electricity_kwh est nul et le facteur reseau n est jamais lu');
+});
+
+test('la nationalite n est plus presentee comme de la main d oeuvre locale', () => {
+  const { flat } = build(BASE(), {});
+  const labels = flat.map((r) => r.label || '');
+  assert.ok(!labels.some((l) => l.indexOf('% local workforce') >= 0),
+    'plus de "% local workforce" : le champ lit la nationalite, pas la commune d origine');
+  assert.ok(labels.some((l) => l.indexOf('% Nigerian nationals') >= 0),
+    'le libelle doit nommer ce qui est reellement mesure');
+});
+
+test('la ligne RAP dit qu elle compte l etat actuel', () => {
+  const { flat } = build(BASE(), {});
+  const r = flat.find((x) => (x.label || '').indexOf('RAP/LRP') >= 0);
+  assert.ok(r, 'la ligne RAP doit exister');
+  assert.ok(r.label.indexOf('NOW') >= 0 || r.label.indexOf('no status history') >= 0,
+    'le registre ne garde pas d historique : le libelle ne doit pas promettre un etat a la cloture');
+});
+
+test('la ligne securite ne compare plus un compte a une cible "substantiated"', () => {
+  const { flat } = build(BASE(), {});
+  const r = flat.find((x) => (x.label || '').indexOf('security') >= 0);
+  assert.ok(r, 'la ligne securite doit exister');
+  assert.ok(String(r.target || '').indexOf('substantiated') < 0,
+    'rien n enregistre le caractere fonde d une doleance : la cible ne peut pas le supposer');
+});
+
+/* --- le defaut de vocabulaire entre les deux registres --- */
+
+test('choisir le nom long d une route trouve les doleances enregistrees sous son code', () => {
+  const d = BASE();
+  d.dd_grievances = [
+    { org: 'ROAD1', site: 'Section A', received_on: '2026-11-05', status: 'open', nature: 'Other' },
+    { org: 'ROAD1', site: 'Section A', received_on: '2026-11-08', status: 'open', nature: 'Other' },
+  ];
+  // Le menu propose le nom long ; le registre porte le code.
+  const { byLabel } = build(d, { org: 'Road Number One' });
+  const r = byLabel('Community grievances received');
+  assert.strictEqual(r.total, 2,
+    'les deux doleances doivent etre vues : "Road Number One" et "ROAD1" sont la meme route');
+});
+
+test('une route ne ramasse pas les doleances de l autre', () => {
+  const d = BASE();
+  d.dd_grievances = [
+    { org: 'ROAD1', site: 'Section A', received_on: '2026-11-05', status: 'open', nature: 'Other' },
+    { org: 'ROAD2', site: 'Section B', received_on: '2026-11-06', status: 'open', nature: 'Other' },
+  ];
+  const { byLabel } = build(d, { org: 'Road Number Two' });
+  const r = byLabel('Community grievances received');
+  assert.strictEqual(r.total, 1,
+    'seule la doleance de la deuxieme route compte');
+});
+
+test('un nom abrege rejoint le nom complet sans melanger deux routes', () => {
+  const d = BASE();
+  d.erp_sites = [
+    { site: 'Y1', site_name: 'Yard One', project: 'SB', project_name: 'Sokoto-Badagry Super Highway', org: 'Contractor' },
+  ];
+  d.dd_grievances = [
+    { org: 'Sokoto Badagry', site: 'Sec', received_on: '2026-11-05', status: 'open', nature: 'Other' },
+  ];
+  const { byLabel } = build(d, { org: 'Sokoto-Badagry Super Highway' });
+  const r = byLabel('Community grievances received');
+  assert.strictEqual(r.total, 1,
+    '"Sokoto Badagry" et "Sokoto-Badagry Super Highway" sont la meme route');
+});
+
+test('le tableau garde ses 41 lignes', () => {
+  const { flat } = build(BASE(), {});
+  assert.strictEqual(flat.length, 41,
+    'le modele du SMR a 41 lignes : aucune correction ne doit en ajouter ni en retirer');
+});
