@@ -2655,8 +2655,22 @@ dash.calc('hr_now', {
     // One figure here CAN answer the site filter, because the monthly report
     // breaks headcount down by site. Nothing else on the tab can.
     const sc = (scope || [])[0] || {};
-    const siteScoped = !!(sc.site && sc.site_headcount !== null && sc.site_headcount !== undefined);
-    const active = siteScoped ? sc.site_headcount : companyActive;
+    // UNE ROUTE RETRECIT AUTANT QU UN CHANTIER.
+    //
+    // Cette condition exigeait un SITE. Choisir seulement une route ne la
+    // declenchait donc pas, et la ligne suivante retombait sur companyActive:
+    // le tableau affichait l effectif de TOUTE la societe sous le nom d une
+    // seule route. Un chiffre faux se lit beaucoup plus mal qu un tiret, parce
+    // que rien n avertit le lecteur.
+    const retreci = !!(sc.site || sc.org);
+    // Le releve mensuel ventile l effectif par chantier, donc filter_scope sait
+    // le sommer sur ce que la selection atteint. Lui seul le peut ici.
+    const ventile = sc.site_headcount !== null && sc.site_headcount !== undefined;
+    const siteScoped = retreci && ventile;
+    // Retreci mais hors de portee du registre: NULL, jamais le total societe.
+    // C est le point qui manquait -- sans lui, toute selection que la source ne
+    // sait pas lire reaffichait le chiffre de l entreprise sous son nom.
+    const active = retreci ? (ventile ? sc.site_headcount : null) : companyActive;
     const female = pick(gender, ['Female']);
     const male = pick(gender, ['Male']);
     const genderUnknown = pick(gender, ['Not recorded', 'Unknown', 'Not specified']);
@@ -2682,9 +2696,14 @@ dash.calc('hr_now', {
       // divisions, qualite du registre -- cesse de pouvoir repondre, et sa
       // carte quitte la page au lieu d afficher le total entreprise sous le
       // nom du chantier. L effectif, lui, se ventile et reste.
-      company_scope_ok: siteScoped ? 'no' : 'yes',
-      scope_label: siteScoped ? (sc.site_name || sc.org) : null,
-      active_sites: siteScoped ? (sc.site_yards || 1) : (r.active_sites == null ? null : +r.active_sites),
+      // On lit ici "retreci" et non "siteScoped": des qu une ROUTE ou un
+      // chantier est choisi, tout ce que la source ne ventile PAS doit quitter
+      // la page. Sur siteScoped, une route dont le registre ne sait rien dire
+      // rouvrait toutes les cartes company-wide sous son nom.
+      company_scope_ok: retreci ? 'no' : 'yes',
+      scope_label: retreci ? (sc.site_name || sc.org) : null,
+      // reach_yards couvre la route; site_yards ne vaut que pour un chantier.
+      active_sites: siteScoped ? (sc.site_yards || sc.reach_yards || 1) : (r.active_sites == null ? null : +r.active_sites),
       company_active_sites: r.active_sites == null ? null : +r.active_sites,
       subcontractors: subcon || null,
       subcontractor_pct: hrPct(subcon, companyActive),

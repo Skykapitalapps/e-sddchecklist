@@ -100,9 +100,21 @@
     const kind = /^ROLLUP:/.test(picked) ? 'rollup'
       : (named && named.site_type === 'Project section') ? 'section'
       : 'site';
+    // Un chantier seul ne porte ni doleance ni suivi environnemental: les deux
+    // sont enregistres par sous-section. Quand il appartient a une section, on
+    // garde sa section a part; le document la donne alors en total, avec tous
+    // les chantiers qu elle contient, au lieu de "rien, choisissez la section".
+    const chiffreSection = named && named.project && named.section
+      ? ((String(named.section).match(/(\d+)/) || [])[1] || null) : null;
+    const sectionCode = chiffreSection ? 'ROLLUP:' + named.project + ':' + chiffreSection : null;
+    const sectionLabel = chiffreSection
+      ? 'Section ' + chiffreSection + ' of ' + (named.project_name || named.org_name || named.project)
+      : null;
     return {
       kind,
       code: picked,
+      sectionCode,
+      sectionLabel,
       // Si la ligne de la liste manque, on ne laisse JAMAIS sortir le code
       // brut: "ROLLUP:LCCH:1" en titre d un document qui part chez un preteur
       // ne veut rien dire pour personne. On relit le chiffre dans le code.
@@ -281,9 +293,21 @@
     return a;
   };
 
+  // Doleances et suivi environnemental se lisent sur la SECTION. Quand le
+  // document porte un chantier qui en fait partie, ces deux chiffres sont donc
+  // ceux de sa section entiere -- et la page le dit. L effectif et le HSE, eux,
+  // restent ceux du chantier.
+  const sectionFor = (m) => (m.kind === 'site' && m.sectionCode)
+    ? Object.assign({}, m, { kind: 'rollup', code: m.sectionCode, label: m.sectionLabel, viaYard: true })
+    : m;
+  const viaNote = (m) => (m.kind === 'site' && m.sectionCode)
+    ? ' Logged against sub-sections, so this figure is the total of ' + m.sectionLabel
+      + ': every yard and sub-section it holds, not this yard alone.'
+    : '';
+
   const buildKpis = (m, wf, cl) => {
-    const g = (typeof SK.sectionGrievances === 'function') ? SK.sectionGrievances(m) : null;
-    const e = (typeof SK.sectionEnv === 'function') ? SK.sectionEnv(m) : null;
+    const g = (typeof SK.sectionGrievances === 'function') ? SK.sectionGrievances(sectionFor(m)) : null;
+    const e = (typeof SK.sectionEnv === 'function') ? SK.sectionEnv(sectionFor(m)) : null;
 
     const women = (wf.gender || []).filter((r) => /^f/i.test(r.name))[0];
     const dead = cl && cl.fatalities !== null && cl.fatalities !== undefined ? cl.fatalities : null;
@@ -484,14 +508,15 @@
           + 'its ' + what.toLowerCase() + ' either.');
   };
   const buildGrievances = (m) => {
-    const g = (typeof SK.sectionGrievances === 'function') ? SK.sectionGrievances(m) : null;
+    const sm = sectionFor(m);
+    const g = (typeof SK.sectionGrievances === 'function') ? SK.sectionGrievances(sm) : null;
     if (!g) {
-      return block('Community grievances', whyEmpty(m, 'Grievances'));
+      return block('Community grievances', whyEmpty(sm, 'Grievances'));
     }
 
     const b = block('Community grievances',
       'Grievance register, read on ' + SK.format(g.asOf, 'date') + '. Logged against '
-      + g.sites.join(', ') + '.');
+      + g.sites.join(', ') + '.' + viaNote(m));
     b.append(bigNumber(g.total,
       ' ' + plural(g.total, 'grievance', 'grievances') + ' logged against this section'));
     b.append(facts([
@@ -550,14 +575,15 @@
      applicable ne peut ni passer ni echouer, et la compter comme conforme
      serait declarer propre ce qui n a jamais ete juge. */
   const buildEnv = (m) => {
-    const e = (typeof SK.sectionEnv === 'function') ? SK.sectionEnv(m) : null;
+    const sm = sectionFor(m);
+    const e = (typeof SK.sectionEnv === 'function') ? SK.sectionEnv(sm) : null;
     if (!e) {
-      return block('Environmental monitoring', whyEmpty(m, 'Environmental readings'));
+      return block('Environmental monitoring', whyEmpty(sm, 'Environmental readings'));
     }
 
     const b = block('Environmental monitoring', e.campaigns.length
       ? plural(e.campaigns.length, 'Campaign', 'Campaigns') + ' read: '
-        + e.campaigns.join(', ') + '.'
+        + e.campaigns.join(', ') + '.' + viaNote(m)
       : null);
     b.append(facts([
       ['Readings', num(e.readings)],

@@ -243,10 +243,26 @@
         const host = window.parent && window.parent !== window ? window.parent.document : null;
         const cFrame = host && host.querySelector('iframe[title="Corridor environmental monitoring"]');
         const cDoc = cFrame && cFrame.contentDocument;
-        const svgs = cDoc ? ['c-ratio', 'c-profile', 'c-texture']
-          .map((id) => { const el = cDoc.getElementById(id); return el && el.querySelector('svg'); })
-          .filter(Boolean) : [];
-        if (envPanel && svgs.length) {
+        // Les trois figures, ou la RAISON de l absence de chacune. La page
+        // corridor porte son propre message quand une figure n a rien a montrer
+        // ("covers LCCH only..."); l export le jetait en silence, et le PDF ne
+        // montrait qu une figure sur trois sans jamais dire pourquoi. Sur le
+        // perimetre Sokoto-Badagry, le profil et le triangle n ont pas de donnees
+        // dans le paquet: c est vrai, et le document doit le dire.
+        const FIGURES = [
+          ['c-ratio', 'How far each reading is from its limit'],
+          ['c-profile', 'The profile along the corridor'],
+          ['c-texture', 'The soil texture triangle'],
+        ];
+        const figures = cDoc ? FIGURES.map(([id, nom]) => {
+          const el = cDoc.getElementById(id);
+          const svg = el && el.querySelector('svg');
+          if (svg) return { nom, svg };
+          const msg = el && el.querySelector('.empty');
+          return { nom, svg: null, raison: msg ? msg.textContent : 'No figure for this selection.' };
+        }) : [];
+        const svgs = figures.filter((f) => f.svg).map((f) => f.svg);
+        if (envPanel && figures.length) {
           const block = document.createElement('section');
           block.className = 'sk-card sk-corridor-print';
           const h = document.createElement('h3');
@@ -266,6 +282,12 @@
             wrap.style.marginTop = '10px';
             wrap.appendChild(copy);
             block.appendChild(wrap);
+          });
+          figures.filter((f) => !f.svg).forEach((f) => {
+            const p = document.createElement('p');
+            p.className = 'sk-sec-note';
+            p.textContent = f.nom + ': ' + f.raison;
+            block.appendChild(p);
           });
           envPanel.appendChild(block);
           injected.push(block);

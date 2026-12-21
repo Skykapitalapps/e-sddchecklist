@@ -587,12 +587,27 @@
   // reste d accord avec le menu des chantiers au lieu de se vider.
   const currentDigit = (rows, site) => {
     if (!site) return '';
+    // Le chiffre se lit dans le code lui-meme. Une section sans ligne de rollup
+    // dans le registre a pourtant un code: l aller-retour par rows faisait
+    // afficher "toutes les sections" juste apres l avoir choisie.
+    const roll = /^ROLLUP:[^:]+:(\d+)$/.exec(String(site));
+    if (roll) return roll[1];
     if (String(site).startsWith('ROLLUP:')) {
       const r = rows.find((x) => x.site === site);
       return r && r.rollup_digit ? String(r.rollup_digit) : '';
     }
     const y = rows.find((x) => x.site === site);
     return (y && DIGIT(y.section)) || '';
+  };
+
+  // Le code d une section, ROLLUP:<sigle>:<chiffre>, sans attendre une ligne de
+  // rollup. Le sigle est celui du registre (LCCH, SBSH), que le menu n affiche
+  // pas: le document le lit par ce sigle pour retrouver les sous-sections.
+  const sectionCodeOf = (rows, org, digit) => {
+    if (!org || !digit) return null;
+    const paires = pairsOf(rows);
+    const porte = rows.find((r) => r.project && sameRoad(r, org, paires));
+    return 'ROLLUP:' + (porte ? porte.project : org) + ':' + digit;
   };
 
   dash.draw('f_section', (sel) => {
@@ -618,12 +633,15 @@
     sel.onchange = () => {
       const d = sel.value;
       if (!d) { dash.setParams({ site: null }); return; }
-      const code = rollupOf(rows, org, d);
-      // Pas de rollup pour ce numero -- une section a sous-section unique n en
-      // recoit pas: on prend alors le seul chantier qui la porte.
+      // Une section reste une SECTION, meme quand elle ne porte qu un chantier.
+      //
+      // Le repli d avant ramenait le menu sur ce chantier unique: la section
+      // sortait alors comme un chantier, et ses doleances -- enregistrees par
+      // sous-section, jamais par chantier -- y valaient "rien", avec un message
+      // qui disait de selectionner la section qu on venait justement de choisir.
+      const code = rollupOf(rows, org, d) || sectionCodeOf(rows, org, d);
       if (code) { dash.setParams({ site: code }); return; }
-      const only = inOrg.filter((r) => DIGIT(r.section) === d);
-      dash.setParams({ site: only.length === 1 ? only[0].site : null });
+      dash.setParams({ site: null });
     };
   });
 
