@@ -2,6 +2,9 @@
 // routes and any owner-only page can never disagree about who that is.
 // The server has its own copy in server/workspace.js (OWNER / isOwner) -- the
 // client check only hides things, it never grants anything.
+// Copie d affichage seulement : le serveur tranche avec SA constante (variable
+// OWNER_USERNAME). Si elle change la-bas sans changer ici, le bouton Enter et
+// le bandeau de pilotage se trompent de compte.
 export const OWNER = 'rudy.choufani@skykapital.com';
 
 export const isOwner = user => user?.username === OWNER;

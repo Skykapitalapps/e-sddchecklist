@@ -204,6 +204,11 @@ const TENANT_TABLES = new Set([
   // and deleted every other client's activities. Its workspace_id column comes
   // from scripts/add-session-security.sql (which also creates the table).
   'esg_activities',
+  // Les chiffres recus de l ERP d un client (scripts/create-es-feed-tables.sql).
+  // Ranges ici AVANT la premiere route qui les lira : le filtrage par espace
+  // doit etre le defaut, pas un souvenir. Le script d importation, lui, passe
+  // par son propre client brut et etiquette chaque ligne lui-meme.
+  'es_feed_sources', 'es_feed_sites', 'es_feed_site_months',
 ]);
 
 // A Supabase client bound to one workspace.

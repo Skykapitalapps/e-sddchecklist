@@ -97,13 +97,30 @@ export function corridorSectionsFor(filter, sites) {
   const partout = { sections: null, label: 'All sections', exact: true, why: null };
   if (!org && !site) return partout;
 
-  // A whole sub-section: the rollup row carries the project and the digit.
+  // A whole sub-section. Le CODE porte lui-meme la route et le chiffre
+  // (ROLLUP:<sigle>:<chiffre>) : on le lit d abord, parce que le menu sait
+  // desormais designer une section SANS ligne de rollup au registre (une
+  // section a sous-section unique, comme Sokoto-Badagry 1 et 2). Chercher la
+  // ligne d abord repondait null pour elles, avec un message faux -- "does
+  // not appear in the corridor files" -- alors que SBS-S1 est mesuree.
   if (site.startsWith('ROLLUP:')) {
+    const code = /^ROLLUP:([^:]+):(\d+)$/.exec(site);
     const r = rows.find((x) => x.site === site);
-    const sec = r && CORRIDOR_OF(r.rollup_project, r.rollup_digit);
-    return sec
-      ? { sections: [sec], label: 'Section ' + r.rollup_digit, exact: true, why: null }
-      : { ...partout, exact: false, why: 'that section does not appear in the corridor files' };
+    const digit = (code && code[2]) || (r && r.rollup_digit) || null;
+    const sec = digit && CORRIDOR_OF((code && code[1]) || (r && r.rollup_project), digit);
+    if (sec && MESUREES.includes(sec)) {
+      return { sections: [sec], label: 'Section ' + digit, exact: true, why: null };
+    }
+    // La section existe au registre mais n a aucun point de mesure (Sokoto-
+    // Badagry section 3) : restreindre dessus viderait les trois figures sous
+    // une pastille "exacte". On montre tout, et on dit pourquoi.
+    return {
+      ...partout,
+      exact: false,
+      why: sec
+        ? 'no sampling point falls in that section yet'
+        : 'that section does not appear in the corridor files',
+    };
   }
 
   // One yard: it can only answer for its section, which is wider than it.
@@ -115,6 +132,15 @@ export function corridorSectionsFor(filter, sites) {
       return {
         sections: [sec], exact: false, label: (r.site_name || site) + ' → section ' + digit,
         why: 'the corridor files stop at the section: a yard has no sampling points of its own',
+      };
+    }
+    // Rattache a une section, mais aucun point de mesure dedans (les chantiers
+    // de Sokoto-Badagry section 3) : le dire. L ancien message -- "is not
+    // attached" -- etait faux pour eux.
+    if (sec) {
+      return {
+        ...partout, exact: false,
+        why: 'no sampling point falls in the section of ' + (r.site_name || site) + ' yet',
       };
     }
     // 43 of the 65 yards carry no project or section at all. Narrowing on a
@@ -132,7 +158,20 @@ export function corridorSectionsFor(filter, sites) {
     .map((x) => CORRIDOR_OF(x.project || x.rollup_project, DIGIT_OF(x.section) || x.rollup_digit))
     .filter((s) => s && s.startsWith(axis + '-')))].sort();
   const gardees = mesurees(uniq);
-  if (gardees.length) return { sections: gardees, label: org, exact: true, why: null };
+  if (gardees.length) {
+    // Une section nommee au registre mais jamais echantillonnee (Sokoto-
+    // Badagry 3) est retiree du perimetre : le dire, sinon la pastille
+    // "2 sections" a l air de se tromper de compte.
+    const retirees = uniq.length - gardees.length;
+    return {
+      sections: gardees, label: org, exact: true,
+      why: retirees
+        ? retirees + (retirees === 1
+          ? ' section of this road has no sampling point yet and is left out'
+          : ' sections of this road have no sampling point yet and are left out')
+        : null,
+    };
+  }
   // Le registre nomme des sections, mais aucune n a ete echantillonnee.
   return {
     ...partout,
@@ -287,6 +326,18 @@ export default function CorridorPanel({
     stations: feed.ratio?.dict?.station?.length || 0,
   } : null;
 
+  // La fenetre du tableau de bord peut ne croiser AUCUNE campagne -- les
+  // releves s arretent la ou ils s arretent (Q3 2026 aujourd hui). Les trois
+  // figures montrent alors tout, et il faut le dire en toutes lettres : sans
+  // cette ligne, le filtre de periode a simplement l air casse.
+  const periodLabels = feed?.ratio?.dict?.period || null;
+  const periodNote = state === 'live' && from && to
+    && Array.isArray(periodLabels) && periodLabels.length
+    && !corridorPeriodsFor(from, to, periodLabels)
+    ? 'No corridor campaign falls between ' + from + ' and ' + to
+      + ': the three figures keep showing every campaign, references included.'
+    : null;
+
   return (
     <>
       <div className="flex items-center gap-2 flex-wrap justify-end">
@@ -300,9 +351,12 @@ export default function CorridorPanel({
               : scope.sections.length + ' sections'}
           </Pill>
         )}
+        {/* Ces deux comptes couvrent TOUT le corridor, expres : ils decrivent
+            le paquet recu, pas la selection. Le dire dans le libelle, sinon
+            ils contredisent les figures filtrees. */}
         {state === 'live' && counts && (
           <>
-            <Pill tone="navy">{counts.valeurs.toLocaleString('en-US')} comparable values</Pill>
+            <Pill tone="navy">{counts.valeurs.toLocaleString('en-US')} comparable values across the corridor</Pill>
             <Pill tone="navy">{counts.stations.toLocaleString('en-US')} stations</Pill>
           </>
         )}
@@ -319,6 +373,14 @@ export default function CorridorPanel({
           {scope.label}
           {' — '}
           {scope.why}.
+        </p>
+      )}
+
+      {/* La fenetre de periode sans campagne : dit ici, une fois, plutot que
+          laisse a deviner devant trois figures trop pleines. */}
+      {periodNote && (
+        <p className="mt-2 text-[12.5px] leading-relaxed" style={{ color: '#74777c' }}>
+          {periodNote}
         </p>
       )}
 

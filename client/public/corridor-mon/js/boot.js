@@ -89,8 +89,11 @@ window.CORRIDOR = (function () {
       });
       var st = document.getElementById('stat');
       if (st && payload.ratio) {
+        // "whole corridor" en toutes lettres : ces comptes decrivent le paquet
+        // recu, jamais la selection, et sans le dire ils contredisent les
+        // figures filtrees au-dessus.
         st.textContent = payload.ratio.rows.length.toLocaleString('en-US')
-          + ' comparable values · '
+          + ' comparable values across the whole corridor · '
           + payload.ratio.dict.station.length.toLocaleString('en-US') + ' stations · '
           // built_from est ecrit DANS le paquet, qui vit dans le bucket prive
           // et porte encore son libelle francais. On le rend en anglais a

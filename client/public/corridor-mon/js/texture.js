@@ -312,6 +312,9 @@
 
   function fillSelects() {
     var s = document.getElementById('t-section');
+    // Garder la section choisie : chaque filtre du tableau de bord rejoue
+    // fillSelects, et sans cela le choix du lecteur revenait a "All sections".
+    var gardeSection = s.value;
     // replaceChildren: setScope redessine, donc fillSelects peut tourner
     // plusieurs fois et sans cela les options se dupliquaient.
     s.replaceChildren();
@@ -329,6 +332,9 @@
       });
     }
     s.disabled = visibles.length <= 1;
+    // Restauree seulement si encore offerte : une section sortie du perimetre
+    // retombe sur "All sections", qui veut dire "toutes celles du perimetre".
+    if (gardeSection && visibles.indexOf(gardeSection) !== -1) s.value = gardeSection;
   }
 
   function buildContext() {
