@@ -193,6 +193,36 @@ const siteOfOrg = (s, org) => {
   });
 };
 
+/* Les chantiers qu une ROUTE atteint, quand aucun chantier n est choisi.
+
+   Choisir "Sokoto-Badagry Super Highway" seul laissait les cartes RH et
+   cliniques sur leur chiffre entreprise -- donc sur un tiret des que la carte
+   refusait de donner un total global sous un nom de route. Le proprietaire
+   lisait une page vide pour une route ou des milliers de gens travaillent.
+
+   Le raisonnement etait: avec 43 chantiers sur 65 sans projet, additionner
+   ceux qu on connait et appeler cela "le total de la route" sous-estime sans
+   le dire. C est juste. Mais se taire n est pas mieux: un tiret ne distingue
+   pas "rien a signaler" d une source non ventilee.
+
+   On additionne donc ce qui est reellement rattache, ET la carte dit ce que
+   cela couvre -- combien de chantiers sur combien. Un total annonce comme
+   partiel est une information; un tiret n en est pas une.
+
+   DELIBEREMENT A PART de siteKeys(): siteOk() vaut `!k || k.has(r.site)`, donc
+   rendre des cles ici ferait tomber toutes les lignes de niveau ENTREPRISE
+   (site null) et ajouterait des tirets au lieu d en retirer. Seules les
+   sources reellement ventilees par chantier passent par ici. */
+const roadKeys = () => {
+  const { org, site } = dash.params();
+  if (site || !org) return null;
+  const d = (typeof window !== 'undefined' ? window : globalThis).SK_DATA;
+  const erp = (d && Array.isArray(d.erp_sites)) ? d.erp_sites : [];
+  const keys = new Set();
+  erp.forEach((s) => { if (s.site && siteOfOrg(s, org)) keys.add(s.site); });
+  return keys.size ? keys : null;
+};
+
 const orgOk = (r) => {
   const { org, site } = dash.params();
   if (!org) return true;
@@ -2398,7 +2428,11 @@ const skSiteName = (v) => String(v === null || v === undefined ? '' : v).trim().
                Un chantier absent du registre n est pas un chantier vide: la
                carte peut le nommer au lieu de compter le reste comme le tout. */
 const hrScope = () => {
-  const keys = siteKeys();
+  // roadKeys en second recours: une route choisie seule atteint ses chantiers
+  // au lieu de retomber sur le chiffre entreprise. C est la seule facon
+  // d avoir un effectif par route, le registre RH etant nomme par chantier.
+  const parRoute = !dash.params().site && !!dash.params().org;
+  const keys = siteKeys() || roadKeys();
   const reg = skRawRows('reg_sites');
   const asof = (reg.find((r) => r.snapshot_on) || {}).snapshot_on || null;
   if (!keys) return { filtered: false, names: null, label: null, asof, yards: null, missing: [] };
@@ -2408,12 +2442,24 @@ const hrScope = () => {
   const held = new Set(reg.map((r) => skSiteName(r.site_name)));
   const named = erp.find((s) => s.site === site)
     || skRawRows('dd_sites').find((s) => s.site === site) || null;
+  // Sous une ROUTE, la couverture doit etre dite: le registre nomme bien plus
+  // de chantiers que la route n en revendique, et un total qui ne couvre qu une
+  // partie ne doit pas se lire comme le tout.
+  const nommes = new Set(skRawRows('hr_sites').map((r) => skSiteName(r.name)));
+  const atteints = new Set(reached.map((s) => skSiteName(s.site_name)));
   return {
     filtered: true,
-    names: new Set(reached.map((s) => skSiteName(s.site_name))),
-    label: (named && named.site_name) || site || null,
+    road: parRoute,
+    names: atteints,
+    label: parRoute
+      ? (dash.params().org || null)
+      : ((named && named.site_name) || site || null),
     asof,
     yards: reached.length,
+    // Combien de chantiers le registre RH nomme en tout, pour que la carte
+    // puisse dire "N des M chantiers declarants".
+    named_total: nommes.size || null,
+    named_here: [...atteints].filter((n) => nommes.has(n)).length,
     missing: reached.filter((s) => !held.has(skSiteName(s.site_name))).map((s) => s.site_name),
   };
 };
@@ -2455,7 +2501,19 @@ const hrNote = (source, sc, why) => {
       ? base + ' \u00b7 ' + (sc.yards - sc.missing.length) + ' of ' + sc.yards + ' yards'
       : base;
   }
-  if (source === 'monthly-site') return who + ' \u00b7 monthly HR report';
+  if (source === 'monthly-site') {
+    const base = who + ' \u00b7 monthly HR report';
+    // Sous une ROUTE, dire la couverture. Le registre nomme bien plus de
+    // chantiers que la route n en revendique -- 43 des 65 n ont ni projet ni
+    // section -- et un total partiel annonce comme un tout est exactement le
+    // defaut que ce tableau de bord s interdit. Un total dont la couverture est
+    // dite reste une information; un tiret n en est pas une.
+    if (sc.road && sc.named_total) {
+      return base + ' \u00b7 ' + sc.named_here + ' of ' + sc.named_total
+        + ' reporting yards attach to this road';
+    }
+    return base;
+  }
   return who;
 };
 

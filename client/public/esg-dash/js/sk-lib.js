@@ -406,13 +406,115 @@
   // ecrite ici: une liste en dur se serait desynchronisee du registre au
   // premier projet ajoute.
   const CONTRACTOR = 'Hitech Construction';
+  // UNE ROUTE, UNE ENTREE.
+  //
+  // Le menu en affichait QUATRE pour deux routes, parce que trois registres
+  // l ecrivent de trois facons et que le menu groupait sur la valeur brute:
+  //
+  //   registre ERP        project 'LCCH'   project_name 'Lagos-Calabar Coastal Road'
+  //   doleances           org     'LCCH'   ... mais org 'Sokoto Badagry' pour l autre
+  //   lignes de rollup    org     = le NOM LONG
+  //
+  // D ou "LCCH" et "Lagos-Calabar Coastal Road" cote a cote, et "Sokoto
+  // Badagry" a cote de "Sokoto-Badagry Super Highway". Ce n etait pas qu une
+  // laideur: les deux entrees ne rendaient pas la meme chose. Choisir le code
+  // court ne trouvait aucun chantier du registre ERP, donc toute section a
+  // sous-section unique -- qui n a pas de rollup -- disparaissait du menu
+  // Section.
+  //
+  // C est le NOM LONG qui est emis, parce que lui seul rejoint les deux
+  // registres: il est relie au code ERP par la paire (project, project_name),
+  // et a l ecriture des doleances par prefixe normalise ("Sokoto Badagry" est
+  // un prefixe de "Sokoto-Badagry Super Highway", alors que "SBSH" ne l est
+  // pas). Partir du code court aurait laisse Sokoto orphelin.
+  const NRM = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+  // Une ligne appartient-elle a la route choisie ?
+  //
+  // Le menu emet le nom long. Les lignes, elles, l ecrivent de trois facons:
+  // le registre ERP met le contractant dans org et la route dans project_name,
+  // les doleances mettent le code court ou une forme abregee, les rollups le
+  // nom long. Comparer org seul ne rend donc rien pour deux registres sur
+  // trois.
+  // La table des paires que les registres affirment: 'LCCH' <-> son nom long.
+  // Indispensable, car un code court NE PREFIXE PAS son nom long -- "lcch" n a
+  // rien de commun avec "lagoscalabarcoastalroad". Seul le registre peut dire
+  // que ce sont la meme route. Le prefixe, lui, ne sert qu aux abregements
+  // ("Sokoto Badagry" dans "Sokoto-Badagry Super Highway").
+  const pairsOf = (rows) => {
+    const m = new Map();
+    const lier = (a, b) => {
+      if (!a || !b) return;
+      const x = NRM(a);
+      const y = NRM(b);
+      if (!x || !y) return;
+      if (!m.has(x)) m.set(x, new Set());
+      if (!m.has(y)) m.set(y, new Set());
+      m.get(x).add(y);
+      m.get(y).add(x);
+    };
+    rows.forEach((r) => {
+      lier(r.project, r.project_name);
+      lier(r.rollup_project, r.org);
+      lier(r.org, r.org_name);
+    });
+    return m;
+  };
+
+  const sameRoad = (r, org, pairs) => {
+    if (!org) return true;
+    const want = NRM(org);
+    if (!want) return true;
+    const alias = (pairs && pairs.get(want)) || null;
+    return [r.org, r.org_name, r.project, r.project_name, r.rollup_project]
+      .some((v) => {
+        const h = NRM(v);
+        if (!h) return false;
+        if (h === want) return true;
+        // Ce que le registre lui-meme relie.
+        if (alias && alias.has(h)) return true;
+        // Et une simple abreviation, dans un sens ou dans l autre. Deux routes
+        // distinctes different des le premier mot, donc rien ne se melange.
+        return h.startsWith(want) || want.startsWith(h);
+      });
+  };
+
+  const roadsOf = (rows) => {
+    // Les paires que le registre ERP affirme: la source la plus sure.
+    const longOf = new Map();
+    rows.forEach((r) => {
+      if (r.project && r.project_name) longOf.set(NRM(r.project), r.project_name);
+      if (r.rollup_project && r.org) longOf.set(NRM(r.rollup_project), r.org);
+    });
+    const canon = (v) => {
+      const n = NRM(v);
+      if (!n) return null;
+      if (longOf.has(n)) return longOf.get(n);
+      // Un nom deja long, ou une ecriture abregee qui le prefixe.
+      for (const nom of longOf.values()) {
+        const h = NRM(nom);
+        if (h === n || h.startsWith(n) || n.startsWith(h)) return nom;
+      }
+      return v;
+    };
+    const vues = new Map();
+    rows.forEach((r) => {
+      [r.org, r.project, r.project_name, r.rollup_project].forEach((v) => {
+        if (!v || v === CONTRACTOR) return;
+        const nom = canon(v);
+        if (!nom || nom === CONTRACTOR) return;
+        if (!vues.has(nom)) vues.set(nom, nom);
+      });
+    });
+    return [...vues.keys()].sort((a, b) => d3.ascending(a, b));
+  };
+
   dash.draw('f_org', (sel) => {
     const { status, rows } = filterSites();
-    const orgs = d3.groups(rows, (r) => r.org)
-      .map(([org, rs]) => ({ org, name: rs[0].org_name }))
-      .filter((o) => o.org !== CONTRACTOR && o.name !== CONTRACTOR)
-      .sort((a, b) => d3.ascending(a.name || a.org, b.name || b.org));
-    sel.replaceChildren(new Option('All projects', ''), ...orgs.map((o) => new Option(o.name, o.org)));
+    const routes = roadsOf(rows);
+    sel.replaceChildren(new Option('All projects', ''),
+      ...routes.map((nom) => new Option(nom, nom)));
+    const orgs = routes.map((nom) => ({ org: nom, name: nom }));
     // Same reason as f_site below: assigning a value that matches no option
     // leaves selectedIndex at -1 and the box renders blank, which the cover
     // printed as "All organisations".
@@ -460,8 +562,10 @@
     const { status, rows } = filterSites();
     const p = dash.params();
     const org = p.org || '';
-    const inOrg = rows.filter((r) => !org || r.org === org || r.project_name === org
-      || r.rollup_project === org);
+    // sameRoad et non une comparaison brute: les doleances ecrivent la route
+    // autrement que le registre ERP, et le menu emet desormais le nom long.
+    const paires = pairsOf(rows);
+    const inOrg = rows.filter((r) => sameRoad(r, org, paires));
     // Les chiffres de section presents, pris des chantiers ET des rollups: un
     // numero qui n existe dans aucun des deux ne doit pas etre proposable.
     const digits = [...new Set(inOrg
@@ -501,8 +605,10 @@
     // Le defaut existait avant, mais la ligne "Hitech Construction" le
     // masquait: elle seule montrait les chantiers. En la retirant du menu, il
     // devenait atteignable.
-    let sites = rows.filter((r) => !org || r.org === org || r.project_name === org
-      || r.rollup_project === org);
+    // sameRoad et non une comparaison brute: le menu emet le nom long, que
+    // deux registres sur trois n ecrivent pas ainsi.
+    const paires = pairsOf(rows);
+    let sites = rows.filter((r) => sameRoad(r, org, paires));
     // Puis la section, si le menu du dessus en designe une: choisir la section
     // 1 ne doit laisser que 1A, 1B, 1C et la ligne "section entiere". C est le
     // retrecissement progressif qui manquait -- jusqu ici le menu listait les
