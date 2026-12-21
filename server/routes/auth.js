@@ -58,6 +58,9 @@ function perIpLimit(limit) {
 // Every page load calls /me once; an office shares one address.
 const sessionCheckLimit = perIpLimit(300);
 const logoutLimit = perIpLimit(30);
+// Sign-in steps (password, code, first setup): a quick per-address cap in
+// front of the shared one below, which counts across instances.
+const signInBurstLimit = perIpLimit(60);
 
 async function loginRateLimit(req, res, next) {
   if (!(await ipLimit.hit(clientIp(req)))) {
@@ -141,7 +144,7 @@ async function refuseIfLocked(req, res, name) {
 
 // The sign-in is complete: failures forgotten, session cookie set, profile
 // returned (with `extra`, e.g. the backup codes of a setup just finished).
-async function finishLogin(req, res, user, { detail, extra } = {}) {
+async function startSession(req, res, user, { detail, extra } = {}) {
   await userFailures.reset(user.username);
   await lockout.clearFailures(user.username);
   const { token, scope, workspace_id } = issueToken(user);
@@ -154,7 +157,7 @@ async function finishLogin(req, res, user, { detail, extra } = {}) {
   res.json({ ...body, ...(extra || {}) });
 }
 
-router.post('/login', loginRateLimit, async (req, res) => {
+router.post('/login', signInBurstLimit, loginRateLimit, async (req, res) => {
   try {
     const { username, password } = req.body || {};
     // Types, not just presence: a non-string username used to reach
@@ -202,7 +205,7 @@ router.post('/login', loginRateLimit, async (req, res) => {
     if (step) {
       return res.json({ mfa: step, challenge: mfa.issueChallenge(user.username, step) });
     }
-    return finishLogin(req, res, user);
+    return startSession(req, res, user);
   } catch (err) {
     // Nothing from the failure reaches the caller: a database message names
     // tables and columns, a stack trace names paths. The caller gets the same
@@ -271,7 +274,7 @@ const manageLimit = perIpLimit(30);
 const manageFailures = sharedLimiter({ name: 'mfa-manage', windowMs: 15 * 60 * 1000, max: 5 });
 
 // Step 2 of a sign-in: the code.
-router.post('/mfa/verify', loginRateLimit, async (req, res) => {
+router.post('/mfa/verify', signInBurstLimit, loginRateLimit, async (req, res) => {
   try {
     const { challenge, code } = req.body || {};
     if (typeof code !== 'string' || !code.trim() || code.length > 64) {
@@ -293,7 +296,7 @@ router.post('/mfa/verify', loginRateLimit, async (req, res) => {
     if (r.used === 'recovery') {
       await logEvent(req, 'mfa_recovery_used', { username: user.username, detail: { left: r.left } });
     }
-    return finishLogin(req, res, user, {
+    return startSession(req, res, user, {
       detail: { mfa: r.used },
       extra: r.used === 'recovery' ? { recovery_codes_left: r.left } : undefined,
     });
@@ -347,7 +350,7 @@ router.post('/mfa/setup', manageLimit, setupActor, async (req, res) => {
 });
 
 // The first code from the app turns it on and gives the backup codes.
-router.post('/mfa/setup/confirm', loginRateLimit, setupActor, async (req, res) => {
+router.post('/mfa/setup/confirm', signInBurstLimit, loginRateLimit, setupActor, async (req, res) => {
   try {
     const user = req.mfaUser;
     const { code } = req.body || {};
@@ -366,7 +369,7 @@ router.post('/mfa/setup/confirm', loginRateLimit, setupActor, async (req, res) =
     await logEvent(req, 'mfa_enabled', { username: user.username, detail: { during_sign_in: !!req.mfaDuringSignIn } });
 
     if (req.mfaDuringSignIn) {
-      return finishLogin(req, res, user, { detail: { mfa: 'setup' }, extra: { recovery_codes: codes } });
+      return startSession(req, res, user, { detail: { mfa: 'setup' }, extra: { recovery_codes: codes } });
     }
     // From Settings: every other session is signed out -- one opened before
     // with only the password -- and this browser gets a fresh one.
