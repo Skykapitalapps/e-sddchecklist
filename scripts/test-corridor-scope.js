@@ -14,13 +14,23 @@
 const fs = require('fs');
 const CIBLE = process.argv[2] || 'client/src/components/CorridorPanel.jsx';
 const src = fs.readFileSync(CIBLE, 'utf8');
-const i = src.indexOf('const AXIS_OF');
+// Depuis AXIS_ALIASES, dont AXIS_OF depend: la tranche doit contenir la
+// table des orthographes, sinon la fonction extraite ne la trouve pas.
+const i = src.indexOf('const AXIS_ALIASES');
 const j = src.indexOf('export default function');
 const code = src.slice(i, j).replace(/^export /m, '');
 const corridorSectionsFor = new Function(code + '\nreturn corridorSectionsFor;')();
 
-// Les lignes dd_sites telles que le serveur les emet, reduites aux champs que
-// la fonction lit.
+// L UNION des deux registres, telle que la page la passe maintenant.
+//
+// Ce tableau donnait auparavant aux lignes dd_sites des colonnes project et
+// section, que dd_sites ne porte PAS -- elles n existent que dans erp_sites.
+// Le test passait donc au vert sur une fonction qui, en vrai, ne rattachait
+// aucun chantier a sa section: cliquer une epingle ne reduisait rien.
+//
+// Les chantiers viennent donc d erp_sites (project, section, site_name), les
+// sections entieres de dd_sites (rollup_project, rollup_digit), chacun avec
+// les colonnes de son propre registre et pas celles de l autre.
 const SITES = [
   { site: 'ELEKO-YARD', site_name: 'Eleko Yard', project: 'LCCH', section: '1C - Eleko' },
   { site: 'VI-YARD', site_name: 'V.G.C. Yard', project: 'LCCH', section: '1A - Victoria Island' },
@@ -34,6 +44,9 @@ const SITES = [
   { site: 'ABUJA-OFFICE', site_name: 'Abuja Office', project: null, section: null },
   { site: 'ROLLUP:LCCH:1', site_name: 'Section 1 (whole section)', rollup_project: 'LCCH', rollup_digit: '1' },
   { site: 'ROLLUP:SBSH:2', site_name: 'Section 2 (whole section)', rollup_project: 'SBSH', rollup_digit: '2' },
+  // Le registre des doleances nomme cette route autrement que la carte des
+  // lieux: le menu propose les deux orthographes, les deux doivent marcher.
+  { site: 'SBSH-SEC-1A', site_name: 'Sokoto section', org: 'Sokoto Badagry' },
 ];
 
 // Les six sections que portent reellement les fichiers du corridor.
@@ -89,6 +102,15 @@ essai('organisation inconnue: pas de retrecissement', { org: 'Hitech Constructio
 essai('org ET site: le site, plus precis, gagne',
   { org: 'LCCH', site: 'KEBBI-YARD' }, 'SBS-S2', false);
 
+// --- le vocabulaire des routes : les trois orthographes que le menu propose -
+// La carte des lieux ecrit SBSH, le registre des chantiers "Sokoto-Badagry
+// Super Highway", celui des doleances "Sokoto Badagry". Les trois designent
+// la meme route et doivent toutes reduire.
+essai('SBSH par le nom du registre des doleances', { org: 'Sokoto Badagry' }, 'SBS-S1,SBS-S2', true);
+essai('LCCH par son nom long', { org: 'Lagos-Calabar Coastal Road' }, 'LCCH-S1,LCCH-S2,LCCH-S3,LCCH-S4', true);
+essai('LCCH par son code', { org: 'LCCH' }, 'LCCH-S1,LCCH-S2,LCCH-S3,LCCH-S4', true);
+
 console.log(lignes.join('\n'));
 console.log('\n' + (lignes.length - ko) + '/' + lignes.length + ' passent.');
 process.exit(ko ? 1 : 0);
+

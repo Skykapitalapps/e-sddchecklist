@@ -346,9 +346,21 @@ export default function GlobalDashboard({ user }) {
       if (!panel || !payload) return;
       const html = buildPrintMap(payload, window.location.origin,
         resolveScope(payload, f?.org || '', f?.site || ''));
-      if (!html) return;
+      // Retirer l ANCIENNE carte d abord, toujours.
+      //
+      // Le retour anticipe se trouvait au-dessus de ces deux lignes, donc
+      // quand le nouveau filtre ne dessinait rien -- un chantier sans
+      // coordonnee ni trace, que la carte invite pourtant a cliquer, ou une
+      // section entiere -- la carte du filtre PRECEDENT restait en place.
+      // L export imprimait alors une couverture nommant le nouveau filtre
+      // au-dessus de la carte de l ancien, avec son index d epingles.
+      //
+      // Je l avais ecrit en croyant echouer prudemment. Il echouait en
+      // mentant: ne rien montrer se voit, montrer la carte d autre chose ne
+      // se voit pas.
       const old = panel.querySelector('.sk-printmap');
       if (old) old.remove();
+      if (!html) return;
       const holder = doc.createElement('div');
       holder.innerHTML = html;
       const node = holder.firstElementChild;
@@ -703,7 +715,20 @@ export default function GlobalDashboard({ user }) {
         // chantier. La traduction elle-meme vit avec le panneau, et son test
         // est scripts/test-corridor-scope.js.
         const f = frameFilter ? JSON.parse(frameFilter) : { org: '', site: '' };
-        const corridorScope = corridorSectionsFor(f, feed?.dd_sites);
+        // Les DEUX registres, pas seulement dd_sites.
+        //
+        // La fonction cherche x.project et x.section pour rattacher un
+        // chantier a sa section du corridor. Or ces colonnes n existent que
+        // dans erp_sites: les lignes de dd_sites portent (org, site,
+        // site_name, site_type) et, pour les sections entieres,
+        // rollup_project et rollup_digit -- jamais project ni section, et
+        // jamais un code de chantier.
+        //
+        // Avec dd_sites seul, cliquer une epingle de la carte ne reduisait
+        // donc RIEN: les trois graphiques gardaient les deux autoroutes
+        // entieres, alors que la page promet que tout suit la selection.
+        const corridorScope = corridorSectionsFor(f,
+          [...(feed?.erp_sites || []), ...(feed?.dd_sites || [])]);
         return (
         <div
           className={tab === ENVIRONMENT ? `${GUTTER} pt-6 pb-8` : 'h-0 overflow-hidden'}

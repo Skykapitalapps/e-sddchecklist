@@ -1559,6 +1559,25 @@ dash.calc('cards', {
     // [card, tab, value, previous, better (lower | higher), colour rule (red | amber | target), change in points]
     const P = (rows, f, better, rule) => [cur(rows)[f], prev(rows)[f], better, rule];
     const N = (rows, f, rule) => [one(rows)[f], undefined, null, rule];
+    // Un chiffre que le registre ne ventile PAS par site.
+    //
+    // hr_now ne sait reduire qu un seul champ, l effectif: le rapport mensuel
+    // ventile la tete de chantier et rien d autre. Tous les autres -- part de
+    // femmes, part de Nigerians, mouvements, pointages, qualite du registre --
+    // sont des totaux entreprise. Ils etaient republies tels quels par cards,
+    // donc sous un filtre par chantier la page montrait un petit effectif
+    // reduit a cote de grands chiffres entreprise, sans que rien ne dise
+    // lesquels avaient ete reduits. Le contraste rendait l ensemble credible.
+    //
+    // hr_now marque deja son refus (company_scope_ok), mais seules cinq cartes
+    // de la page lisaient ce drapeau. Le poser ici le fait respecter par TOUS
+    // les consommateurs de cards -- les tuiles, et le PDF qui les reprend.
+    //
+    // Un tiret se voit et se demande. Un total entreprise sous le nom d un
+    // chantier ne se voit pas.
+    const NC = (rows, f, rule) => (one(rows).company_scope_ok === 'no'
+      ? [null, undefined, null, null]
+      : [one(rows)[f], undefined, null, rule]);
     const CARDS = {
       manhours: ['hse', ...P(safety, 'manhours', null)], lti: ['hse', ...P(safety, 'lti', 'lower')], tri: ['hse', ...P(safety, 'tri', 'lower')],
       ltifr: ['hse', ...P(safety, 'ltifr', 'lower')], trir: ['hse', ...P(safety, 'trir', 'lower')], days_since_lti: ['hse', ...N(safetyNow, 'days_since_lti')],
@@ -1593,16 +1612,16 @@ dash.calc('cards', {
       vegetation: ['environment', ...P(environment, 'vegetation_m2', 'lower')], noise: ['environment', ...P(environment, 'noise_db', 'lower')],
       dust: ['environment', ...P(environment, 'dust_pm', 'lower')],
       env_complaints: ['environment', ...N(communityKpis, 'env_complaints', 'amber')],
-      active: ['workforce', ...N(workforce, 'active')], subcontractors: ['workforce', ...N(workforce, 'subcontractors')],
-      expatriates: ['workforce', ...N(hrNow, 'expatriates')], own_staff: ['workforce', ...N(hrNow, 'own_staff')],
+      active: ['workforce', ...N(workforce, 'active')], subcontractors: ['workforce', ...NC(hrNow, 'subcontractors')],
+      expatriates: ['workforce', ...NC(hrNow, 'expatriates')], own_staff: ['workforce', ...NC(hrNow, 'own_staff')],
       active_sites: ['workforce', ...N(hrNow, 'active_sites')],
-      female_pct: ['workforce', ...N(hrNow, 'female_pct')], nigerian_pct: ['workforce', ...N(hrNow, 'nigerian_pct')],
+      female_pct: ['workforce', ...NC(hrNow, 'female_pct')], nigerian_pct: ['workforce', ...NC(hrNow, 'nigerian_pct')],
       // Reporting coverage is the KPI the rest of this tab depends on: with a
       // handful of sites reporting, every movement figure below is a floor
       // rather than a count. It is amber below 100% and red below half.
-      reporting_pct: ['workforce', ...N(hrNow, 'reporting_pct', 'coverage')],
+      reporting_pct: ['workforce', ...NC(hrNow, 'reporting_pct', 'coverage')],
       sites_missing: ['workforce', ...N(hrNow, 'sites_missing', 'amber')],
-      attendance_clocked: ['workforce', ...N(hrNow, 'attendance_clocked')],
+      attendance_clocked: ['workforce', ...NC(hrNow, 'attendance_clocked')],
       attendance_coverage: ['workforce', ...N(hrNow, 'attendance_coverage_pct')],
       hr_new_hires: ['workforce', ...N(hrNow, 'new_hires')], hr_exits: ['workforce', ...N(hrNow, 'exits')],
       hr_transfers: ['workforce', ...N(hrNow, 'transfers')], hr_net_change: ['workforce', ...N(hrNow, 'net_change')],
@@ -1617,8 +1636,8 @@ dash.calc('cards', {
       hr_internal_grievances: ['workforce', ...N(hrNow,
         one(hrNow).worker_grievances != null ? 'worker_grievances' : 'internal_grievances',
         one(hrNow).worker_grievances_urgent > 0 ? 'red' : null)],
-      no_division: ['workforce', ...N(hrNow, 'employees_without_division', 'amber')],
-      unmatched_punches: ['workforce', ...N(hrNow, 'unmatched_punches', 'amber')],
+      no_division: ['workforce', ...NC(hrNow, 'employees_without_division', 'amber')],
+      unmatched_punches: ['workforce', ...NC(hrNow, 'unmatched_punches', 'amber')],
       new_hires: ['workforce', ...P(hrMoves, 'new_hires', null)], resignations: ['workforce', ...P(hrMoves, 'resignations', 'lower')],
       terminations: ['workforce', ...P(hrMoves, 'terminations', 'lower')], wg_raised: ['workforce', ...P(workerGrievances, 'raised', 'lower')],
       wg_open: ['workforce', cur(workerGrievances).not_closed, undefined, null], wg_not_ack: ['workforce', cur(workerGrievances).not_acknowledged_5d, undefined, null, 'red'],

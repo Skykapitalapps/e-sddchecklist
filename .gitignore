@@ -40,3 +40,5 @@ client/public/vendor/
 # Le depot est public: il reste local.
 COUVERTURE-KPI.md
 SMR-COUVERTURE.md
+AUDIT-DONNEES-SMR.md
+AUDIT-FILTRES.md

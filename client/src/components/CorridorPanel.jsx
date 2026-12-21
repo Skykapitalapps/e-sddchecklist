@@ -46,8 +46,30 @@ const FALLBACK_HEIGHT = 1200;
 // corridor station is a sampling point on the alignment. Filtering to one yard
 // therefore shows its whole section, and the panel SAYS so rather than letting
 // the reader believe the figures narrowed to that yard.
-const AXIS_OF = (project) =>
-  project === 'LCCH' ? 'LCCH' : project === 'SBSH' ? 'SBS' : null;
+// Les deux registres ne nomment pas une route pareil: la carte des lieux ecrit
+// LCCH et SBSH, le registre des doleances ecrit LCCH et "Sokoto Badagry", et
+// le registre des chantiers ecrit "Lagos-Calabar Coastal Road" et
+// "Sokoto-Badagry Super Highway". Les trois sont proposes par le menu.
+//
+// Ce fichier gardait sa propre table, plus courte, qui ignorait "Sokoto
+// Badagry": choisir cette route laissait les graphiques du corridor
+// strictement identiques a la page non filtree, pendant que la barre du haut
+// annoncait la route. LCCH, lui, fonctionnait -- donc le meme controle marchait
+// pour une autoroute et pas pour l autre, sans aucun signe a l ecran.
+//
+// La meme table existe deja, juste, dans l iframe (ROAD_ALIASES, sk-calcs.js).
+// Celle-ci la reprend. Comparaison en minuscules et sans ponctuation, pour que
+// les trois orthographes tombent sur le meme axe.
+const AXIS_ALIASES = [
+  ['LCCH', ['lcch', 'lagoscalabarcoastalroad', 'lagoscalabar']],
+  ['SBS', ['sbsh', 'sbs', 'sokotobadagry', 'sokotobadagrysuperhighway']],
+];
+const AXIS_OF = (project) => {
+  const want = String(project || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (!want) return null;
+  const hit = AXIS_ALIASES.find(([, names]) => names.includes(want));
+  return hit ? hit[0] : null;
+};
 const DIGIT_OF = (section) => (String(section || '').match(/^\s*(\d+)/) || [])[1] || null;
 const CORRIDOR_OF = (project, digit) => {
   const axis = AXIS_OF(project);
@@ -90,9 +112,7 @@ export function corridorSectionsFor(filter, sites) {
   }
 
   // A whole project: every section of that axis.
-  const axis = AXIS_OF(org)
-    || (org === 'Lagos-Calabar Coastal Road' ? 'LCCH'
-      : org === 'Sokoto-Badagry Super Highway' ? 'SBS' : null);
+  const axis = AXIS_OF(org);
   if (!axis) return { ...partout, exact: false };
   const uniq = [...new Set(rows
     .map((x) => CORRIDOR_OF(x.project || x.rollup_project, DIGIT_OF(x.section) || x.rollup_digit))
