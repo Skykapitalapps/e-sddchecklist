@@ -175,6 +175,28 @@ export default function PlacesMap({ filterOrg, filterSite, snapshot, onSelect, o
         id: 'align-hit', type: 'line', source: 'alignments',
         paint: { 'line-width': 16, 'line-opacity': 0, 'line-color': '#000' },
       });
+      // UN LISERE SOMBRE SOUS LA COULEUR.
+      //
+      // Sans lui, un trait clair de 2 px pose sur une image satellite se perd
+      // dans le terrain: sable, broussaille et nuages portent les memes
+      // valeurs que la ligne, et le lecteur ne voit plus l autoroute du tout.
+      // Le liseré est la reponse cartographique habituelle -- il donne au
+      // trait un bord que l image ne peut pas imiter, a n importe quel zoom et
+      // sur n importe quel fond.
+      m.addLayer({
+        id: 'align-casing', type: 'line', source: 'alignments',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': '#0b1220',
+          'line-width': ['interpolate', ['linear'], ['zoom'],
+            4, ['case', ['boolean', ['get', 'selected'], false], 8,
+              ['boolean', ['get', 'in_scope'], false], 6.5, 5],
+            12, ['case', ['boolean', ['get', 'selected'], false], 14,
+              ['boolean', ['get', 'in_scope'], false], 11, 8]],
+          'line-opacity': ['case', ['boolean', ['get', 'selected'], false], 0.85,
+            ['boolean', ['get', 'in_scope'], false], 0.7, 0.5],
+        },
+      });
       m.addLayer({
         id: 'align-line', type: 'line', source: 'alignments',
         layout: { 'line-cap': 'round', 'line-join': 'round' },
@@ -182,13 +204,22 @@ export default function PlacesMap({ filterOrg, filterSite, snapshot, onSelect, o
           'line-color': ['case', ['==', ['get', 'road'], 'SBSH'], ROAD_COLOR.SBSH, ROAD_COLOR.LCCH],
           // The roads stay drawn whatever the filter: a satellite tile with no
           // road on it gives a reader nothing to place a pin against, and the
-          // two alignments are the whole frame of this map. Out of scope they
-          // drop to a hairline at a fifth opacity, which reads as basemap
-          // rather than as anything the filter selected.
-          'line-width': ['case', ['boolean', ['get', 'selected'], false], 6,
-            ['boolean', ['get', 'in_scope'], false], 3, 2],
+          // two alignments are the whole frame of this map.
+          //
+          // Les traits s epaississent avec le zoom. A l echelle du pays une
+          // autoroute de 700 km doit rester lisible sans ecraser la carte; de
+          // pres elle doit se suivre chantier par chantier.
+          'line-width': ['interpolate', ['linear'], ['zoom'],
+            4, ['case', ['boolean', ['get', 'selected'], false], 4.5,
+              ['boolean', ['get', 'in_scope'], false], 3.5, 2.5],
+            12, ['case', ['boolean', ['get', 'selected'], false], 9,
+              ['boolean', ['get', 'in_scope'], false], 7, 4.5]],
+          // Hors perimetre elles restent VISIBLES, a peine estompees: une
+          // route invisible ne dit pas "hors filtre", elle dit "pas de route",
+          // et le lecteur n a alors plus rien pour situer les epingles. Le
+          // cinquieme d opacite d avant les effacait pour de bon.
           'line-opacity': ['case', ['boolean', ['get', 'selected'], false], 1,
-            ['boolean', ['get', 'in_scope'], false], 0.75, 0.2],
+            ['boolean', ['get', 'in_scope'], false], 0.95, 0.6],
         },
       });
 
