@@ -88,8 +88,9 @@ export default function GlobalDashboard({ user }) {
   // se cache. Le demonter a chaque changement d onglet relancerait l appel et
   // recreerait le cadre, donc d3 redessinerait 4 565 points et les sept
   // selecteurs de la page reviendraient a leur valeur par defaut.
-  const [envSeen, setEnvSeen] = useState(false);
-  useEffect(() => { if (tab === ENVIRONMENT) setEnvSeen(true); }, [tab]);
+  // (Le panneau corridor se monte des le chargement, plus a la premiere
+  // visite de l onglet : l export PDF copie ses graphiques depuis ce cadre,
+  // et un export lance sans avoir ouvert Environment partait sans eux.)
   // What the frame's own filter means for the grievance register, as the JSON
   // string the frame published. A string so that re-reading it twice a second
   // cannot churn an object identity through the tracker below.
@@ -745,7 +746,7 @@ export default function GlobalDashboard({ user }) {
           redessineraient au plancher en partant, puis de nouveau au retour.
           Un conteneur qui deborde-cache ne touche ni la largeur ni la hauteur
           du cadre: rien a l interieur ne s en apercoit. */}
-      {feedState !== 'none' && envSeen && (() => {
+      {feedState !== 'none' && (() => {
         // Le filtre du cadre, dit dans les mots du corridor. Calcule ici parce
         // que c est le seul endroit qui a les deux: le filtre publie par le
         // cadre, et dd_sites qui porte le projet et la section de chaque

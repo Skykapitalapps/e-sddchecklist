@@ -1004,6 +1004,25 @@
    makes it checkable without printing. Every other print-only element on this
    page follows the same pair -- see .sk-printonly. */
 html.sk-printing .sk-printmap { display: block; }
+
+/* ---- dessiner a la largeur du papier -----------------------------------
+   Les graphiques gravent la largeur mesuree de leur conteneur dans leur
+   viewBox (sk-lib : el.clientWidth) et la feuille d impression ne sait pas
+   les redessiner. Exportes depuis un grand ecran, ils etaient donc poses
+   sur l A4 a une fraction de leur taille : barres aplaties, textes
+   illisibles. Pendant sk-printing la page adopte DONC la geometrie du
+   papier -- meme largeur, memes colonnes que le bloc @media print plus
+   bas -- et prepare() redessine dedans : ce qui est mesure est exactement
+   ce qui s imprime. Les deux blocs vont par paire : toute regle de LARGEUR
+   ajoutee a l un doit entrer dans l autre. */
+html.sk-printing .sk-main { max-width: 1054px !important; padding: 0 !important; }
+html.sk-printing .sk-card { padding: 9px 11px !important; }
+html.sk-printing .sk-grid, html.sk-printing .sk-grid2,
+html.sk-printing .sk-cols-2, html.sk-printing .sk-two { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+html.sk-printing .sk-kpis { grid-template-columns: repeat(7, minmax(0, 1fr)) !important; }
+html.sk-printing .sk-pillars { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+html.sk-printing #esg-workforce .sk-grid:not(.sk-cols-2) { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+html.sk-printing #esg-hse .sk-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
 .sk-printmap-box { position: relative; }
 /* Transparent on paper: the mark under it is drawn by the SVG. The anchor only
    has to exist, be positioned and have a size for Chrome to emit the link. */

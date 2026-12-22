@@ -243,6 +243,13 @@
         const host = window.parent && window.parent !== window ? window.parent.document : null;
         const cFrame = host && host.querySelector('iframe[title="Corridor environmental monitoring"]');
         const cDoc = cFrame && cFrame.contentDocument;
+        // Les figures du corridor gravent la largeur du cadre dans leur
+        // viewBox au moment du dessin. Dessinees plein ecran puis posees sur
+        // une page A4, elles arrivaient aplaties d autant. On retrecit donc
+        // le cadre a la largeur utile du papier, on redessine, on copie --
+        // et le finally remet le cadre, meme si la copie echoue.
+        const cWin = cFrame && cFrame.contentWindow;
+        let cWidthAvant = null;
         // Les trois figures, ou la RAISON de l absence de chacune. La page
         // corridor porte son propre message quand une figure n a rien a montrer
         // ("covers LCCH only..."); l export le jetait en silence, et le PDF ne
@@ -254,6 +261,14 @@
           ['c-profile', 'The profile along the corridor'],
           ['c-texture', 'The soil texture triangle'],
         ];
+        try {
+        if (cWin && cWin.CORRIDOR && cWin.CORRIDOR.redraw) {
+          cWidthAvant = cFrame.style.width || '';
+          cFrame.style.width = '1030px';
+          cFrame.style.maxWidth = '100%';
+          void cFrame.offsetWidth;
+          cWin.CORRIDOR.redraw();
+        }
         const figures = cDoc ? FIGURES.map(([id, nom]) => {
           const el = cDoc.getElementById(id);
           const svg = el && el.querySelector('svg');
@@ -291,6 +306,13 @@
           });
           envPanel.appendChild(block);
           injected.push(block);
+        }
+        } finally {
+          if (cFrame && cWidthAvant !== null) {
+            cFrame.style.width = cWidthAvant;
+            cFrame.style.maxWidth = '';
+            if (cWin && cWin.CORRIDOR && cWin.CORRIDOR.redraw) cWin.CORRIDOR.redraw();
+          }
         }
       } catch (e) { /* pas de parent lisible: le PDF sort sans eux */ }
 

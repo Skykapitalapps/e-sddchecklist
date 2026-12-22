@@ -113,6 +113,12 @@ window.CORRIDOR = (function () {
     // drops the rest. The select alone would not do it -- its default is "all
     // sections", and "all" has to mean "all of the ones in scope", not all six
     // on the corridor.
+    // Redessine les trois figures avec les donnees deja recues. L export PDF
+    // du parent s en sert : il retrecit le cadre a la largeur du papier, les
+    // figures se redessinent a cette largeur, il les copie, puis il remet le
+    // cadre et rappelle redraw.
+    redraw: function () { if (payload) this.render(payload); },
+
     scope: null,
     setScope: function (sections) {
       var next = sections && sections.length ? sections.slice() : null;
