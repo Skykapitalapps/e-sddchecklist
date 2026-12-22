@@ -38,19 +38,19 @@ const MIN_TREND_POINTS = 2;
 function pctBg(v) {
   if (v === null || v === undefined || v === '') return 'bg-[#faf3e0] text-[#8c826e]';
   const n = Number(v);
-  if (n >= COMPLETE_PCT) return 'bg-[#10b981] text-white ring-1 ring-inset ring-[#10b981]';
-  if (n >= 75) return 'bg-[#eaf6e5] text-[#2f7d3b] ring-1 ring-inset ring-[#cfe8c8]';
-  if (n >= 50) return 'bg-[#fbf6d9] text-[#8a7a0b] ring-1 ring-inset ring-[#ece0a8]';
-  if (n >= 25) return 'bg-[#fdf1e0] text-[#b54708] ring-1 ring-inset ring-[#f3dcb8]';
-  return 'bg-[#fdeceb] text-[#b42318] ring-1 ring-inset ring-[#f6cdc9]';
+  if (n >= COMPLETE_PCT) return 'bg-[#047857] text-white ring-1 ring-inset ring-[#047857]';
+  if (n >= 75) return 'bg-[#dcfce7] text-[#166534] ring-1 ring-inset ring-[#86efac]';
+  if (n >= 50) return 'bg-[#fef9c3] text-[#854d0e] ring-1 ring-inset ring-[#fde047]';
+  if (n >= 25) return 'bg-[#ffedd5] text-[#9a3412] ring-1 ring-inset ring-[#fdba74]';
+  return 'bg-[#fee2e2] text-[#991b1b] ring-1 ring-inset ring-[#fca5a5]';
 }
 function pctBar(v) {
   const n = Number(v) || 0;
-  if (n >= COMPLETE_PCT) return 'bg-[#10b981]';
-  if (n >= 75) return 'bg-[#5cb85c]';
-  if (n >= 50) return 'bg-[#d4b93b]';
-  if (n >= 25) return 'bg-[#e8963d]';
-  return 'bg-[#e05252]';
+  if (n >= COMPLETE_PCT) return 'bg-[#047857]';
+  if (n >= 75) return 'bg-[#16a34a]';
+  if (n >= 50) return 'bg-[#ca8a04]';
+  if (n >= 25) return 'bg-[#ea580c]';
+  return 'bg-[#dc2626]';
 }
 
 function fmtPeriod(p) {
