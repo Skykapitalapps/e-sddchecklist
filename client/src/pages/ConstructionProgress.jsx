@@ -32,14 +32,25 @@ const COMPLETE_PCT = 100;
 // than an artefact of having been reported only once.
 const MIN_TREND_POINTS = 2;
 
+// Un degrade du rouge au vert, par paliers de 25 : l oeil lit l avancement
+// sans lire les nombres. La refonte avait aplati tout ce qui n est pas 100 %
+// en beige, et la grille ne disait plus rien ("comme avant", donc).
 function pctBg(v) {
   if (v === null || v === undefined || v === '') return 'bg-[#faf3e0] text-[#8c826e]';
-  return Number(v) >= COMPLETE_PCT
-    ? 'bg-[#10b981] text-white ring-1 ring-inset ring-[#10b981]'
-    : 'bg-[#faf3e0] text-[#152238] ring-1 ring-inset ring-[#ebdcc0]';
+  const n = Number(v);
+  if (n >= COMPLETE_PCT) return 'bg-[#10b981] text-white ring-1 ring-inset ring-[#10b981]';
+  if (n >= 75) return 'bg-[#eaf6e5] text-[#2f7d3b] ring-1 ring-inset ring-[#cfe8c8]';
+  if (n >= 50) return 'bg-[#fbf6d9] text-[#8a7a0b] ring-1 ring-inset ring-[#ece0a8]';
+  if (n >= 25) return 'bg-[#fdf1e0] text-[#b54708] ring-1 ring-inset ring-[#f3dcb8]';
+  return 'bg-[#fdeceb] text-[#b42318] ring-1 ring-inset ring-[#f6cdc9]';
 }
 function pctBar(v) {
-  return (Number(v) || 0) >= COMPLETE_PCT ? 'bg-[#10b981]' : 'bg-[#152238]';
+  const n = Number(v) || 0;
+  if (n >= COMPLETE_PCT) return 'bg-[#10b981]';
+  if (n >= 75) return 'bg-[#5cb85c]';
+  if (n >= 50) return 'bg-[#d4b93b]';
+  if (n >= 25) return 'bg-[#e8963d]';
+  return 'bg-[#e05252]';
 }
 
 function fmtPeriod(p) {
@@ -372,7 +383,7 @@ export default function ConstructionProgress() {
                   {/* Legend */}
                   <div className="px-6 py-3.5 border-t border-[#ebdcc0] bg-[#efe8d5] flex flex-wrap gap-2 items-center">
                     <span className="text-[11px] font-medium text-[#8c826e] uppercase tracking-[0.08em] mr-1">Legend</span>
-                    {[['Complete (100%)', pctBg(COMPLETE_PCT)], ['In progress', pctBg(0)], ['Not reported', pctBg(null)]].map(([l,c])=>(
+                    {[['0-24%', pctBg(0)], ['25-49%', pctBg(25)], ['50-74%', pctBg(50)], ['75-99%', pctBg(75)], ['Complete (100%)', pctBg(COMPLETE_PCT)], ['Not reported', pctBg(null)]].map(([l,c])=>(
                       <div key={l} className={`px-2.5 py-0.5 rounded-md text-[11px] font-medium tabular-nums ${c}`}>{l}</div>
                     ))}
                   </div>
