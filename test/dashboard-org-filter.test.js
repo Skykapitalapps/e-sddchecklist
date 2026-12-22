@@ -1,12 +1,20 @@
-/* Le filtre Projet du tableau de bord atteint les chantiers de la route.
+/* Le filtre Projet du tableau de bord atteint tout ce que la route ventile.
  *
- * Les releves cliniques et le registre des chantiers portent l organisation
- * ("Hitech Construction"), jamais la route : orgOk comparait r.org au projet
- * choisi, ne trouvait jamais d egalite, et toutes les cartes OHS
- * s eteignaient pendant que l effectif repondait. Ces essais extraient
- * orgOk/roadKeys du source de la page (comme test/corridor-sections.test.js)
- * et verifient la doctrine : une route atteint ses chantiers rattaches, un
- * chiffre d entreprise (ligne sans chantier) ne sort jamais sous son nom.
+ * Le menu Projet emet le NOM LONG de la route ('Lagos-Calabar Coastal Road')
+ * et reecrit toute autre graphie vers lui. Les registres, eux, ecrivent trois
+ * choses : les releves cliniques portent l organisation ("Hitech
+ * Construction") et un code de chantier ; les doleances et le suivi portent le
+ * code court ('LCCH') ou une abreviation ('Sokoto Badagry') ; le registre des
+ * chantiers porte le couple (project, project_name). orgOk doit relier les
+ * trois : par roadKeys (les chantiers que la route atteint) pour les releves
+ * par chantier, par sameRoad (la table d equivalences du menu, exposee en
+ * SK.roadMatch) pour les registres qui nomment la route autrement.
+ *
+ * Ces essais extraient orgOk/roadKeys du source de sk-calcs.js et
+ * pairsOf/sameRoad du source de sk-lib.js (comme test/corridor-sections),
+ * et tournent avec les valeurs QUE LE MENU EMET -- la premiere version de ce
+ * fichier testait 'LCCH' nu, une graphie que la page reecrit aussitot, donc
+ * elle prouvait un contrat que la production n execute jamais.
  *
  * Toutes les valeurs ci-dessous sont inventees pour l essai.
  */
@@ -15,34 +23,49 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 
-const source = fs.readFileSync(
-  path.join(__dirname, '..', 'client', 'public', 'esg-dash', 'js', 'sk-calcs.js'),
-  'utf8'
-);
+const lis = (f) => fs.readFileSync(
+  path.join(__dirname, '..', 'client', 'public', 'esg-dash', 'js', f), 'utf8');
 
-// La tranche qui definit DESIG, sectionCoverage, siteKeys, siteOfOrg,
-// roadKeys et orgOk -- bornee par deux ancres stables du fichier.
-const debut = source.indexOf('const DESIG =');
-const fin = source.indexOf('// What the current filter means for the grievance register');
-assert.ok(debut >= 0 && fin > debut, 'les ancres de la tranche existent');
-const tranche = source.slice(debut, fin);
+// La tranche de sk-calcs qui definit DESIG, siteOfOrg, roadKeys, roadPairs et
+// orgOk -- bornee par deux ancres stables du fichier.
+const calcs = lis('sk-calcs.js');
+const dC = calcs.indexOf('const DESIG =');
+const fC = calcs.indexOf('// What the current filter means for the grievance register');
+assert.ok(dC >= 0 && fC > dC, 'les ancres de sk-calcs existent');
+const trancheCalcs = calcs.slice(dC, fC);
 
-// Un petit monde : deux routes, un chantier rattache, un chantier sans
-// projet, et les parametres du tableau de bord sous notre controle.
+// La tranche de sk-lib qui definit NRM, pairsOf, sameRoad et les expose.
+const lib = lis('sk-lib.js');
+const ANCRE_EXPO = 'SK.roadMatch = { pairsOf, sameRoad };';
+const dL = lib.indexOf('const NRM =');
+const fL = lib.indexOf(ANCRE_EXPO);
+assert.ok(dL >= 0 && fL > dL, 'les ancres de sk-lib existent');
+const trancheLib = lib.slice(dL, fL + ANCRE_EXPO.length);
+
+const LCCH_LONG = 'Lagos-Calabar Coastal Road';
+const SBSH_LONG = 'Sokoto-Badagry Super Highway';
+
+// Un petit monde : deux routes sous leurs trois graphies, un chantier par
+// route, un chantier sans rattachement, et les parametres sous controle.
 const monde = (params) => {
   const SK_DATA = {
     erp_sites: [
-      { site: 'YARD-A', site_name: 'Yard A', org: 'Hitech Construction', project: 'LCCH', project_name: 'Lagos-Calabar Coastal Road' },
-      { site: 'YARD-B', site_name: 'Yard B', org: 'Hitech Construction', project: 'SBSH', project_name: 'Sokoto-Badagry Super Highway' },
+      { site: 'YARD-A', site_name: 'Yard A', org: 'Hitech Construction', project: 'LCCH', project_name: LCCH_LONG },
+      { site: 'YARD-B', site_name: 'Yard B', org: 'Hitech Construction', project: 'SBSH', project_name: SBSH_LONG },
       { site: 'YARD-SANS', site_name: 'Yard sans projet', org: 'Hitech Construction', project: null, project_name: null },
     ],
-    dd_sites: [],
+    dd_sites: [
+      // Une ligne de rollup, comme le serveur les fabrique : le code court des
+      // doleances d un cote, le nom long de l autre.
+      { site: 'ROLLUP:LCCH:2', site_name: 'Section 2 (whole section)', site_type: 'Section rollup', rollup_project: 'LCCH', org: LCCH_LONG },
+    ],
   };
-  const fab = new Function('dash', 'window', 'globalThis',
-    tranche + '\nreturn { orgOk, roadKeys };');
-  const faux = { params: () => params };
   const glob = { SK_DATA };
-  return fab(faux, glob, glob);
+  const fabLib = new Function('SK', trancheLib + '\nreturn SK;');
+  glob.SK = fabLib({});
+  const fab = new Function('dash', 'window', 'globalThis',
+    trancheCalcs + '\nreturn { orgOk, roadKeys };');
+  return fab({ params: () => params }, glob, glob);
 };
 
 test('sans filtre, tout passe', () => {
@@ -51,27 +74,42 @@ test('sans filtre, tout passe', () => {
   assert.equal(orgOk({ org: 'Hitech Construction', site: null }), true);
 });
 
-test('une route atteint ses chantiers rattaches, pas ceux des autres', () => {
-  const { orgOk } = monde({ org: 'LCCH', site: '' });
-  // La ligne clinique d un chantier de la route passe...
+test('le NOM LONG (ce que le menu emet) atteint les releves cliniques de la route', () => {
+  const { orgOk } = monde({ org: LCCH_LONG, site: '' });
   assert.equal(orgOk({ org: 'Hitech Construction', site: 'YARD-A' }), true);
-  // ...pas celle d un chantier de l autre route, ni d un chantier non rattache.
   assert.equal(orgOk({ org: 'Hitech Construction', site: 'YARD-B' }), false);
   assert.equal(orgOk({ org: 'Hitech Construction', site: 'YARD-SANS' }), false);
 });
 
+test('le NOM LONG atteint aussi les doleances, ecrites en code court', () => {
+  const { orgOk } = monde({ org: LCCH_LONG, site: '' });
+  // Le registre doleances ecrit 'LCCH' ; la table d equivalences (erp + dd)
+  // relie ce code au nom long que le menu emet.
+  assert.equal(orgOk({ org: 'LCCH', site: 'Kebbi Section 2' }), true);
+  // ...et l abreviation de l autre route ne passe pas sous ce nom-ci.
+  assert.equal(orgOk({ org: 'Sokoto Badagry', site: 'Sokoto Section 1' }), false);
+});
+
+test('l abreviation des doleances passe sous le nom long de SA route', () => {
+  const { orgOk } = monde({ org: SBSH_LONG, site: '' });
+  assert.equal(orgOk({ org: 'Sokoto Badagry', site: 'Sokoto Section 1' }), true);
+  assert.equal(orgOk({ org: 'Hitech Construction', site: 'YARD-B' }), true);
+  assert.equal(orgOk({ org: 'Hitech Construction', site: 'YARD-A' }), false);
+});
+
 test('un chiffre d entreprise (ligne sans chantier) ne sort jamais sous une route', () => {
-  const { orgOk } = monde({ org: 'LCCH', site: '' });
+  const { orgOk } = monde({ org: LCCH_LONG, site: '' });
   assert.equal(orgOk({ org: 'Hitech Construction', site: null }), false);
 });
 
-test('le nom long de la route atteint les memes chantiers que son code', () => {
+test('une graphie abregee choisie (lien partage) atteint encore les chantiers', () => {
+  // Avant la reecriture du menu, un lien partage peut porter l abreviation.
   const { orgOk } = monde({ org: 'Sokoto Badagry', site: '' });
   assert.equal(orgOk({ org: 'Hitech Construction', site: 'YARD-B' }), true);
   assert.equal(orgOk({ org: 'Hitech Construction', site: 'YARD-A' }), false);
 });
 
-test('une ligne qui porte deja l org choisie passe sans detour (doleances)', () => {
+test('une ligne qui porte deja l org choisie passe sans detour', () => {
   const { orgOk } = monde({ org: 'LCCH', site: '' });
   assert.equal(orgOk({ org: 'LCCH', site: 'Kebbi Section 2' }), true);
 });

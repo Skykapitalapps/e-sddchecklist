@@ -149,9 +149,6 @@
     const hseAt = (m) => hse.filter((r) => r.month === m);
     const hseWin = hse.filter((r) => inWin(r.month));
 
-    // Only an approved medical report counts.
-    const ohs = rowsOf('ohs_month').filter((r) => scoped(r) && r.ohs_status === 'approved');
-
     // The HR register is a company total with no org or site on it, so a
     // filtered SMR cannot answer for its own project: scoped, it empties.
     // Company-wide under a filter would be a reassuring figure with nothing

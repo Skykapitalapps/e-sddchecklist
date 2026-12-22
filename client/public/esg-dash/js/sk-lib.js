@@ -479,6 +479,11 @@
       });
   };
 
+  // Exposee : orgOk (sk-calcs) doit relier les memes ecritures que le menu,
+  // sinon les registres doleances/suivi/preteurs restent muets sous le filtre
+  // Projet pendant que la clinique repond -- la page se contredit.
+  SK.roadMatch = { pairsOf, sameRoad };
+
   const roadsOf = (rows) => {
     // Les paires que le registre ERP affirme: la source la plus sure.
     const longOf = new Map();

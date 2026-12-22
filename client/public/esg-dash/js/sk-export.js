@@ -240,8 +240,13 @@
       // que de ne pas sortir.
       try {
         const envPanel = document.getElementById('esg-environment');
+        // L app pose le cadre corridor A COTE de celui-ci, dans le document
+        // parent. La page tient aussi debout seule (banc d essai, impression
+        // headless) : la, le cadre corridor est un enfant de son propre
+        // document. D abord chez le parent, sinon chez soi.
+        const chercheCadre = (doc) => (doc ? doc.querySelector('iframe[title="Corridor environmental monitoring"]') : null);
         const host = window.parent && window.parent !== window ? window.parent.document : null;
-        const cFrame = host && host.querySelector('iframe[title="Corridor environmental monitoring"]');
+        const cFrame = chercheCadre(host) || chercheCadre(document);
         const cDoc = cFrame && cFrame.contentDocument;
         // Les figures du corridor gravent la largeur du cadre dans leur
         // viewBox au moment du dessin. Dessinees plein ecran puis posees sur

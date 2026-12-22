@@ -223,11 +223,33 @@ const roadKeys = () => {
   return keys.size ? keys : null;
 };
 
+// La table d equivalences du menu, construite sur les memes registres et
+// gardee tant que les deux tableaux n ont pas change d identite.
+let ROAD_PAIRS_CACHE = { a: undefined, b: undefined, pairs: null };
+const roadPairs = () => {
+  const g = (typeof window !== 'undefined' ? window : globalThis);
+  const d = g.SK_DATA || {};
+  if (ROAD_PAIRS_CACHE.a === d.erp_sites && ROAD_PAIRS_CACHE.b === d.dd_sites) return ROAD_PAIRS_CACHE.pairs;
+  const rm = g.SK && g.SK.roadMatch;
+  const rows = [].concat(Array.isArray(d.erp_sites) ? d.erp_sites : [],
+    Array.isArray(d.dd_sites) ? d.dd_sites : []);
+  ROAD_PAIRS_CACHE = { a: d.erp_sites, b: d.dd_sites, pairs: rm ? rm.pairsOf(rows) : null };
+  return ROAD_PAIRS_CACHE.pairs;
+};
+
 const orgOk = (r) => {
   const { org, site } = dash.params();
   if (!org) return true;
   if (site) return true;
   if (r.org === org) return true;
+  // Le menu emet le NOM LONG de la route ; les doleances, le suivi
+  // environnemental et les registres preteurs ecrivent le code court
+  // ('LCCH') ou une abreviation ('Sokoto Badagry'). sameRoad -- la table
+  // d equivalences que les registres eux-memes affirment, celle du menu --
+  // relie ces ecritures ; sans elle ces registres restaient muets sous le
+  // filtre Projet pendant que la clinique repondait.
+  const g = (typeof window !== 'undefined' ? window : globalThis);
+  if (g.SK && g.SK.roadMatch && g.SK.roadMatch.sameRoad(r, org, roadPairs())) return true;
   // Les releves ventiles PAR CHANTIER (clinique, registre des chantiers)
   // portent l organisation ("Hitech Construction"), jamais la route :
   // r.org === org n etait donc jamais vrai sous un filtre Projet, toutes
@@ -1688,8 +1710,11 @@ dash.calc('cards', {
       sites_missing: ['workforce', ...N(hrNow, 'sites_missing', 'amber')],
       attendance_clocked: ['workforce', ...NC(hrNow, 'attendance_clocked')],
       attendance_coverage: ['workforce', ...N(hrNow, 'attendance_coverage_pct')],
-      hr_new_hires: ['workforce', ...N(hrNow, 'new_hires')], hr_exits: ['workforce', ...N(hrNow, 'exits')],
-      hr_transfers: ['workforce', ...N(hrNow, 'transfers')], hr_net_change: ['workforce', ...N(hrNow, 'net_change')],
+      // NC, pas N : des totaux entreprise, que hr_now refuse deja de ventiler
+      // (company_scope_ok). En N ils ressortaient tels quels sous le nom d une
+      // route ou d un chantier.
+      hr_new_hires: ['workforce', ...NC(hrNow, 'new_hires')], hr_exits: ['workforce', ...NC(hrNow, 'exits')],
+      hr_transfers: ['workforce', ...NC(hrNow, 'transfers')], hr_net_change: ['workforce', ...NC(hrNow, 'net_change')],
       // The figure the November data actually has. internal_grievances comes
       // from a weekly HR report, and none was filed for November; the online
       // worker channel did record 13. Falling back the other way keeps older
@@ -1698,7 +1723,9 @@ dash.calc('cards', {
       // grievance channel that receives nothing is the failure here, so the
       // count alone must not turn the card red -- but 10 urgent reports under
       // a green tile would be the most misleading thing on the page.
-      hr_internal_grievances: ['workforce', ...N(hrNow,
+      // NC aussi : le canal ouvriers ne porte ni chantier ni route, donc son
+      // compte est un total entreprise et quitte la page des qu on retrecit.
+      hr_internal_grievances: ['workforce', ...NC(hrNow,
         one(hrNow).worker_grievances != null ? 'worker_grievances' : 'internal_grievances',
         one(hrNow).worker_grievances_urgent > 0 ? 'red' : null)],
       no_division: ['workforce', ...NC(hrNow, 'employees_without_division', 'amber')],
@@ -2100,6 +2127,20 @@ dash.calc('grievance_now', {
     const overdue = open.filter((r) => r.deadline && r.deadline < asOf);
     const target = +((refs || []).find((r) => r.key === 'grievance_closure_rate') || {}).value;
     const cur = (community || []).find((w) => w.window === 'current') || {};
+    // Aucune ligne dans le perimetre : des NULS, pas des zeros. Un zero est
+    // une mesure ("rien d ouvert") ; ici le registre n a rien a dire pour
+    // cette selection. community_now fait deja exactement cela.
+    if (!rs.length) {
+      return [{
+        open: null, overdue: null, no_deadline: null, escalated: null,
+        high_risk: null, risk_unknown: null, untouched_14d: null,
+        backlog_90d: null, oldest_open_days: null, worst_overdue_days: null,
+        closures_needed: null, closure_rate: null,
+        closure_target: isNaN(target) ? null : target,
+        closure_tone: 'none', received: null, closed: null,
+        received_90d: null, received_prior_90d: null,
+      }];
+    }
     return [{
       open: open.length,
       overdue: overdue.length,

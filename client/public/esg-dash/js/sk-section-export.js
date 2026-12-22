@@ -816,13 +816,15 @@
 
   const buildHealth = (m, cl) => {
     if (!cl) {
+      // prepare() refuse d imprimer une selection sans chantier rattache,
+      // donc ici n >= 1 toujours : pas de branche "aucune attache". Et pas de
+      // "for the period" : le tableau garde le dernier releve de chaque
+      // chantier, quelle que soit la periode de l ecran.
       const n = (m.names || []).length;
       return block('Occupational health',
-        (n
-          ? 'None of the ' + n + ' ' + plural(n, 'yard', 'yards')
-            + ' this selection reaches filed a clinic report for the period.'
-          : 'The place map attaches no yard to this selection yet, so there is'
-            + ' no clinic report to total.')
+        (n === 1
+          ? 'The one yard this selection reaches has filed no clinic report.'
+          : 'None of the ' + n + ' yards this selection reaches has filed a clinic report.')
         + ' ' + HSE_COMPANY_NOTE);
     }
 

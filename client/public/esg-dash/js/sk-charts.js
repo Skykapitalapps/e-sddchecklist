@@ -444,6 +444,16 @@
       text = `No workforce figures were filed for ${name} in ${when}. `
         + `The export for that month lists only the sites with someone on them, so this is not a headcount of zero — `
         + `it is a site the register did not report on.`;
+    } else if (family === 'operational' && s.org && !s.site && s.covers_operational
+        && s.reach_yards != null) {
+      // Les chiffres cliniques d une route sont la somme des seuls chantiers
+      // que le registre lui rattache. Un plancher qui ne dit pas sa
+      // couverture se lit comme un total -- la regle de la maison est
+      // l inverse : la couverture partielle s imprime.
+      text = `${name}: the figures below cover the ${s.reach_yards} ${s.reach_yards === 1 ? 'yard' : 'yards'} the register attaches to this road.`
+        + (s.reach_partial === 'yes'
+          ? ' Yards not yet attached to any road are counted in no road’s figures, so these are a floor, not the road’s total.'
+          : '');
     } else if ((family === 'operational' || family === 'workforce') && !s.covers_operational) {
       text = `Nothing on this tab is reported for ${name}. ${OPERATIONAL[0].toUpperCase()}${OPERATIONAL.slice(1)}, `
         + `and ${name} is in the grievance register, not that one.`;
