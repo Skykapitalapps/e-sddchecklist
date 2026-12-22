@@ -57,7 +57,11 @@ let wsCache = { at: 0, rows: null };
 async function workspaceRows() {
   if (wsCache.rows && wsCache.at > Date.now() - CACHE_MS) return wsCache.rows;
   const { data, error } = await supabase.from('workspaces').select('id, slug, is_active').order('id');
-  const rows = error ? [] : (data || []);
+  // Une erreur passagere ne s ecrit jamais dans le cache : servie 60 s, elle
+  // ferait repondre "rien de branche" a l espace hitech lui-meme. On ressert
+  // la derniere liste connue tant qu il y en a une.
+  if (error) return wsCache.rows || [];
+  const rows = data || [];
   wsCache = { at: Date.now(), rows };
   return rows;
 }

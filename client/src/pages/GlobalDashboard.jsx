@@ -444,7 +444,11 @@ export default function GlobalDashboard({ user }) {
   useEffect(() => {
     let alive = true;
     api.get('/esg-dashboard/places')
-      .then(r => { if (alive) { setPlaces(r.data); setPlacesState('ok'); } })
+      .then(r => {
+        if (!alive) return;
+        if (r.status === 204 || !r.data) { setPlacesState('none'); return; }
+        setPlaces(r.data); setPlacesState('ok');
+      })
       .catch(() => { if (alive) setPlacesState('error'); });
     return () => { alive = false; };
   }, []);

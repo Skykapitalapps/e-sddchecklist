@@ -45,3 +45,16 @@ test('un compte normal d un autre espace ne recoit rien non plus du corridor', a
   const r = await call('GET', '/corridor', sign(U('admin2')));
   assert.equal(r.status, 204);
 });
+
+test('une panne passagere de la table workspaces ne colle pas au cache', async () => {
+  // Pendant la panne : ferme par defaut, 204 plutot que des chiffres.
+  H.workspace().forgetWorkspaces();
+  H.tablesMissing.add('workspaces');
+  let r = await call('GET', '/esg-dashboard', owner);
+  assert.equal(r.status, 204);
+  // La table revient : la reponse revient AUSSITOT, sans vider le cache.
+  // Une erreur retenue 60 s dirait "rien de branche" a hitech lui-meme.
+  H.tablesMissing.delete('workspaces');
+  r = await call('GET', '/esg-dashboard', owner);
+  assert.equal(r.status, 200);
+});
