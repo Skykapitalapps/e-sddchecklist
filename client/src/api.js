@@ -16,21 +16,6 @@ const api = axios.create({
 // Tokens used to be kept in localStorage. Remove any left over from before.
 try { localStorage.removeItem('token'); } catch { /* storage disabled */ }
 
-// Le proprietaire peut entrer chez un client depuis l'Admin panel (bouton
-// "Enter") : chaque appel porte alors x-workspace-id, et le serveur ne
-// l'honore que pour le compte proprietaire (server/workspace.js). Pour tout
-// autre compte l'en-tete est ignore, donc le poser est sans danger.
-api.interceptors.request.use((config) => {
-  try {
-    // sessionStorage, expres : propre a CET onglet, comme le bandeau qui
-    // l'annonce. En localStorage, un autre onglet deja ouvert basculait sur
-    // les donnees du client sans aucun bandeau.
-    const ws = sessionStorage.getItem('pilotWorkspace');
-    if (ws) config.headers['x-workspace-id'] = ws;
-  } catch { /* storage disabled */ }
-  return config;
-});
-
 api.interceptors.response.use(
   (r) => r,
   (err) => {

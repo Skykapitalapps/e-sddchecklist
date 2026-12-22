@@ -154,7 +154,7 @@ function ProfileMenu({ user, initials, roleLabel, onLogout }) {
               <svg className="w-4 h-4 text-[#8c826e]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
               </svg>
-              Admin panel
+              Security
             </button>
           )}
           <div className="border-t border-[#e5dcbf] my-1" />
@@ -180,8 +180,6 @@ export default function NavBar({ user, onLogout }) {
     // cleared by the server's answer, not by this code.
     try { await api.post('/auth/logout'); } catch { /* signed out locally either way */ }
     localStorage.removeItem('user');
-    // Le pilotage d'un espace ne survit pas a la session qui l'a ouvert.
-    try { sessionStorage.removeItem('pilotWorkspace'); sessionStorage.removeItem('pilotWorkspaceName'); } catch { /* storage off */ }
     onLogout();
     navigate('/login');
   }
@@ -322,38 +320,5 @@ export default function NavBar({ user, onLogout }) {
         </div>
       </div>
     </nav>
-  );
-}
-
-// Le bandeau de pilotage : visible du proprietaire tant qu'il est "chez" un
-// client (Admin panel, bouton Enter). Impossible a manquer, parce que toutes
-// les pages montrent alors les donnees de CE client : sans le bandeau,
-// l'operateur oublierait chez qui il est et lirait les chiffres d'un client
-// en croyant lire ceux d'un autre.
-export function PilotBanner({ user }) {
-  let ws = null;
-  let name = '';
-  try {
-    ws = sessionStorage.getItem('pilotWorkspace');
-    name = sessionStorage.getItem('pilotWorkspaceName') || ws || '';
-  } catch { /* storage disabled */ }
-  if (!ws || user?.username !== OWNER) return null;
-  const leave = () => {
-    try {
-      sessionStorage.removeItem('pilotWorkspace');
-      sessionStorage.removeItem('pilotWorkspaceName');
-    } catch { /* storage disabled */ }
-    window.location.href = '/admin';
-  };
-  return (
-    <div className="bg-[#b45309] text-white px-4 py-2 flex items-center justify-center gap-3 flex-wrap">
-      <span className="text-[13px] font-medium">
-        Viewing as client: <span className="font-bold">{name}</span>. Every page shows that client's data.
-      </span>
-      <button onClick={leave}
-        className="rounded-md bg-white/15 hover:bg-white/25 px-3 py-1 text-[12px] font-semibold ring-1 ring-inset ring-white/30 transition">
-        Return to Skykapital
-      </button>
-    </div>
   );
 }
