@@ -1023,6 +1023,23 @@ html.sk-printing .sk-kpis { grid-template-columns: repeat(7, minmax(0, 1fr)) !im
 html.sk-printing .sk-pillars { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
 html.sk-printing #esg-workforce .sk-grid:not(.sk-cols-2) { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
 html.sk-printing #esg-hse .sk-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+
+/* Les figures du corridor dans le PDF. Chaque graphique part avec son titre
+   et sa legende -- copiee de la page corridor, ou elle est du HTML a cote du
+   SVG, donc jamais dans la copie du seul SVG. Le triangle des textures est
+   presque carre : en pleine largeur il depassait la hauteur d une page A4
+   paysage, il tient donc plus etroit, sa legende en colonne a cote de lui. */
+.sk .sk-corridor-print .sk-cor-fig { margin-top: 16px; break-inside: avoid; page-break-inside: avoid; }
+.sk .sk-corridor-print .sk-cor-title { margin: 0 0 4px; font-size: 12.5px; font-weight: 600; color: var(--sk-ink); }
+.sk .sk-corridor-print .sk-cor-plot svg { width: 100%; height: auto; display: block; }
+.sk .sk-corridor-print .sk-cor-legend { display: flex; flex-wrap: wrap; gap: 5px 16px; margin-top: 7px; font-size: 10.5px; color: #5b6575; }
+.sk .sk-corridor-print .sk-cor-legend b { font-weight: 600; color: var(--sk-ink); }
+.sk .sk-corridor-print .sk-cor-legend .legend-row { display: flex; align-items: center; gap: 6px; }
+.sk .sk-corridor-print .sk-cor-legend .legend-row svg { display: block; flex: none; }
+.sk .sk-corridor-print .sk-cor-side .sk-cor-body { display: flex; align-items: center; gap: 20px; }
+.sk .sk-corridor-print .sk-cor-side .sk-cor-plot { flex: 0 0 56%; max-width: 560px; }
+.sk .sk-corridor-print .sk-cor-side .sk-cor-plot svg { max-height: 620px; width: auto; max-width: 100%; margin: 0 auto; }
+.sk .sk-corridor-print .sk-cor-side .sk-cor-legend { flex: 1 1 auto; flex-direction: column; align-items: flex-start; gap: 5px; margin-top: 0; }
 .sk-printmap-box { position: relative; }
 /* Transparent on paper: the mark under it is drawn by the SVG. The anchor only
    has to exist, be positioned and have a size for Chrome to emit the link. */

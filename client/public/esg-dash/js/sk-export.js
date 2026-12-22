@@ -262,21 +262,54 @@
           ['c-texture', 'The soil texture triangle'],
         ];
         try {
-        if (cWin && cWin.CORRIDOR && cWin.CORRIDOR.redraw) {
-          cWidthAvant = cFrame.style.width || '';
-          cFrame.style.width = '1030px';
-          cFrame.style.maxWidth = '100%';
+        const redessine = (px) => {
+          cFrame.style.width = px + 'px';
           void cFrame.offsetWidth;
           cWin.CORRIDOR.redraw();
+        };
+        const peutRedessiner = !!(cWin && cWin.CORRIDOR && cWin.CORRIDOR.redraw);
+        if (peutRedessiner) {
+          cWidthAvant = cFrame.style.width || '';
+          cFrame.style.maxWidth = '100%';
+          // Premiere passe a la largeur du papier. On y lit aussi les
+          // proportions de chaque figure : la hauteur des trois graphiques ne
+          // depend pas de la largeur du cadre, donc haute ici = haute partout.
+          redessine(1030);
         }
         const figures = cDoc ? FIGURES.map(([id, nom]) => {
           const el = cDoc.getElementById(id);
           const svg = el && el.querySelector('svg');
-          if (svg) return { nom, svg };
+          // La legende de la page corridor est du HTML a cote du SVG
+          // (#l-ratio, #l-profile, #l-texture), jamais dans le SVG : la
+          // copier avec lui, sinon le PDF montre des couleurs et des formes
+          // sans leur nom.
+          const legend = cDoc.getElementById('l' + id.slice(1));
+          if (svg) {
+            // Une figure HAUTE (le rapport aux limites, une ligne par
+            // parametre ; le triangle, presque carre) depasse en pleine
+            // largeur la hauteur d une page A4 paysage : elle sera posee
+            // plus etroite, legende en colonne a cote. Le profil, large et
+            // bas, garde la pleine largeur. Le viewBox fait foi : c est lui
+            // qui fixe les proportions sur le papier.
+            const vb = (svg.getAttribute('viewBox') || '').split(/\s+/).map(Number);
+            const haute = vb.length === 4 && vb[2] > 0 && vb[3] / vb[2] > 0.55;
+            return { id, nom, svg, legend, haute };
+          }
           const msg = el && el.querySelector('.empty');
-          return { nom, svg: null, raison: msg ? msg.textContent : 'No figure for this selection.' };
+          return { id, nom, svg: null, raison: msg ? msg.textContent : 'No figure for this selection.' };
         }) : [];
-        const svgs = figures.filter((f) => f.svg).map((f) => f.svg);
+        // Seconde passe : les figures hautes redessinees a la largeur de leur
+        // colonne (580px), pour que leurs textes partent a taille reelle au
+        // lieu d etre retrecis de moitie avec toute la figure.
+        if (peutRedessiner && figures.some((f) => f.haute)) {
+          redessine(580);
+          figures.forEach((f) => {
+            if (!f.haute || !f.svg) return;
+            const el = cDoc.getElementById(f.id);
+            const svg = el && el.querySelector('svg');
+            if (svg) f.svg = svg;
+          });
+        }
         if (envPanel && figures.length) {
           const block = document.createElement('section');
           block.className = 'sk-card sk-corridor-print';
@@ -284,25 +317,43 @@
           h.className = 'sk-card-title';
           h.textContent = 'Corridor environmental monitoring';
           block.appendChild(h);
-          svgs.forEach((svg) => {
-            const copy = svg.cloneNode(true);
+          figures.forEach((f) => {
+            if (!f.svg) {
+              const p = document.createElement('p');
+              p.className = 'sk-sec-note';
+              p.textContent = f.nom + ': ' + f.raison;
+              block.appendChild(p);
+              return;
+            }
+            // Figure, titre et legende voyagent ensemble et ne se coupent
+            // pas entre deux pages (sk-cor-fig, break-inside dans sk.css).
+            const fig = document.createElement('div');
+            fig.className = 'sk-cor-fig' + (f.haute ? ' sk-cor-side' : '');
+            const t = document.createElement('h4');
+            t.className = 'sk-cor-title';
+            t.textContent = f.nom;
+            fig.appendChild(t);
+            const body = document.createElement('div');
+            body.className = 'sk-cor-body';
+            const copy = f.svg.cloneNode(true);
             // Une largeur fixe reprise de l ecran deborderait la page; le
             // viewBox garde les proportions.
             copy.removeAttribute('width');
             copy.removeAttribute('height');
-            copy.style.width = '100%';
-            copy.style.height = 'auto';
-            copy.style.breakInside = 'avoid';
-            const wrap = document.createElement('div');
-            wrap.style.marginTop = '10px';
-            wrap.appendChild(copy);
-            block.appendChild(wrap);
-          });
-          figures.filter((f) => !f.svg).forEach((f) => {
-            const p = document.createElement('p');
-            p.className = 'sk-sec-note';
-            p.textContent = f.nom + ': ' + f.raison;
-            block.appendChild(p);
+            const svgWrap = document.createElement('div');
+            svgWrap.className = 'sk-cor-plot';
+            svgWrap.appendChild(copy);
+            body.appendChild(svgWrap);
+            if (f.legend && f.legend.children.length) {
+              const lg = f.legend.cloneNode(true);
+              // L id reste dans la page corridor; une copie qui le garderait
+              // mettrait deux #l-ratio dans le meme document.
+              lg.removeAttribute('id');
+              lg.className = 'sk-cor-legend';
+              body.appendChild(lg);
+            }
+            fig.appendChild(body);
+            block.appendChild(fig);
           });
           envPanel.appendChild(block);
           injected.push(block);
