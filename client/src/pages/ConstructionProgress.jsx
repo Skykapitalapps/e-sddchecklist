@@ -1,20 +1,33 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import api from '../api';
 import MultiSelectDropdown from '../components/MultiSelectDropdown';
 import { Page, PageHeader, Card, Stat, Toolbar, Tabs, Segmented, selectCls, Empty, Btn, Th, Glyph, ICON, C, TONE } from '../components/ui';
 import { LineChart, Line, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer, BarChart, Bar } from 'recharts';
 
+// name: l intitule du rapport mensuel. key: sa ligne "key activities",
+// envoyee au serveur telle quelle (key_activities). desc: la meme chose dite
+// en une phrase courante, pour l infobulle au survol du nom.
 const COMPONENTS = [
-  { name: 'Earthworks',                               key: 'Fill placement, shaping, grading, compaction' },
-  { name: 'Pavement Formation',                       key: 'Stone base placement and trimming' },
-  { name: 'Ground and pavement layer stabilization',  key: 'Treatment/improvement of subgrade and designated layers' },
-  { name: 'Stormwater drainage works',                key: 'Installation of stormwater conveyance and associated drainage elements' },
-  { name: 'Rigid pavement works',                     key: 'CRCP - continuously reinforced concrete pavement - preparation and placement' },
-  { name: 'Structural and slope support works',       key: 'Retaining wall construction at required locations; road edge and finishing works' },
-  { name: 'Kerb installation',                        key: 'Supply and installation of kerb units along road edges and medians' },
-  { name: 'Road safety works',                        key: 'NJB - New Jersey barrier installation' },
-  { name: 'Pedestrian works',                         key: 'Walkway construction' },
-  { name: 'Solar Panels',                             key: 'Solar panel installation, mounting structures and grid connection' },
+  { name: 'Earthworks',                               key: 'Fill placement, shaping, grading, compaction',
+    desc: 'Moving, shaping and compacting soil to build the road platform before any pavement layer goes down.' },
+  { name: 'Pavement Formation',                       key: 'Stone base placement and trimming',
+    desc: 'Laying and trimming the stone base that the road surface will sit on.' },
+  { name: 'Ground and pavement layer stabilization',  key: 'Treatment/improvement of subgrade and designated layers',
+    desc: 'Treating weak soil or stone layers (cement, lime or binders) so they are strong enough to carry the road.' },
+  { name: 'Stormwater drainage works',                key: 'Installation of stormwater conveyance and associated drainage elements',
+    desc: 'Building the pipes, culverts and channels that carry rainwater off and away from the road.' },
+  { name: 'Rigid pavement works',                     key: 'CRCP - continuously reinforced concrete pavement - preparation and placement',
+    desc: 'Casting the concrete driving surface itself (CRCP: continuously reinforced concrete pavement).' },
+  { name: 'Structural and slope support works',       key: 'Retaining wall construction at required locations; road edge and finishing works',
+    desc: 'Building retaining walls and finishing road edges where the ground needs holding back.' },
+  { name: 'Kerb installation',                        key: 'Supply and installation of kerb units along road edges and medians',
+    desc: 'Placing the concrete kerbs that edge the carriageway and its medians.' },
+  { name: 'Road safety works',                        key: 'NJB - New Jersey barrier installation',
+    desc: 'Installing New Jersey barriers: the concrete safety barriers between or beside lanes.' },
+  { name: 'Pedestrian works',                         key: 'Walkway construction',
+    desc: 'Building the walkways for people on foot along the road.' },
+  { name: 'Solar Panels',                             key: 'Solar panel installation, mounting structures and grid connection',
+    desc: 'Installing solar panels, their mounting structures and their connection to the grid.' },
 ];
 
 const COLORS = ['#152238','#e63946','#2a9d8f','#e9c46a','#f4a261','#264653','#8338ec','#3a86ff','#fb5607','#06d6a0'];
@@ -68,6 +81,45 @@ function bySectionOrder(a, b) {
   const db = nb ? parseInt(nb) : 999;
   if (da !== db) return da - db;
   return String(a).localeCompare(String(b));
+}
+
+// Chaque nom de composant explique ce qu il recouvre : un survol prolonge
+// (ou le focus clavier) ouvre une bulle -- la phrase courante d abord, puis
+// la ligne technique du rapport mensuel. La bulle est en position:fixed pour
+// echapper au rognage des tableaux defilants (overflow-x-auto), et bascule
+// au-dessus du nom quand le bas de l ecran ne laisse pas de place.
+const COMP_BY_NAME = Object.fromEntries(COMPONENTS.map((c) => [c.name, c]));
+function CompLabel({ name }) {
+  const meta = COMP_BY_NAME[name];
+  const [tip, setTip] = useState(null);
+  const timer = useRef(null);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  if (!meta) return name;
+  const show = (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setTip({
+      x: Math.max(8, Math.min(r.left, window.innerWidth - 312)),
+      y: r.bottom + 6,
+      yUp: r.top - 6,
+      up: r.bottom > window.innerHeight - 190,
+    }), 450);
+  };
+  const hide = () => { clearTimeout(timer.current); setTip(null); };
+  return (
+    <span className="cursor-help underline decoration-dotted decoration-[#b7a77e] underline-offset-2"
+      tabIndex={0} onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide}>
+      {name}
+      {tip && (
+        <span className="fixed z-50 w-[304px] rounded-lg bg-[#152238] px-3.5 py-2.5 text-left shadow-xl ring-1 ring-black/10 pointer-events-none normal-case tracking-normal whitespace-normal"
+          style={tip.up ? { left: tip.x, top: tip.yUp, transform: 'translateY(-100%)' } : { left: tip.x, top: tip.y }}>
+          <span className="block text-[12px] font-semibold leading-snug text-white">{name}</span>
+          <span className="block mt-1 text-[11.5px] font-normal leading-relaxed text-white/85">{meta.desc}</span>
+          <span className="block mt-1.5 text-[10.5px] font-normal leading-relaxed text-white/55">In the monthly report: {meta.key}.</span>
+        </span>
+      )}
+    </span>
+  );
 }
 
 export default function ConstructionProgress() {
@@ -358,7 +410,7 @@ export default function ConstructionProgress() {
                           const avg = filledC.length ? Math.round(filledC.reduce((s,c)=>s+Number(c.pct_progress),0)/filledC.length) : null;
                           return (
                             <tr key={comp} className={`border-b border-[#e5dcbf] ${ci%2===0?'bg-white':'bg-[#efe8d5]'} hover:bg-[#faf3e0] transition-colors`}>
-                              <td className="px-4 py-2.5 sticky left-0 bg-inherit border-r border-[#e5dcbf] text-[12px] font-medium text-[#1E1C10]">{comp}</td>
+                              <td className="px-4 py-2.5 sticky left-0 bg-inherit border-r border-[#e5dcbf] text-[12px] font-medium text-[#1E1C10]"><CompLabel name={comp} /></td>
                               {projSubSections.map(sub => {
                                 const cell = getCell(comp, sub);
                                 const pct = cell?.pct_progress;
@@ -506,7 +558,7 @@ export default function ConstructionProgress() {
                             <XAxis dataKey="period" tick={{fontSize:11,fill:'#74777C'}} />
                             <YAxis domain={[0,100]} tickFormatter={v=>`${v}%`} tick={{fontSize:11,fill:'#74777C'}} />
                             <Tooltip formatter={(v,name)=>[`${v}%`,name]} />
-                            <Legend wrapperStyle={{fontSize:11,color:'#1E1C10'}} />
+                            <Legend wrapperStyle={{fontSize:11,color:'#1E1C10'}} formatter={(value) => <CompLabel name={value} />} />
                             {projSections.map((sec,i) => (
                               <Line key={sec} type="linear" dataKey={sec} stroke={COLORS[i%COLORS.length]}
                                 strokeWidth={2.5} dot={{r:3}} connectNulls />
@@ -643,7 +695,7 @@ export default function ConstructionProgress() {
                     <tbody>
                       {COMPONENTS.map(({ name }, ci) => (
                         <tr key={name} className={`border-b border-[#e5dcbf] ${ci%2===0?'bg-white':'bg-[#efe8d5]'}`}>
-                          <td className="px-4 py-2 sticky left-0 bg-inherit border-r border-[#e5dcbf] text-[12px] font-medium text-[#1E1C10]">{name}</td>
+                          <td className="px-4 py-2 sticky left-0 bg-inherit border-r border-[#e5dcbf] text-[12px] font-medium text-[#1E1C10]"><CompLabel name={name} /></td>
                           {epSubSections.map(sub => {
                             const k = `${sub}||${name}`;
                             const val = epGrid[k] || { pct: '', remarks: '' };
