@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import api from '../api';
 import MultiSelectDropdown from '../components/MultiSelectDropdown';
 import { Page, PageHeader, Card, Stat, Toolbar, Tabs, Segmented, selectCls, Empty, Btn, Th, Glyph, ICON, C, TONE } from '../components/ui';
@@ -110,13 +111,15 @@ function CompLabel({ name }) {
     <span className="cursor-help underline decoration-dotted decoration-[#b7a77e] underline-offset-2"
       tabIndex={0} onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide}>
       {name}
-      {tip && (
-        <span className="fixed z-50 w-[304px] rounded-lg bg-[#152238] px-3.5 py-2.5 text-left shadow-xl ring-1 ring-black/10 pointer-events-none normal-case tracking-normal whitespace-normal"
-          style={tip.up ? { left: tip.x, top: tip.yUp, transform: 'translateY(-100%)' } : { left: tip.x, top: tip.y }}>
+      {tip && createPortal(
+        <span className="fixed w-[304px] rounded-lg bg-[#152238] px-3.5 py-2.5 text-left shadow-xl ring-1 ring-black/10 pointer-events-none normal-case tracking-normal whitespace-normal"
+          style={Object.assign({ zIndex: 9999 },
+            tip.up ? { left: tip.x, top: tip.yUp, transform: 'translateY(-100%)' } : { left: tip.x, top: tip.y })}>
           <span className="block text-[12px] font-semibold leading-snug text-white">{name}</span>
           <span className="block mt-1 text-[11.5px] font-normal leading-relaxed text-white/85">{meta.desc}</span>
           <span className="block mt-1.5 text-[10.5px] font-normal leading-relaxed text-white/55">In the monthly report: {meta.key}.</span>
-        </span>
+        </span>,
+        document.body
       )}
     </span>
   );
