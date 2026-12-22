@@ -177,6 +177,12 @@
       section = el('section', 'sk-smr sk-printonly');
       section.append(buildHead(model));
       section.append(buildTable(model));
+      if (Array.isArray(model.notes) && model.notes.length) {
+        const bloc = el('div', 'sk-smr-notes');
+        bloc.append(el('h2', 'sk-smr-notes-title', 'Notes on coverage'));
+        model.notes.forEach((n) => bloc.append(el('p', null, n)));
+        section.append(bloc);
+      }
 
       // Inside .sk-main, not at the top of #dash-root: the dashboard's base
       // styles hang off a .sk class rather than off body, so anything placed

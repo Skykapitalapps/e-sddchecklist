@@ -240,3 +240,67 @@ test('un code ROLLUP sans correspondance ne vide pas la feuille', () => {
   assert.deepStrictEqual(valeurs(vide.flat), valeurs(tout.flat),
     'une section inexistante garde la route pour perimetre plutot que de tout vider');
 });
+
+/* ------------------------------------------------------- notes de couverture
+   La feuille imprime ce que chaque silence veut dire. Chaque note doit sortir
+   quand son cas se presente, se taire sinon, et porter les chiffres du
+   registre -- jamais un texte ecrit d avance. */
+
+test('le rapport HSE partiel imprime sa couverture en note', () => {
+  const d = BASE();
+  d.hse_month = [{ month: '2026-11', org: 'Contractor', site: null, fatalities: 0, sites_reported: 3, sites_expected: 9 }];
+  const { out } = build(d, {});
+  const n = (out.notes || []).find((s) => s.indexOf('consolidated HSE report') >= 0);
+  assert.ok(n, 'une note de couverture HSE doit exister');
+  assert.ok(n.indexOf('3 of 9') >= 0, 'la note porte les chiffres du registre');
+  assert.ok(n.indexOf('floor') >= 0, 'la note dit que c est un plancher');
+});
+
+test('un rapport HSE complet ne fabrique pas de note de couverture', () => {
+  const d = BASE();
+  d.hse_month = [{ month: '2026-11', org: 'Contractor', site: null, fatalities: 0, sites_reported: 9, sites_expected: 9 }];
+  const { out } = build(d, {});
+  assert.ok(!(out.notes || []).some((s) => s.indexOf('consolidated HSE report covers') >= 0),
+    'couverture complete : rien a signaler');
+});
+
+test('un registre de doleances jamais atteint se dit inconnu, pas propre', () => {
+  const { out } = build(BASE(), {});
+  assert.ok((out.notes || []).some((s) => s.indexOf('grievance register') >= 0
+    && s.indexOf('unknown, not zero') >= 0),
+    'la note doleances doit dire inconnu plutot que zero');
+  const d = BASE();
+  d.dd_grievances = [{ received_on: '2026-11-03', status: 'open', nature: 'Noise', nature_group: 'Other', org: 'Contractor', site: 'Y1' }];
+  const { out: out2 } = build(d, {});
+  assert.ok(!(out2.notes || []).some((s) => s.indexOf('unknown, not zero') >= 0),
+    'le registre atteint : la note se tait');
+});
+
+test('une part que les non-renseignes empechent de chiffrer s explique en note', () => {
+  const d = BASE();
+  d.hr_month = [{ month: '2026-11', active: 100 }];
+  d.hr_nationality = [
+    { month: '2026-11', name: 'Nigerian', headcount: 80 },
+    { month: '2026-11', name: 'Not recorded', headcount: 12 },
+  ];
+  const { out, byLabel } = build(d, {});
+  assert.strictEqual(byLabel('% Nigerian nationals').total, null,
+    '12 % de non-renseignes : la part ne se chiffre pas');
+  const n = (out.notes || []).find((s) => s.indexOf('no recorded nationality') >= 0);
+  assert.ok(n, 'la note nationalite doit exister');
+  assert.ok(n.indexOf('12 of 100') >= 0, 'la note porte les chiffres du registre');
+});
+
+test('des non-renseignes marginaux ne fabriquent pas de note', () => {
+  const d = BASE();
+  d.hr_month = [{ month: '2026-11', active: 1000 }];
+  d.hr_nationality = [
+    { month: '2026-11', name: 'Nigerian', headcount: 995 },
+    { month: '2026-11', name: 'Not recorded', headcount: 5 },
+  ];
+  const { out, byLabel } = build(d, {});
+  assert.strictEqual(byLabel('% Nigerian nationals').total, 99.5,
+    '0,5 % de non-renseignes : la part se chiffre');
+  assert.ok(!(out.notes || []).some((s) => s.indexOf('no recorded nationality') >= 0),
+    'sous le seuil, pas de note');
+});

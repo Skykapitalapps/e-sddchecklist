@@ -427,6 +427,66 @@
       },
     ];
 
-    return { periodLabel: cur ? cur.label : null, columns, groups };
+    /* --------------------------------------------------------------- notes */
+    // La feuille imprime ce que chaque silence veut dire. Chaque note ne sort
+    // que quand son cas se presente, et chaque chiffre vient du registre au
+    // moment de l export -- rien ici n est ecrit d avance.
+    const notes = [];
+    const moisLabel = (m) => MONTHS[+m.slice(5, 7) - 1] + ' ' + m.slice(0, 4);
+    const nb = (v) => (+v).toLocaleString('en-GB');
+    // Le perimetre d une route est un plancher, comme sur le tableau de bord.
+    const fsRow = rowsOf('filter_scope')[0] || null;
+    if (fsRow && fsRow.org && !fsRow.site
+        && fsRow.reach_yards !== null && fsRow.reach_yards !== undefined) {
+      notes.push(fsRow.org + ': the figures cover the ' + fsRow.reach_yards
+        + (fsRow.reach_yards === 1 ? ' yard' : ' yards')
+        + ' the register attaches to this road'
+        + (fsRow.reach_partial === 'yes'
+          ? '; yards not yet attached to any road are counted in no road\u2019s figures, so these are a floor, not the road\u2019s total'
+          : '') + '.');
+    }
+    // Combien de sites le rapport HSE consolide agrege reellement.
+    const hseCouv = hseWin.filter((r) => r.sites_reported !== null && r.sites_reported !== undefined
+      && r.sites_expected !== null && r.sites_expected !== undefined);
+    const hseLast = hseCouv.length ? hseCouv[hseCouv.length - 1] : null;
+    if (hseLast && +hseLast.sites_expected > 0 && +hseLast.sites_reported < +hseLast.sites_expected) {
+      notes.push('The ' + moisLabel(hseLast.month) + ' consolidated HSE report covers '
+        + nb(hseLast.sites_reported) + ' of ' + nb(hseLast.sites_expected)
+        + ' reporting sites, so its safety and environment figures are a floor, not a company total.');
+    }
+    // Les mois affiches qu aucun rapport HSE ne couvre.
+    const sansHse = shown.filter((m) => !hseAt(m).length);
+    if (sansHse.length && hse.length) {
+      notes.push('No consolidated HSE report is filed for ' + sansHse.map(moisLabel).join(', ')
+        + '; the safety and environment cells there print an em dash, not a zero.');
+    }
+    // Des taux sans denominateur utilisable.
+    if (hseWin.length && hoursOf(hseWin) === null) {
+      notes.push('The reported manhours are missing or disagree with their own staff subset, so no rate is derived from them; derived rates print an em dash until the hours are consistent.');
+    }
+    // Une part que le registre ne peut pas chiffrer au dernier mois lu.
+    const shareNote = (register, attribute) => {
+      const reg2 = rowsOf(register).filter(scoped);
+      const read2 = all.filter((m) => hr.some((r) => r.month === m));
+      const last2 = read2.length ? read2[read2.length - 1] : null;
+      if (!last2) return;
+      const base2 = hr.find((r) => r.month === last2);
+      const active2 = base2 ? +base2.active || null : null;
+      const blank2 = reg2.filter((r) => r.month === last2 && UNRECORDED.indexOf(r.name) >= 0)
+        .reduce((a, r) => a + (+r.headcount || 0), 0);
+      if (active2 && blank2 / active2 > 0.01) {
+        notes.push('In ' + moisLabel(last2) + ', ' + nb(blank2) + ' of ' + nb(active2)
+          + ' workers have no recorded ' + attribute
+          + ', so the sheet does not state that share for the month: the spread the blanks allow is wider than the precision shown.');
+      }
+    };
+    shareNote('hr_nationality', 'nationality');
+    shareNote('hr_gender', 'gender');
+    // Un registre de doleances que la selection n atteint pas est inconnu.
+    if (!grv.length) {
+      notes.push('The selection reaches no rows of the grievance register; grievance lines are unknown, not zero.');
+    }
+
+    return { periodLabel: cur ? cur.label : null, columns, groups, notes };
   };
 }());
