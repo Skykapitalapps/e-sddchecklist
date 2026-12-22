@@ -806,10 +806,24 @@
      Un deces ne se lit pas dans une cellule parmi trente. Quand il y en a
      un, il est ecrit en toutes lettres sous le tableau, avec le chantier et
      le mois. C est la seule ligne de ce document qui a le droit de crier. */
+  // Pourquoi aucun manhours/LTIFR ici : le rapport HSE mensuel est un chiffre
+  // d entreprise sans ventilation par section, et la regle du document est
+  // qu aucun chiffre d entreprise n y entre. L ecrire evite au lecteur de
+  // chercher une page qui n existe pas.
+  const HSE_COMPANY_NOTE = 'Manhours, LTIFR and the other monthly HSE figures are'
+    + ' reported company-wide with no per-section split, so this document leaves'
+    + ' them out rather than borrow the company total.';
+
   const buildHealth = (m, cl) => {
     if (!cl) {
+      const n = (m.names || []).length;
       return block('Occupational health',
-        'No yard in this selection has a clinic record for the period.');
+        (n
+          ? 'None of the ' + n + ' ' + plural(n, 'yard', 'yards')
+            + ' this selection reaches filed a clinic report for the period.'
+          : 'The place map attaches no yard to this selection yet, so there is'
+            + ' no clinic report to total.')
+        + ' ' + HSE_COMPANY_NOTE);
     }
 
     const want = {};
@@ -841,7 +855,7 @@
         + plural(cl.total, 'yard', 'yards') + ' filed no clinic report (' + cl.silent.join(', ')
         + '), so their lines are blank rather than zero.' + span
       : 'Every yard in this selection filed a clinic report.' + span;
-    const b = block('Occupational health', note);
+    const b = block('Occupational health', note + ' ' + HSE_COMPANY_NOTE);
 
     b.append(table(
       ['Yard', 'Consultations', 'Major', 'Minor', 'Fatalities', 'Referrals', 'Ambulance kit'],

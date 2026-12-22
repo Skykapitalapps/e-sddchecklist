@@ -227,10 +227,18 @@ const orgOk = (r) => {
   const { org, site } = dash.params();
   if (!org) return true;
   if (site) return true;
-  // A road does not widen to its yards either, and for the same reason: with
-  // 44 yards unplaced, "LCCH" would sum whichever 15 the map happens to cover
-  // and present it as the road's total.
-  return r.org === org;
+  if (r.org === org) return true;
+  // Les releves ventiles PAR CHANTIER (clinique, registre des chantiers)
+  // portent l organisation ("Hitech Construction"), jamais la route :
+  // r.org === org n etait donc jamais vrai sous un filtre Projet, toutes
+  // leurs lignes tombaient, et les cartes OHS s eteignaient pendant que
+  // l effectif (passe par filter_scope et roadKeys) repondait -- la meme
+  // page se contredisait. Une route atteint donc ses chantiers rattaches,
+  // comme pour l effectif. Ce qu elle ne ventile pas -- le rapport HSE
+  // mensuel, une ligne entreprise sans chantier -- reste dehors, et les
+  // cartes de compteurs impriment deja la couverture atteinte.
+  const keys = roadKeys();
+  return keys ? keys.has(r.site) : false;
 };
 
 // What the current filter means for the grievance register, for the host app.
@@ -666,7 +674,11 @@ dash.calc('health', {
       // and left Hitech's 28 occupational diseases sitting there alone, read
       // as that client's. The company figure is only offered while the window
       // still holds the reports it was summed from.
-      const companyView = !site && inWindow.length > 0;
+      // !org aussi : orgOk laisse desormais passer les lignes de chantier
+      // sous un filtre Projet, donc inWindow n est plus vide et le repli
+      // entreprise (maladies professionnelles, ambulances) ressortirait un
+      // chiffre societe sous le nom d une route.
+      const companyView = !site && !org && inWindow.length > 0;
       const rs = inWindow.filter((r) => r.ohs_status === 'approved');
       // "The last month of the window" means the last month that REPORTED in
       // it. The window now runs to the latest month any register reached, so
